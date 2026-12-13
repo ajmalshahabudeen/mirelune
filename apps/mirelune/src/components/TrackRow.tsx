@@ -93,7 +93,7 @@ export function TrackRow({
       <View style={styles.actions}>
         <Pressable
           accessibilityLabel={isFavorite ? 'Remove favorite' : 'Add favorite'}
-          onPress={() => toggleFavorite(track.id)}
+          onPress={() => toggleFavorite(track)}
           hitSlop={8}
           style={styles.iconAction}
         >

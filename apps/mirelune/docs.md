@@ -10,6 +10,14 @@ This folder contains the **Mirelune** Expo SDK 58 mobile application (`React Nat
 - **Background Audio, Lock Screen & Media Notifications**: Powered by `expo-audio` `AudioPlaylist` (`enableBackgroundPlayback: true`, Android Media3 `MediaSessionService`, iOS `MPRemoteCommandCenter`) with play/pause, next/previous track controls, metadata updates, and gapless queue handling.
 - **Battery Optimization & Background Tasks**: Uses `expo-battery` and `expo-background-task` / `expo-task-manager` to defer periodic background scans on Low Power Mode or low battery, plus an Android battery optimization settings shortcut via `expo-intent-launcher`.
 
+## Android startup and release checks
+
+Android initializes WorkManager for `expo-background-task` before React Native loads. Room opens its database by calling the no-argument constructor of `androidx.work.impl.WorkDatabase_Impl` through reflection. The `expo-build-properties` rule in `app.json` preserves that constructor in minified releases. If it is stripped, Android exits in `InitializationProvider` before the splash screen code or LAN discovery can run.
+
+After settings load, the root layout initializes audio, notifications and battery monitoring, checks local audio access and registers background sync according to the user's preference. With auto-scan enabled, it schedules discovery after 250 ms. A successful connection starts library sync and the WebSocket.
+
+Test startup using a fresh **release APK**. Cold-start offline, then launch with a reachable server and verify the library loads. Background and reopen the app to check reconnection. If it closes immediately, inspect `adb logcat -b crash -d`. Expo Go and JavaScript exports do not exercise the APK's R8 rules.
+
 ## Files & Folders
 
 - `package.json`: Declares Expo SDK 58 dependencies (`expo-audio`, `expo-asset`, `expo-document-picker`, `expo-media-library`, `expo-network`, `@react-native-community/netinfo`, `expo-notifications`, `expo-background-task`, `expo-task-manager`, `expo-battery`, `expo-intent-launcher`, `expo-linear-gradient`, `expo-blur`, `expo-haptics`, `@shopify/flash-list`, `@react-native-async-storage/async-storage`, `@react-native-community/slider`, `zustand`, `axios`, `moti`, `eslint-config-expo`) and `lint`, `typecheck`, and `build` (`expo export --output-dir dist`) scripts.

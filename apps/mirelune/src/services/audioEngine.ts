@@ -6,7 +6,6 @@ import {
   type AudioSource,
   createAudioPlaylist,
   preload,
-  requestNotificationPermissionsAsync,
   setAudioModeAsync,
 } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
@@ -91,6 +90,7 @@ class MireluneAudioEngine {
   }
 
   private async performInit(): Promise<void> {
+    // setupNotificationSystem owns Android's shared POST_NOTIFICATIONS prompt.
     try {
       await setAudioModeAsync({
         playsInSilentMode: true,
@@ -100,17 +100,6 @@ class MireluneAudioEngine {
       });
     } catch {
       // Web or unsupported platform fallback
-    }
-
-    if (Platform.OS === 'android') {
-      try {
-        const res = await requestNotificationPermissionsAsync();
-        if (res.granted) {
-          useSystemStore.getState().setNotificationPermissionGranted(true);
-        }
-      } catch {
-        // Handled cleanly via Settings/Notifications
-      }
     }
   }
 

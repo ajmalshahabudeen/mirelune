@@ -34,7 +34,7 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 ### `store/` (Zustand Global State)
 - `store/useSettingsStore.ts`: AsyncStorage-persisted settings (`serverPort`, `privateServerUrl`, `publicServerUrl`, `connectionPreference`, `autoScanLanOnOpen`, `backgroundSyncEnabled`, `streamOnCellular`, `forwardBufferSeconds`, `hapticsEnabled`).
 - `store/useConnectionStore.ts`: Live connection state, `wsStatus`, LAN scan progress, FastAPI health, mounted drives, S3 drive entry, recent server scan jobs, and discovery/realtime update actions.
-- `store/useLibraryStore.ts`: Persisted local tracks, favorites, playlists, recent tracks, search history, plus server track sync and unified track merging (`mergeUnifiedTracks`).
+- `store/useLibraryStore.ts`: Persisted on-device local tracks, per-device liked songs (`favoriteIds` + `favoriteTracks` in mobile `AsyncStorage`, isolated per device and never stored in backend DB), playlists, recent tracks, search history, plus server track sync, `mergeUnifiedTracks`, and `resolveLikedTracks`.
 - `store/usePlayerStore.ts`: Active queue, current track, playback timestamps, buffering/playing state, shuffle, repeat mode, and playback rate.
 - `store/useSystemStore.ts`: Battery level, charging state, Low Power Mode, Android battery optimization status, notification permission, and background task registration state.
 

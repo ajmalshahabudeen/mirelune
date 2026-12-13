@@ -81,7 +81,15 @@
       ],
       "expo-background-task",
       "./plugins/withCleartextNetworking",
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "# Room creates the WorkManager database by reflection before React Native starts.\n-keep class androidx.work.impl.WorkDatabase_Impl { void <init>(); }"
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

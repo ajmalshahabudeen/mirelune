@@ -147,7 +147,7 @@ export default function PlayerScreen() {
 
             <Pressable
               accessibilityLabel="Toggle favorite"
-              onPress={() => toggleFavorite(currentTrack.id)}
+              onPress={() => toggleFavorite(currentTrack)}
               style={({ pressed }) => [styles.favBtn, pressed && styles.pressed]}
             >
               <Ionicons

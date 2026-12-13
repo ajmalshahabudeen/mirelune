@@ -22,7 +22,11 @@ import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
 import { useConnectionStore } from '@/store/useConnectionStore';
-import { mergeUnifiedTracks, useLibraryStore } from '@/store/useLibraryStore';
+import {
+  mergeUnifiedTracks,
+  resolveLikedTracks,
+  useLibraryStore,
+} from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { SourceFilter, Track } from '@/types/music';
 
@@ -38,6 +42,7 @@ export default function HomeScreen() {
   const serverTracks = useLibraryStore((s) => s.serverTracks);
   const localTracks = useLibraryStore((s) => s.localTracks);
   const favoriteIds = useLibraryStore((s) => s.favoriteIds);
+  const favoriteTracks = useLibraryStore((s) => s.favoriteTracks);
   const recentTrackIds = useLibraryStore((s) => s.recentTrackIds);
   const serverLoading = useLibraryStore((s) => s.serverLoading);
   const localScanning = useLibraryStore((s) => s.localScanning);
@@ -45,6 +50,7 @@ export default function HomeScreen() {
   const syncServerTracks = useLibraryStore((s) => s.syncServerTracks);
 
   const connectionStatus = useConnectionStore((s) => s.status);
+  const activeUrl = useConnectionStore((s) => s.activeUrl);
   const connectAndScan = useConnectionStore((s) => s.connectAndScan);
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -65,15 +71,17 @@ export default function HomeScreen() {
     return map;
   }, [allTracks]);
 
+  const likedTracks = useMemo(
+    () => resolveLikedTracks(favoriteIds, favoriteTracks, allTracks, activeUrl),
+    [activeUrl, allTracks, favoriteIds, favoriteTracks],
+  );
+
   const filteredTracks = useMemo(() => {
     if (filter === 'device') return localTracks;
     if (filter === 'server') return serverTracks;
-    if (filter === 'favorites') {
-      const favSet = new Set(favoriteIds);
-      return allTracks.filter((t) => favSet.has(t.id));
-    }
+    if (filter === 'favorites') return likedTracks;
     return allTracks;
-  }, [allTracks, favoriteIds, filter, localTracks, serverTracks]);
+  }, [allTracks, filter, likedTracks, localTracks, serverTracks]);
 
   const recentTracks = useMemo(
     () =>

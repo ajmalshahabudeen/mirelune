@@ -23,7 +23,11 @@ import { BottomTabInset, MiniPlayerHeight, Palette, formatBytes } from '@/consta
 import { uploadTracksToServer } from '@/services/api';
 import { audioEngine } from '@/services/audioEngine';
 import { useConnectionStore } from '@/store/useConnectionStore';
-import { mergeUnifiedTracks, useLibraryStore } from '@/store/useLibraryStore';
+import {
+  mergeUnifiedTracks,
+  resolveLikedTracks,
+  useLibraryStore,
+} from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { LibraryTab, SortField, SourceFilter, Track } from '@/types/music';
 
@@ -47,6 +51,7 @@ export default function LibraryScreen() {
   const localTracks = useLibraryStore((s) => s.localTracks);
   const serverTracks = useLibraryStore((s) => s.serverTracks);
   const favoriteIds = useLibraryStore((s) => s.favoriteIds);
+  const favoriteTracks = useLibraryStore((s) => s.favoriteTracks);
   const playlists = useLibraryStore((s) => s.playlists);
   const localScanning = useLibraryStore((s) => s.localScanning);
   const serverLoading = useLibraryStore((s) => s.serverLoading);
@@ -80,20 +85,27 @@ export default function LibraryScreen() {
     [localTracks, serverTracks],
   );
 
+  const likedTracks = useMemo(
+    () => resolveLikedTracks(favoriteIds, favoriteTracks, allTracks, activeUrl),
+    [activeUrl, allTracks, favoriteIds, favoriteTracks],
+  );
+
   const trackById = useMemo(() => {
     const map = new Map<string, Track>();
+    likedTracks.forEach((t) => map.set(t.id, t));
     allTracks.forEach((t) => map.set(t.id, t));
     return map;
-  }, [allTracks]);
+  }, [allTracks, likedTracks]);
 
   const sortedTracks = useMemo(() => {
-    const favSet = new Set(favoriteIds);
-    const filtered = allTracks.filter((track) => {
-      if (sourceFilter === 'device') return track.source === 'device';
-      if (sourceFilter === 'server') return track.source === 'server';
-      if (sourceFilter === 'favorites') return favSet.has(track.id);
-      return true;
-    });
+    const filtered =
+      sourceFilter === 'favorites'
+        ? likedTracks
+        : allTracks.filter((track) => {
+            if (sourceFilter === 'device') return track.source === 'device';
+            if (sourceFilter === 'server') return track.source === 'server';
+            return true;
+          });
 
     return [...filtered].sort((a, b) => {
       if (sortBy === 'artist') return a.artist.localeCompare(b.artist);
@@ -106,7 +118,7 @@ export default function LibraryScreen() {
       }
       return a.title.localeCompare(b.title);
     });
-  }, [allTracks, favoriteIds, sortBy, sourceFilter]);
+  }, [allTracks, likedTracks, sortBy, sourceFilter]);
 
   const albums = useMemo(() => {
     const map = new Map<string, { name: string; artist: string; tracks: Track[] }>();
@@ -254,7 +266,7 @@ export default function LibraryScreen() {
                             ? `Device (${localTracks.length})`
                             : key === 'server'
                               ? `Server (${serverTracks.length})`
-                              : `Liked (${favoriteIds.length})`}
+                              : `Liked (${likedTracks.length})`}
                       </Text>
                     </Pressable>
                   );

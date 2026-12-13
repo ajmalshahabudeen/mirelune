@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import {
+  buildStreamUrl,
   fetchAllServerTracks,
   fetchServerTracksPage,
   mapServerTrack,
@@ -32,6 +33,7 @@ export interface LibraryState {
   lastLocalScanAt: number | null;
 
   favoriteIds: string[];
+  favoriteTracks: Record<string, Track>;
   recentTrackIds: string[];
   playlists: UserPlaylist[];
   recentSearches: string[];
@@ -41,7 +43,7 @@ export interface LibraryState {
   syncServerTracks: () => Promise<void>;
   searchServerTracks: (query: string, opts?: { drive?: string; ext?: string }) => Promise<Track[]>;
 
-  toggleFavorite: (trackId: string) => void;
+  toggleFavorite: (trackOrId: Track | string) => void;
   recordPlay: (trackId: string) => void;
   addSearchHistory: (query: string) => void;
   clearSearchHistory: () => void;
@@ -77,6 +79,7 @@ export const useLibraryStore = create<LibraryState>()(
       lastLocalScanAt: null,
 
       favoriteIds: [],
+      favoriteTracks: {},
       recentTrackIds: [],
       playlists: [],
       recentSearches: [],
@@ -141,12 +144,23 @@ export const useLibraryStore = create<LibraryState>()(
           set({ serverLoading: true, serverError: null });
           try {
             const result = await fetchAllServerTracks(activeUrl, 2000);
-            set({
-              serverTracks: result.tracks,
-              serverTotal: result.total,
-              serverFormats: result.formats,
-              serverLoading: false,
-              lastServerSyncAt: Date.now(),
+            const liveById = new Map(result.tracks.map((t) => [t.id, t]));
+            set((state) => {
+              const refreshedFavs: Record<string, Track> = { ...state.favoriteTracks };
+              for (const favId of state.favoriteIds) {
+                const fresh = liveById.get(favId);
+                if (fresh) {
+                  refreshedFavs[favId] = fresh;
+                }
+              }
+              return {
+                serverTracks: result.tracks,
+                serverTotal: result.total,
+                serverFormats: result.formats,
+                favoriteTracks: refreshedFavs,
+                serverLoading: false,
+                lastServerSyncAt: Date.now(),
+              };
             });
           } catch (error) {
             set({
@@ -179,13 +193,33 @@ export const useLibraryStore = create<LibraryState>()(
         return page.tracks.map((item) => mapServerTrack(item, activeUrl));
       },
 
-      toggleFavorite: (trackId) =>
+      toggleFavorite: (trackOrId) =>
         set((state) => {
+          const trackId = typeof trackOrId === 'string' ? trackOrId : trackOrId.id;
           const exists = state.favoriteIds.includes(trackId);
+          const nextFavoriteTracks = { ...state.favoriteTracks };
+
+          if (exists) {
+            delete nextFavoriteTracks[trackId];
+            return {
+              favoriteIds: state.favoriteIds.filter((id) => id !== trackId),
+              favoriteTracks: nextFavoriteTracks,
+            };
+          }
+
+          const resolved =
+            typeof trackOrId === 'object'
+              ? trackOrId
+              : (state.serverTracks.find((t) => t.id === trackId) ??
+                state.localTracks.find((t) => t.id === trackId));
+
+          if (resolved) {
+            nextFavoriteTracks[trackId] = resolved;
+          }
+
           return {
-            favoriteIds: exists
-              ? state.favoriteIds.filter((id) => id !== trackId)
-              : [trackId, ...state.favoriteIds],
+            favoriteIds: [trackId, ...state.favoriteIds],
+            favoriteTracks: nextFavoriteTracks,
           };
         }),
 
@@ -258,6 +292,7 @@ export const useLibraryStore = create<LibraryState>()(
         localTracks: state.localTracks,
         lastLocalScanAt: state.lastLocalScanAt,
         favoriteIds: state.favoriteIds,
+        favoriteTracks: state.favoriteTracks,
         recentTrackIds: state.recentTrackIds,
         playlists: state.playlists,
         recentSearches: state.recentSearches,
@@ -282,4 +317,39 @@ export function mergeUnifiedTracks(localTracks: Track[], serverTracks: Track[]):
     }
   }
   return combined;
+}
+
+export function resolveLikedTracks(
+  favoriteIds: string[],
+  favoriteTracks: Record<string, Track>,
+  allTracks: Track[],
+  activeUrl: string | null,
+): Track[] {
+  const liveById = new Map(allTracks.map((t) => [t.id, t]));
+  const result: Track[] = [];
+  const seen = new Set<string>();
+
+  for (const id of favoriteIds) {
+    if (seen.has(id)) continue;
+    const live = liveById.get(id);
+    if (live) {
+      seen.add(id);
+      result.push(live);
+      continue;
+    }
+    const cached = favoriteTracks[id];
+    if (cached) {
+      seen.add(id);
+      if (cached.source === 'server' && cached.serverTrackId && activeUrl) {
+        result.push({
+          ...cached,
+          uri: buildStreamUrl(activeUrl, cached.serverTrackId),
+        });
+      } else {
+        result.push(cached);
+      }
+    }
+  }
+
+  return result;
 }

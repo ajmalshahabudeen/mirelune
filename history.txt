@@ -149,3 +149,9 @@
   - `bun run build --filter=admin --filter=web --filter=mirelune-desktop`: passed (`Tasks: 3 successful, 3 total`).
   - `apps/admin/mirelune-server-start.bat --no-pause --rebuild`: rebuilt `mirelune-admin-backend:local` and `mirelune-admin-web:local`, all 5 Kiri services healthy (`localhost:38466`, `localhost:38468`, Postgres `127.0.0.1:5067`, Redis `6367`, Dramatiq worker).
   - Live HTTP/CSS/WS check: compiled CSS chunk `/_next/static/chunks/1lmg3bbnansrr.css` (211,642 bytes) verified in live container with `data-selected`, `data-orientation`, `group/switch`, `shadow-xs`, and `cursor-pointer`; `/api/health` (200), `/dashboard/settings` auth redirect (307 -> `/login`), `/api/realtime/status` (200), and `WS /ws?client=admin` (`hello` + `pong`) verified.
+
+### Improvement: Per-Device Local Liked Songs Storage (`apps/mirelune`)
+- Confirmed zero backend DB / FastAPI storage for liked songs (`packages/db` & `apps/admin/backend` contain no favorite/liked columns or routes); liked tracks are strictly stored per mobile device in `AsyncStorage` (`mirelune-library-v1`).
+- Enhanced `apps/mirelune/src/store/useLibraryStore.ts` to store `favoriteTracks: Record<string, Track>` alongside `favoriteIds` in local `AsyncStorage`, refresh live stream URIs via `syncServerTracks()` and `resolveLikedTracks()`, and accept `Track | string` in `toggleFavorite()`.
+- Updated `TrackRow.tsx`, `TrackOptionsSheet.tsx`, `src/app/player.tsx`, `src/app/(tabs)/index.tsx`, `src/app/(tabs)/library.tsx`, and `apps/mirelune/src/docs.md`.
+- Verified: `bun run typecheck --filter=mirelune` (`12.779s`), `bun run lint --filter=mirelune` (`26.679s`), and `bun run build --filter=mirelune` (`1m11.292s`, exporting `Web 2062` / `Android 2402` / `iOS 2302` modules + `92` assets) all passed (`1 successful, 1 total`).

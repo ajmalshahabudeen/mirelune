@@ -116,7 +116,7 @@ export function TrackOptionsSheet({
                 iconColor={isFav ? Palette.primary : Palette.text}
                 label={isFav ? 'Remove from Liked Songs' : 'Add to Liked Songs'}
                 onPress={() => {
-                  toggleFavorite(track.id);
+                  toggleFavorite(track);
                   closeAll();
                 }}
               />
