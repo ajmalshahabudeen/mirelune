@@ -12,6 +12,7 @@ apps/mirelune-desktop/*
 !apps/mirelune-desktop/package.json
 apps/admin/logs
 apps/admin/.env
+packages/*/.env
 apps/admin/compose.override.yaml
 apps/admin/backend/__pycache__
 apps/admin/backend/.venv

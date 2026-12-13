@@ -11,12 +11,13 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mirelune_local_dev}
       POSTGRES_DB: ${POSTGRES_DB:-mirelune}
       PGPORT: ${POSTGRES_PORT:-5067}
-    expose:
-      - "${POSTGRES_PORT:-5067}"
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5067}:${POSTGRES_PORT:-5067}"
     volumes:
       - mirelune_pgdata:/var/lib/postgresql/data
     networks:
       - mirelune_internal
+      - mirelune_edge
     healthcheck:
       test:
         [
@@ -155,12 +156,25 @@ services:
       POSTGRES_PORT: ${POSTGRES_PORT:-5067}
       REDIS_HOST: redis
       REDIS_PORT: ${REDIS_PORT:-6367}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mirelune}:${POSTGRES_PASSWORD:-mirelune_local_dev}@postgres:${POSTGRES_PORT:-5067}/${POSTGRES_DB:-mirelune}?schema=public
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-replace-with-local-better-auth-secret-32chars}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:38466}
+      NEXT_PUBLIC_BETTER_AUTH_URL: ${NEXT_PUBLIC_BETTER_AUTH_URL:-http://localhost:38466}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-Mirelune <noreply@mirelune.local>}
     ports:
       - "${ADMIN_PORT:-38466}:${ADMIN_PORT:-38466}"
     networks:
       - mirelune_internal
       - mirelune_edge
     depends_on:
+      postgres:
+        condition: service_healthy
       api:
         condition: service_healthy
     healthcheck:

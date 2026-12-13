@@ -377,7 +377,8 @@ function Assert-PortsAvailable {
     param([hashtable]$PortCfg)
     $requiredPorts = @(
         @{ Name = "Next.js Admin"; Port = [int]$PortCfg.ADMIN_PORT; Container = "mirelune-admin-web" },
-        @{ Name = "FastAPI";       Port = [int]$PortCfg.FASTAPI_PORT; Container = "mirelune-admin-api" }
+        @{ Name = "FastAPI";       Port = [int]$PortCfg.FASTAPI_PORT; Container = "mirelune-admin-api" },
+        @{ Name = "PostgreSQL (loopback)"; Port = [int]$PortCfg.POSTGRES_PORT; Container = "mirelune-admin-postgres" }
     )
 
     $psRes = Invoke-External -FilePath "docker" -Arguments @("--context", "kiri", "ps", "-a", "--format", "{{.Names}}|{{.State}}|{{.Ports}}")
@@ -429,7 +430,7 @@ function Assert-PortsAvailable {
             }
         }
     }
-    Write-Log "OK" "Verified exposed host ports ($($PortCfg.ADMIN_PORT), $($PortCfg.FASTAPI_PORT)) are conflict-free (Postgres/Redis internal-only)"
+    Write-Log "OK" "Verified host ports ($($PortCfg.ADMIN_PORT), $($PortCfg.FASTAPI_PORT)) and loopback Postgres ($($PortCfg.POSTGRES_PORT)) are conflict-free (Redis/Dramatiq internal-only)"
 }
 
 function Ensure-ImagesBuilt {
@@ -615,7 +616,7 @@ try {
 
     Assert-PortsAvailable -PortCfg $portCfg
 
-    Write-Log "STEP" "Starting Kiri Compose stack (Host: Admin:$($portCfg.ADMIN_PORT), FastAPI:$($portCfg.FASTAPI_PORT) | Internal: Postgres:$($portCfg.POSTGRES_PORT), Redis:$($portCfg.REDIS_PORT), Dramatiq)..."
+    Write-Log "STEP" "Starting Kiri Compose stack (Host: Admin:$($portCfg.ADMIN_PORT), FastAPI:$($portCfg.FASTAPI_PORT) | Loopback: Postgres:$($portCfg.POSTGRES_PORT) | Internal: Redis:$($portCfg.REDIS_PORT), Dramatiq)..."
     Invoke-WithRetry -Label "Compose up" -MaxAttempts 3 -InitialDelaySec 3 -Action {
         Invoke-ComposeUp
     } -OnFailure {
@@ -625,11 +626,26 @@ try {
 
     Wait-StackHealthy -PortCfg $portCfg
 
+    if (Get-Command bun -ErrorAction SilentlyContinue) {
+        $repoRoot = Split-Path -Parent (Split-Path -Parent $AdminDir)
+        $dbDir = Join-Path $repoRoot "packages\db"
+        if (Test-Path -LiteralPath $dbDir) {
+            Write-Log "STEP" "Syncing Prisma Better Auth schema to PostgreSQL (127.0.0.1:$($portCfg.POSTGRES_PORT))..."
+            $pushRes = Invoke-External -FilePath "bun" -Arguments @("run", "--cwd", $dbDir, "db:push")
+            if ($pushRes.ExitCode -eq 0) {
+                Write-Log "OK" "Prisma schema synchronized with PostgreSQL"
+            } else {
+                Write-Log "WARN" "Prisma db:push returned exit code $($pushRes.ExitCode): $($pushRes.Output -join ' ')"
+            }
+        }
+    }
+
     Write-Log "OK" "========================================================"
     Write-Log "OK" "Mirelune Admin Server is LIVE on Kiri!"
     Write-Log "OK" "  Admin Web UI : http://localhost:$($portCfg.ADMIN_PORT)"
     Write-Log "OK" "  FastAPI Docs : http://localhost:$($portCfg.FASTAPI_PORT)/docs"
-    Write-Log "OK" "  Internal Net : postgres:$($portCfg.POSTGRES_PORT), redis:$($portCfg.REDIS_PORT), worker (isolated)"
+    Write-Log "OK" "  Postgres (lo): 127.0.0.1:$($portCfg.POSTGRES_PORT) (loopback-only for @workspace/db)"
+    Write-Log "OK" "  Internal Net : redis:$($portCfg.REDIS_PORT), worker (isolated)"
     Write-Log "OK" "  Drives (:rw) : $(($drives | ForEach-Object { "$($_.Letter): -> /drives/$($_.Lower)" }) -join ', ')"
     Write-Log "OK" "========================================================"
 } catch {

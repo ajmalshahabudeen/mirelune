@@ -330,9 +330,19 @@ retry_with_fix "Drive discovery" 2 "" discover_and_generate_drives
 retry_with_fix "Kiri Compose up" 3 auto_fix_compose compose_up_cmd
 wait_for_health
 
+if command -v bun >/dev/null 2>&1 && [[ -d "$SCRIPT_DIR/../../packages/db" ]]; then
+  log STEP "Syncing Prisma Better Auth schema to PostgreSQL (127.0.0.1:${POSTGRES_PORT})..."
+  if bun run --cwd "$SCRIPT_DIR/../../packages/db" db:push >>"$LOG_FILE" 2>&1; then
+    log OK "Prisma schema synchronized with PostgreSQL"
+  else
+    log WARN "Prisma db:push exited non-zero; inspect $LOG_FILE"
+  fi
+fi
+
 log OK "========================================================"
 log OK "Mirelune Admin Server is LIVE on Kiri!"
 log OK "  Admin Web UI : http://localhost:${ADMIN_PORT}"
 log OK "  FastAPI Docs : http://localhost:${FASTAPI_PORT}/docs"
-log OK "  Internal Net : postgres:${POSTGRES_PORT}, redis:${REDIS_PORT}, worker (isolated)"
+log OK "  Postgres (lo): 127.0.0.1:${POSTGRES_PORT} (loopback-only for @workspace/db)"
+log OK "  Internal Net : redis:${REDIS_PORT}, worker (isolated)"
 log OK "========================================================"

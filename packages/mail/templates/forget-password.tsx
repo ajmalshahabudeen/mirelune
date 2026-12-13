@@ -22,13 +22,13 @@ export function ForgetPasswordEmail({
   return (
     <Html>
       <Head />
-      <Preview>Reset your Taskfortis password</Preview>
+      <Preview>Reset your Mirelune password</Preview>
       <Body style={main}>
         <Container style={container}>
           <Heading style={h1}>Password Reset Request</Heading>
           <Text style={text}>Hello {name},</Text>
           <Text style={text}>
-            We received a request to reset your password for your Taskfortis
+            We received a request to reset your password for your Mirelune
             account. Click the button below to set a new password:
           </Text>
           <Section style={btnContainer}>
@@ -38,7 +38,7 @@ export function ForgetPasswordEmail({
           </Section>
           <Text style={text}>
             If you did not request this password reset, you can safely ignore
-            this email. This link will expire in 24 hours.
+            this email. This link will expire shortly.
           </Text>
           <Text style={footerText}>
             Or copy and paste this URL into your browser:{" "}
@@ -47,7 +47,7 @@ export function ForgetPasswordEmail({
             </Link>
           </Text>
           <Text style={footer}>
-            © {new Date().getFullYear()} Taskfortis. All rights reserved.
+            © {new Date().getFullYear()} Mirelune. All rights reserved.
           </Text>
         </Container>
       </Body>
@@ -55,7 +55,6 @@ export function ForgetPasswordEmail({
   );
 }
 
-// Styling definitions
 const main = {
   backgroundColor: "#0d0f14",
   fontFamily:

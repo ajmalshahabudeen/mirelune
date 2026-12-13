@@ -25,8 +25,8 @@ export function CommunicationEmail({
   preheader,
   recipientName,
   contentHtml,
-  isMarketing = true,
-  unsubscribeUrl = "https://fashyva.com/account",
+  isMarketing = false,
+  unsubscribeUrl = "http://localhost:38466/dashboard",
 }: CommunicationEmailProps) {
   const currentYear = new Date().getFullYear();
 
@@ -36,22 +36,19 @@ export function CommunicationEmail({
       <Preview>{preheader || subject}</Preview>
       <Body style={mainStyle}>
         <Container style={containerStyle}>
-          {/* Header Brand */}
           <Section style={headerStyle}>
-            <Text style={logoBrand}>FASHYVA</Text>
-            <Text style={subHeaderStyle}>HAUTE COUTURE & LUXURY MAISON</Text>
+            <Text style={logoBrand}>MIRELUNE</Text>
+            <Text style={subHeaderStyle}>A REFLECTION OF SOUND</Text>
           </Section>
 
           <Hr style={dividerStyle} />
 
-          {/* Recipient greeting if available */}
           {recipientName && (
             <Section style={greetingSection}>
-              <Text style={greetingText}>Dear {recipientName},</Text>
+              <Text style={greetingText}>Hello {recipientName},</Text>
             </Section>
           )}
 
-          {/* Dynamic Content rendered from Tiptap Rich-Text */}
           <Section style={contentSection}>
             <div
               style={contentHtmlWrapper}
@@ -61,26 +58,22 @@ export function CommunicationEmail({
 
           <Hr style={dividerStyle} />
 
-          {/* Tailored Footer: Legal vs Marketing */}
           <Section style={footerSection}>
             {isMarketing ? (
               <Text style={footerNotice}>
-                You received this transmission because your email is registered for Fashyva Atelier updates, seasonal arrivals, and private concierge announcements.
-                {" "}
+                You received this message from your self-hosted Mirelune music server.{" "}
                 <Link href={unsubscribeUrl} style={footerLink}>
-                  Manage Preferences or Unsubscribe
+                  Manage Preferences
                 </Link>
               </Text>
             ) : (
               <Text style={footerNotice}>
-                <strong>Statutory Notice:</strong> This critical operational, service, or terms communication is dispatched pursuant to Section 8 of Fashyva's Terms & Conditions. Because this notification relates directly to your account security, contractual orders, or legal terms, unsubscribe is not applicable.
+                This security or administrative notification relates directly to your Mirelune account.
               </Text>
             )}
 
             <Text style={footerLegal}>
-              © {currentYear} Fashyva Luxury Atelier & Maison. All rights reserved.
-              <br />
-              Via Montenapoleone, Milan · Fifth Avenue, New York · Place Vendôme, Paris
+              © {currentYear} Mirelune. Self-hosted music server &amp; player.
             </Text>
           </Section>
         </Container>
@@ -89,7 +82,6 @@ export function CommunicationEmail({
   );
 }
 
-// Styling definitions
 const mainStyle: React.CSSProperties = {
   backgroundColor: "#09090b",
   fontFamily:

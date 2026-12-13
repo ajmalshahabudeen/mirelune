@@ -1,16 +1,23 @@
-import { createAuthClient } from "better-auth/react" // make sure to import from better-auth/react
+import { createAuthClient } from "better-auth/react";
 import {
   adminClient,
-  usernameClient,
   emailOTPClient,
+  lastLoginMethodClient,
   organizationClient,
   twoFactorClient,
-  lastLoginMethodClient,
-} from "better-auth/client/plugins"
-import { passkeyClient } from "@better-auth/passkey/client"
+  usernameClient,
+} from "better-auth/client/plugins";
+import { passkeyClient } from "@better-auth/passkey/client";
+
+function resolveAuthBaseUrl(): string {
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return window.location.origin;
+  }
+  return process.env.NEXT_PUBLIC_BETTER_AUTH_URL || "http://localhost:38466";
+}
 
 export const authClient = createAuthClient({
-  baseURL: process.env.NEXT_PUBLIC_BETTER_AUTH_URL,
+  baseURL: resolveAuthBaseUrl(),
   plugins: [
     adminClient(),
     usernameClient(),
@@ -20,4 +27,4 @@ export const authClient = createAuthClient({
     twoFactorClient(),
     lastLoginMethodClient(),
   ],
-})
+});

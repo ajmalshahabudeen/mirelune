@@ -24,13 +24,14 @@ export function WorkspaceInviteEmail({
   return (
     <Html>
       <Head />
-      <Preview>Join workspace {workspaceName} on Taskfortis</Preview>
+      <Preview>Join workspace {workspaceName} on Mirelune</Preview>
       <Body style={main}>
         <Container style={container}>
           <Heading style={h1}>Workspace Invitation</Heading>
           <Text style={text}>Hello,</Text>
           <Text style={text}>
-            <strong>{inviterName}</strong> has invited you to collaborate in the workspace <strong>{workspaceName}</strong> on Taskfortis.
+            <strong>{inviterName}</strong> has invited you to collaborate in the workspace{" "}
+            <strong>{workspaceName}</strong> on Mirelune.
           </Text>
           <Text style={text}>
             Click the button below to accept the invitation and access the workspace dashboard:
@@ -50,7 +51,7 @@ export function WorkspaceInviteEmail({
             </Link>
           </Text>
           <Text style={footer}>
-            © {new Date().getFullYear()} Taskfortis. All rights reserved.
+            © {new Date().getFullYear()} Mirelune. All rights reserved.
           </Text>
         </Container>
       </Body>
@@ -58,7 +59,6 @@ export function WorkspaceInviteEmail({
   );
 }
 
-// Styling definitions
 const main = {
   backgroundColor: "#0d0f14",
   fontFamily:

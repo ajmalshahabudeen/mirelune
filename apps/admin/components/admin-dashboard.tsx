@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 interface ServiceHealth {
@@ -69,6 +70,7 @@ function formatDuration(seconds: number | null): string {
 }
 
 export function AdminDashboard() {
+  const router = useRouter();
   const [health, setHealth] = useState<ServiceHealth | null>(null);
   const [backendOffline, setBackendOffline] = useState(false);
   const [drives, setDrives] = useState<DriveItem[]>([]);
@@ -95,6 +97,11 @@ export function AdminDashboard() {
         fetch("/api/backend/api/scans?limit=5", { cache: "no-store" }),
         fetch(`/api/backend/api/tracks?${params.toString()}`, { cache: "no-store" }),
       ]);
+
+      if (healthRes.status === 401) {
+        router.push("/login");
+        return;
+      }
 
       if (!healthRes.ok && healthRes.status === 503) {
         const body = (await healthRes.json().catch(() => null)) as ServiceHealth | null;
@@ -127,7 +134,7 @@ export function AdminDashboard() {
     } catch {
       setBackendOffline(true);
     }
-  }, [driveFilter, query]);
+  }, [driveFilter, query, router]);
 
   useEffect(() => {
     let active = true;
@@ -180,7 +187,7 @@ export function AdminDashboard() {
   const activeTrack = tracks.find((t) => t.id === activeTrackId) ?? null;
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
+    <div className="bg-zinc-950 text-zinc-100">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
         <header className="flex flex-col gap-2 border-b border-zinc-800 pb-6 sm:flex-row sm:items-end sm:justify-between">
           <div>

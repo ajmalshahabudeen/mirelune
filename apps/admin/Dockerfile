@@ -18,7 +18,7 @@ RUN bun install --frozen-lockfile || bun install --no-save
 FROM deps AS builder
 COPY apps/admin ./apps/admin
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN bun run build --filter=admin
+RUN cd packages/db && bun run db:generate && cd /app && bun run build --filter=admin
 
 FROM node:22-alpine AS runner
 RUN apk add --no-cache libc6-compat

@@ -8,6 +8,8 @@ const monorepoRoot = path.resolve(currentDir, "../..");
 const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: monorepoRoot,
+  transpilePackages: ["@workspace/auth", "@workspace/db", "@workspace/mail"],
+  serverExternalPackages: ["pg", "@prisma/adapter-pg", "nodemailer"],
   experimental: {
     agentFeedback: true,
   },

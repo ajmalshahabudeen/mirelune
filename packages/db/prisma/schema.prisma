@@ -167,3 +167,49 @@ model TwoFactor {
   @@index([userId])
   @@map("twoFactor")
 }
+
+
+model ScanJob {
+  id               String    @id @db.VarChar(64)
+  status           String    @db.VarChar(32)
+  drives_requested Json      @db.JsonB
+  drives_scanned   Json      @db.JsonB
+  files_found      Int
+  tracks_indexed   Int
+  errors_skipped   Int
+  error_message    String?   @db.Text
+  created_at       DateTime  @db.Timestamptz(6)
+  started_at       DateTime? @db.Timestamptz(6)
+  finished_at      DateTime? @db.Timestamptz(6)
+
+  @@index([status], map: "ix_scan_jobs_status")
+  @@map("scan_jobs")
+}
+
+model Track {
+  id               Int      @id @default(autoincrement())
+  file_path        String   @unique(map: "ix_tracks_file_path") @db.Text
+  drive_key        String   @db.VarChar(32)
+  file_name        String   @db.Text
+  extension        String   @db.VarChar(16)
+  size_bytes       BigInt
+  mtime_ns         BigInt
+  title            String   @db.Text
+  artist           String?  @db.Text
+  album            String?  @db.Text
+  album_artist     String?  @db.Text
+  genre            String?  @db.VarChar(128)
+  track_number     Int?
+  duration_seconds Float?
+  bitrate          Int?
+  sample_rate      Int?
+  discovered_at    DateTime @db.Timestamptz(6)
+  updated_at       DateTime @db.Timestamptz(6)
+
+  @@index([album], map: "ix_tracks_album")
+  @@index([artist], map: "ix_tracks_artist")
+  @@index([drive_key], map: "ix_tracks_drive_key")
+  @@index([extension], map: "ix_tracks_extension")
+  @@index([title], map: "ix_tracks_title")
+  @@map("tracks")
+}

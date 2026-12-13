@@ -1,36 +1,126 @@
-import { prisma } from "@workspace/db"
-import { betterAuth } from "better-auth"
-import { prismaAdapter } from "better-auth/adapters/prisma"
+import { prisma } from "@workspace/db";
+import { sendEmail } from "@workspace/mail";
+import { betterAuth } from "better-auth";
+import { prismaAdapter } from "better-auth/adapters/prisma";
+import { APIError } from "better-auth/api";
+import { nextCookies } from "better-auth/next-js";
 import {
   admin,
-  username,
   emailOTP,
+  haveIBeenPwned,
+  lastLoginMethod,
   organization,
   twoFactor,
-  lastLoginMethod,
-  haveIBeenPwned,
-} from "better-auth/plugins"
-import { passkey } from "@better-auth/passkey"
-import { sendEmail } from "@workspace/mail"
+  username,
+} from "better-auth/plugins";
+import { passkey } from "@better-auth/passkey";
+
+const hasGoogleOAuth =
+  Boolean(process.env.GOOGLE_CLIENT_ID?.trim()) &&
+  Boolean(process.env.GOOGLE_CLIENT_SECRET?.trim());
+
+const trustedOrigins = Array.from(
+  new Set(
+    [
+      "http://localhost:38466",
+      "http://127.0.0.1:38466",
+      process.env.BETTER_AUTH_URL,
+      "http://*.kiri.local",
+      "https://*.kiri.local",
+    ].filter((origin): origin is string => Boolean(origin && origin.trim())),
+  ),
+);
 
 export const auth = betterAuth({
   appName: "Mirelune",
+  baseURL: process.env.BETTER_AUTH_URL || "http://localhost:38466",
+  secret: process.env.BETTER_AUTH_SECRET,
+  trustedOrigins,
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
   emailAndPassword: {
     enabled: true,
+    // Keep autoSignIn off so subsequent non-first sign-ups stay pending admin approval.
+    autoSignIn: false,
   },
-  socialProviders: {
-    google: {
-      clientId: process.env.GOOGLE_CLIENT_ID as string,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
+  ...(hasGoogleOAuth
+    ? {
+        socialProviders: {
+          google: {
+            clientId: process.env.GOOGLE_CLIENT_ID as string,
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
+          },
+        },
+      }
+    : {}),
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user, ctx) => {
+          const existingUsers = await prisma.user.count();
+          if (existingUsers === 0) {
+            return {
+              data: {
+                ...user,
+                role: "admin",
+                banned: false,
+                banReason: null,
+                emailVerified: true,
+              },
+            };
+          }
+
+          if (ctx?.path?.startsWith("/admin/")) {
+            return { data: user };
+          }
+
+          return {
+            data: {
+              ...user,
+              role: "user",
+              banned: true,
+              banReason: "Pending admin approval",
+            },
+          };
+        },
+      },
+    },
+    session: {
+      create: {
+        before: async (session) => {
+          const dbUser = await prisma.user.findUnique({
+            where: { id: session.userId },
+            select: { role: true, banned: true, banReason: true },
+          });
+          if (!dbUser) {
+            throw new APIError("UNAUTHORIZED", {
+              message: "Account not found.",
+            });
+          }
+          if (dbUser.banned) {
+            throw new APIError("FORBIDDEN", {
+              message:
+                dbUser.banReason ||
+                "Your account is pending administrator approval.",
+            });
+          }
+          if (dbUser.role !== "admin") {
+            throw new APIError("FORBIDDEN", {
+              message:
+                "Administrator role is required to access Mirelune Admin.",
+            });
+          }
+        },
+      },
     },
   },
   plugins: [
     admin({
       defaultRole: "user",
       adminRoles: ["admin"],
+      bannedUserMessage:
+        "Your account is pending administrator approval or has been suspended.",
     }),
     passkey(),
     username(),
@@ -64,21 +154,21 @@ export const auth = betterAuth({
     haveIBeenPwned(),
     emailOTP({
       async sendVerificationOTP({ email, otp, type }) {
-        let subject = "Mirelune - Verification Code"
-        let title = "Your Verification Code"
-        let purpose = "complete your verification"
+        let subject = "Mirelune - Verification Code";
+        let title = "Your Verification Code";
+        let purpose = "complete your verification";
         if (type === "sign-in") {
-          subject = "Mirelune - Sign-In Code"
-          title = "Sign-In Verification"
-          purpose = "sign in to your Mirelune account"
+          subject = "Mirelune - Sign-In Code";
+          title = "Sign-In Verification";
+          purpose = "sign in to your Mirelune account";
         } else if (type === "email-verification") {
-          subject = "Mirelune - Verify Your Email"
-          title = "Email Verification"
-          purpose = "verify your email address"
+          subject = "Mirelune - Verify Your Email";
+          title = "Email Verification";
+          purpose = "verify your email address";
         } else if (type === "forget-password") {
-          subject = "Mirelune - Password Reset Code"
-          title = "Password Reset Request"
-          purpose = "reset your password"
+          subject = "Mirelune - Password Reset Code";
+          title = "Password Reset Request";
+          purpose = "reset your password";
         }
 
         await sendEmail({
@@ -99,8 +189,9 @@ export const auth = betterAuth({
             </div>
           `,
           text: `Your Mirelune verification code is: ${otp}. It will expire in 5 minutes.`,
-        })
+        });
       },
     }),
+    nextCookies(),
   ],
-})
+});

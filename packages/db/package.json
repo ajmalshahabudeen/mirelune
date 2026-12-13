@@ -19,11 +19,11 @@
     "pg": "^8.23.0"
   },
   "scripts": {
-    "postinstall": "prisma generate",
-    "db:generate": "prisma generate",
+    "postinstall": "node ./node_modules/prisma/build/index.js generate --config prisma7.config.ts",
+    "db:generate": "node ./node_modules/prisma/build/index.js generate --config prisma7.config.ts",
     "auth:generate": "bun x auth@latest generate --config ../auth/auth.ts",
-    "db:push": "bun prisma db push",
-    "db:pull": "bun prisma db pull",
-    "db:studio": "bun prisma db studio"
+    "db:push": "node ./node_modules/prisma/build/index.js db push --config prisma7.config.ts",
+    "db:pull": "node ./node_modules/prisma/build/index.js db pull --config prisma7.config.ts",
+    "db:studio": "node ./node_modules/prisma/build/index.js studio --config prisma7.config.ts"
   }
 }

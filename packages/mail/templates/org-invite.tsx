@@ -24,13 +24,14 @@ export function OrgInviteEmail({
   return (
     <Html>
       <Head />
-      <Preview>Join {orgName} on Taskfortis</Preview>
+      <Preview>Join {orgName} on Mirelune</Preview>
       <Body style={main}>
         <Container style={container}>
           <Heading style={h1}>Organization Invitation</Heading>
           <Text style={text}>Hello,</Text>
           <Text style={text}>
-            <strong>{inviterName}</strong> has invited you to join the organization <strong>{orgName}</strong> on Taskfortis.
+            <strong>{inviterName}</strong> has invited you to join the organization{" "}
+            <strong>{orgName}</strong> on Mirelune.
           </Text>
           <Text style={text}>
             Click the button below to accept the invitation and start collaborating:
@@ -50,7 +51,7 @@ export function OrgInviteEmail({
             </Link>
           </Text>
           <Text style={footer}>
-            © {new Date().getFullYear()} Taskfortis. All rights reserved.
+            © {new Date().getFullYear()} Mirelune. All rights reserved.
           </Text>
         </Container>
       </Body>
@@ -58,7 +59,6 @@ export function OrgInviteEmail({
   );
 }
 
-// Styling definitions
 const main = {
   backgroundColor: "#0d0f14",
   fontFamily:

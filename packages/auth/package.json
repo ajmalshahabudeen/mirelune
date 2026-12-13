@@ -6,7 +6,9 @@
   "exports": {
     ".": "./index.ts",
     "./client": "./auth-client.ts",
-    "./auth": "./auth.ts"
+    "./auth": "./auth.ts",
+    "./cookies": "./cookies.ts",
+    "./next-js": "./next-js.ts"
   },
   "devDependencies": {
     "@types/bun": "latest"

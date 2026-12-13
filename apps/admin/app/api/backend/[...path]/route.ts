@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { getCurrentAdminSession } from "@/lib/auth-dal";
 
 const DEFAULT_API_URL = "http://127.0.0.1:38468";
 
@@ -11,6 +12,14 @@ async function forwardRequest(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> },
 ) {
+  const adminSession = await getCurrentAdminSession();
+  if (!adminSession) {
+    return Response.json(
+      { ok: false, error: "Administrator session required" },
+      { status: 401 },
+    );
+  }
+
   const { path } = await context.params;
   const targetUrl = new URL(`${resolveBackendBaseUrl()}/${path.join("/")}`);
   targetUrl.search = request.nextUrl.search;
@@ -23,6 +32,7 @@ async function forwardRequest(
   if (contentType) forwardHeaders.set("content-type", contentType);
   if (range) forwardHeaders.set("range", range);
   if (accept) forwardHeaders.set("accept", accept);
+  forwardHeaders.set("x-mirelune-admin-id", adminSession.user.id);
 
   const method = request.method.toUpperCase();
   const hasBody = method !== "GET" && method !== "HEAD";
