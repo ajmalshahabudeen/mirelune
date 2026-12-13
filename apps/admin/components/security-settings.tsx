@@ -20,7 +20,23 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card";
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockTitle,
+} from "@workspace/ui/components/code-block";
+import { Field, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+} from "@workspace/ui/components/item";
+import { Kbd } from "@workspace/ui/components/kbd";
 import {
   InputOTP,
   InputOTPGroup,
@@ -174,22 +190,35 @@ export function SecuritySettings({
               <AlertDescription>{pwMsg}</AlertDescription>
             </Alert>
           ) : null}
-          <form onSubmit={handleChangePassword} className="grid gap-3 sm:grid-cols-3">
-            <Input
-              type="password"
-              required
-              placeholder="Current password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-            />
-            <Input
-              type="password"
-              required
-              minLength={8}
-              placeholder="New password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
+          <form
+            onSubmit={handleChangePassword}
+            className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+          >
+            <Field>
+              <FieldLabel htmlFor="sec-current-password">
+                Current Password
+              </FieldLabel>
+              <Input
+                id="sec-current-password"
+                type="password"
+                required
+                placeholder="Current password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="sec-new-password">New Password</FieldLabel>
+              <Input
+                id="sec-new-password"
+                type="password"
+                required
+                minLength={8}
+                placeholder="New password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+            </Field>
             <Button type="submit">Update Password</Button>
           </form>
         </CardContent>
@@ -218,14 +247,20 @@ export function SecuritySettings({
               <AlertDescription>{passkeyMsg}</AlertDescription>
             </Alert>
           ) : null}
-          <form onSubmit={handleAddPasskey} className="flex flex-col gap-3 sm:flex-row">
-            <Input
-              type="text"
-              value={passkeyName}
-              onChange={(e) => setPasskeyName(e.target.value)}
-              placeholder="Device label"
-              className="flex-1"
-            />
+          <form
+            onSubmit={handleAddPasskey}
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+          >
+            <Field className="flex-1">
+              <FieldLabel htmlFor="sec-passkey-label">Device Label</FieldLabel>
+              <Input
+                id="sec-passkey-label"
+                type="text"
+                value={passkeyName}
+                onChange={(e) => setPasskeyName(e.target.value)}
+                placeholder="Device label"
+              />
+            </Field>
             <Button type="submit" variant="outline">
               <KeyIcon />
               Register Passkey
@@ -264,75 +299,100 @@ export function SecuritySettings({
           ) : null}
 
           {!twoFactorEnabled && !totpUri ? (
-            <form onSubmit={handleEnableTwoFactor} className="flex flex-col gap-3 sm:flex-row">
-              <Input
-                type="password"
-                required
-                placeholder="Confirm your password"
-                value={twoFactorPassword}
-                onChange={(e) => setTwoFactorPassword(e.target.value)}
-                className="flex-1"
-              />
+            <form
+              onSubmit={handleEnableTwoFactor}
+              className="flex flex-col gap-3 sm:flex-row sm:items-end"
+            >
+              <Field className="flex-1">
+                <FieldLabel htmlFor="sec-enable-2fa-password">
+                  Confirm Password
+                </FieldLabel>
+                <Input
+                  id="sec-enable-2fa-password"
+                  type="password"
+                  required
+                  placeholder="Confirm your password"
+                  value={twoFactorPassword}
+                  onChange={(e) => setTwoFactorPassword(e.target.value)}
+                />
+              </Field>
               <Button type="submit">Enable 2FA</Button>
             </form>
           ) : null}
 
           {totpUri ? (
-            <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-4 text-xs">
-              <p className="font-medium text-foreground">
-                TOTP Setup URI (add to your authenticator app):
-              </p>
-              <code className="break-all rounded-lg border border-border bg-background p-2.5 font-mono text-primary">
-                {totpUri}
-              </code>
-              {backupCodes.length > 0 ? (
-                <div>
-                  <p className="mb-1.5 font-medium text-foreground">
-                    Backup Codes (save securely):
-                  </p>
-                  <div className="grid grid-cols-2 gap-1.5 font-mono text-muted-foreground sm:grid-cols-4">
-                    {backupCodes.map((code) => (
-                      <span key={code}>{code}</span>
-                    ))}
+            <Item variant="muted" className="flex-col items-stretch gap-3">
+              <ItemContent className="w-full gap-3">
+                <CodeBlock size="sm">
+                  <CodeBlockHeader>
+                    <CodeBlockTitle>
+                      TOTP Setup URI (add to your authenticator app)
+                    </CodeBlockTitle>
+                    <CodeBlockActions>
+                      <CodeBlockCopyButton value={totpUri} />
+                    </CodeBlockActions>
+                  </CodeBlockHeader>
+                  <CodeBlockContent wrap>{totpUri}</CodeBlockContent>
+                </CodeBlock>
+
+                {backupCodes.length > 0 ? (
+                  <div className="flex flex-col gap-2">
+                    <ItemTitle>Backup Codes (save securely)</ItemTitle>
+                    <ItemDescription className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                      {backupCodes.map((code) => (
+                        <Kbd key={code} className="w-full justify-start font-mono">
+                          {code}
+                        </Kbd>
+                      ))}
+                    </ItemDescription>
                   </div>
-                </div>
-              ) : null}
-              <form
-                onSubmit={handleVerifyTotpSetup}
-                className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center"
-              >
-                <InputOTP
-                  maxLength={6}
-                  value={totpCode}
-                  onChange={(val) => setTotpCode(val.replace(/\D/g, ""))}
+                ) : null}
+
+                <form
+                  onSubmit={handleVerifyTotpSetup}
+                  className="mt-1 flex flex-col gap-3 sm:flex-row sm:items-center"
                 >
-                  <InputOTPGroup>
-                    <InputOTPSlot index={0} />
-                    <InputOTPSlot index={1} />
-                    <InputOTPSlot index={2} />
-                  </InputOTPGroup>
-                  <InputOTPSeparator />
-                  <InputOTPGroup>
-                    <InputOTPSlot index={3} />
-                    <InputOTPSlot index={4} />
-                    <InputOTPSlot index={5} />
-                  </InputOTPGroup>
-                </InputOTP>
-                <Button type="submit">Confirm 2FA</Button>
-              </form>
-            </div>
+                  <InputOTP
+                    maxLength={6}
+                    value={totpCode}
+                    onChange={(val) => setTotpCode(val.replace(/\D/g, ""))}
+                  >
+                    <InputOTPGroup>
+                      <InputOTPSlot index={0} />
+                      <InputOTPSlot index={1} />
+                      <InputOTPSlot index={2} />
+                    </InputOTPGroup>
+                    <InputOTPSeparator />
+                    <InputOTPGroup>
+                      <InputOTPSlot index={3} />
+                      <InputOTPSlot index={4} />
+                      <InputOTPSlot index={5} />
+                    </InputOTPGroup>
+                  </InputOTP>
+                  <Button type="submit">Confirm 2FA</Button>
+                </form>
+              </ItemContent>
+            </Item>
           ) : null}
 
           {twoFactorEnabled ? (
-            <form onSubmit={handleDisableTwoFactor} className="flex flex-col gap-3 sm:flex-row">
-              <Input
-                type="password"
-                required
-                placeholder="Confirm password to disable 2FA"
-                value={twoFactorPassword}
-                onChange={(e) => setTwoFactorPassword(e.target.value)}
-                className="flex-1"
-              />
+            <form
+              onSubmit={handleDisableTwoFactor}
+              className="flex flex-col gap-3 sm:flex-row sm:items-end"
+            >
+              <Field className="flex-1">
+                <FieldLabel htmlFor="sec-disable-2fa-password">
+                  Confirm Password
+                </FieldLabel>
+                <Input
+                  id="sec-disable-2fa-password"
+                  type="password"
+                  required
+                  placeholder="Confirm password to disable 2FA"
+                  value={twoFactorPassword}
+                  onChange={(e) => setTwoFactorPassword(e.target.value)}
+                />
+              </Field>
               <Button type="submit" variant="destructive">
                 Disable 2FA
               </Button>

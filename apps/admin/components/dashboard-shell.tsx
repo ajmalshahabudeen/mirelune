@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -27,7 +26,7 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
 } from "@workspace/ui/components/breadcrumb";
-import { Button } from "@workspace/ui/components/button";
+import { Button, LinkButton } from "@workspace/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuGroup,
@@ -111,20 +110,21 @@ function RealtimeStatusPill() {
         : "WS Offline";
 
   return (
-    <Link href="/dashboard/settings?tab=realtime" aria-label="Realtime sync status">
-      <Badge
-        variant={isConnected ? "outline" : "secondary"}
-        className="hidden cursor-pointer gap-1.5 font-mono text-[11px] sm:inline-flex"
-      >
-        <span
-          className={cn(
-            "size-2 rounded-full",
-            isConnected ? "animate-pulse bg-primary" : "bg-muted-foreground/50",
-          )}
-        />
-        {label}
-      </Badge>
-    </Link>
+    <LinkButton
+      href="/dashboard/settings?tab=realtime"
+      variant="outline"
+      size="xs"
+      aria-label="Realtime sync status"
+      className="hidden font-mono sm:inline-flex"
+    >
+      <span
+        className={cn(
+          "size-2 rounded-full",
+          isConnected ? "animate-pulse bg-primary" : "bg-muted-foreground/50",
+        )}
+      />
+      {label}
+    </LinkButton>
   );
 }
 

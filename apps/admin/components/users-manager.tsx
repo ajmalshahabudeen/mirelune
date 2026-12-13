@@ -54,9 +54,17 @@ import {
 import { Field, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@workspace/ui/components/native-select";
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@workspace/ui/components/input-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select";
 import { toast } from "sonner";
 import {
   DataTable,
@@ -678,35 +686,38 @@ export function UsersManager() {
               toolbar={
                 <>
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative">
-                      <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                      <Input
+                    <InputGroup className="w-full sm:w-64">
+                      <InputGroupAddon>
+                        <MagnifyingGlassIcon />
+                      </InputGroupAddon>
+                      <InputGroupInput
                         type="search"
                         value={globalFilter}
                         onChange={(e) => setGlobalFilter(e.target.value)}
                         placeholder="Search name, email, username..."
-                        className="w-64 pl-8"
                       />
-                    </div>
+                    </InputGroup>
 
-                    <NativeSelect
+                    <Select
                       aria-label="Filter users by status"
-                      value={statusFilter}
-                      onChange={(e) => {
-                        setStatusFilter(e.target.value as StatusFilter);
-                        setPagination((p) => ({ ...p, pageIndex: 0 }));
+                      selectedKey={statusFilter}
+                      onSelectionChange={(key) => {
+                        if (key != null) {
+                          setStatusFilter(String(key) as StatusFilter);
+                          setPagination((p) => ({ ...p, pageIndex: 0 }));
+                        }
                       }}
+                      className="w-48"
                     >
-                      <NativeSelectOption value="all">
-                        All Statuses ({users.length})
-                      </NativeSelectOption>
-                      <NativeSelectOption value="pending">
-                        Pending Approval ({pendingCount})
-                      </NativeSelectOption>
-                      <NativeSelectOption value="approved">
-                        Approved Admins ({approvedCount})
-                      </NativeSelectOption>
-                    </NativeSelect>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem id="all">All Statuses ({users.length})</SelectItem>
+                        <SelectItem id="pending">Pending Approval ({pendingCount})</SelectItem>
+                        <SelectItem id="approved">Approved Admins ({approvedCount})</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">

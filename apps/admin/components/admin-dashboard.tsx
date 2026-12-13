@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -16,7 +15,7 @@ import {
 } from "@phosphor-icons/react";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
 import { Badge } from "@workspace/ui/components/badge";
-import { Button, buttonVariants } from "@workspace/ui/components/button";
+import { Button, LinkButton } from "@workspace/ui/components/button";
 import {
   Card,
   CardAction,
@@ -26,6 +25,22 @@ import {
   CardTitle,
 } from "@workspace/ui/components/card";
 import { Checkbox } from "@workspace/ui/components/checkbox";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@workspace/ui/components/empty";
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemHeader,
+  ItemTitle,
+} from "@workspace/ui/components/item";
+import { Kbd } from "@workspace/ui/components/kbd";
 import { Progress } from "@workspace/ui/components/progress";
 import { cn } from "@workspace/ui/lib/utils";
 import { MireluneLogo } from "@/components/mirelune-logo";
@@ -152,7 +167,6 @@ export function AdminDashboard() {
       await loadDashboard();
     };
     void run();
-    // Only fall back to slow polling when WebSocket is disconnected.
     if (wsStatus === "connected") {
       return () => {
         active = false;
@@ -273,21 +287,15 @@ export function AdminDashboard() {
                 ? "All Services Healthy"
                 : "Service Degraded"}
           </Badge>
-          <Link
-            href="/dashboard/settings"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
+          <LinkButton href="/dashboard/settings" variant="outline" size="sm">
             <GearSixIcon />
             Settings &amp; Purge
-          </Link>
-          <Link
-            href="/dashboard/music"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
+          </LinkButton>
+          <LinkButton href="/dashboard/music" variant="outline" size="sm">
             <MusicNotesIcon />
             Indexed Music ({trackTotal.toLocaleString()})
             <ArrowRightIcon />
-          </Link>
+          </LinkButton>
         </div>
       </header>
 
@@ -296,9 +304,8 @@ export function AdminDashboard() {
           <WarningIcon className="text-primary" />
           <AlertTitle>FastAPI backend (:38468) is not reachable yet.</AlertTitle>
           <AlertDescription>
-            Run <code className="rounded bg-muted px-1.5 py-0.5">mirelune-server-start.bat</code>{" "}
-            or <code className="rounded bg-muted px-1.5 py-0.5">./mirelune-server-start.sh</code>{" "}
-            to boot Kiri, mount all connected physical drives, and start Postgres (:5067), Redis
+            Run <Kbd>mirelune-server-start.bat</Kbd> or <Kbd>./mirelune-server-start.sh</Kbd> to
+            boot Kiri, mount all connected physical drives, and start Postgres (:5067), Redis
             (:6367), Dramatiq, FastAPI (:38468), and Admin (:38466).
           </AlertDescription>
         </Alert>
@@ -333,21 +340,19 @@ export function AdminDashboard() {
       </section>
 
       <Card>
-        <CardHeader className="gap-4 sm:flex sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <HardDrivesIcon className="text-primary" />
-              Connected Drives, Storage &amp; S3
-            </CardTitle>
-            <CardDescription className="mt-1">
-              Select specific drives or S3 storage, or leave all unchecked to scan every readable
-              source.
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Badge variant="outline" className="gap-1.5">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <HardDrivesIcon className="text-primary" />
+            Connected Drives, Storage &amp; S3
+          </CardTitle>
+          <CardDescription>
+            Select specific drives or S3 storage, or leave all unchecked to scan every readable
+            source.
+          </CardDescription>
+          <CardAction className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="hidden gap-1.5 sm:inline-flex">
               <ShieldCheckIcon className="text-primary" />
-              Skips Windows, Programs &amp; Linux OS dirs
+              Skips OS dirs
             </Badge>
             <Button
               type="button"
@@ -357,7 +362,7 @@ export function AdminDashboard() {
               <ArrowsClockwiseIcon className={scanning ? "animate-spin" : undefined} />
               {scanning ? "Queueing Scan..." : "Scan Drives for Music"}
             </Button>
-          </div>
+          </CardAction>
         </CardHeader>
 
         <CardContent className="flex flex-col gap-5">
@@ -368,13 +373,21 @@ export function AdminDashboard() {
             </Alert>
           ) : null}
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {drives.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No mounted drives detected yet.
-              </p>
-            ) : (
-              drives.map((drive) => {
+          {drives.length === 0 ? (
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <HardDrivesIcon />
+                </EmptyMedia>
+                <EmptyTitle>No mounted drives detected</EmptyTitle>
+                <EmptyDescription>
+                  Connect drives or enable S3 / R2 storage in Settings to begin indexing.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {drives.map((drive) => {
                 const isS3 = drive.kind === "s3_bucket";
                 const checked = selectedDrives.includes(drive.mount_path);
                 const usedPct =
@@ -391,18 +404,24 @@ export function AdminDashboard() {
                     )}
                   >
                     <CardHeader>
-                      <Checkbox
-                        isSelected={checked}
-                        onChange={() => toggleDriveSelection(drive.mount_path)}
-                      >
-                        <span className="flex items-center gap-1.5 font-mono text-sm font-semibold">
-                          {isS3 ? <CloudIcon className="size-4 text-primary" /> : null}
-                          {drive.label}
-                        </span>
-                      </Checkbox>
+                      <CardTitle className="flex items-center gap-2 font-mono text-sm">
+                        <Checkbox
+                          isSelected={checked}
+                          onChange={() => toggleDriveSelection(drive.mount_path)}
+                          aria-label={`Select ${drive.label}`}
+                        />
+                        {isS3 ? <CloudIcon className="size-4 text-primary" /> : null}
+                        <span className="truncate">{drive.label}</span>
+                      </CardTitle>
                       <CardAction>
                         <Badge variant="outline" className="font-mono text-[11px]">
-                          {isS3 ? "S3 / R2" : drive.writable ? "RW" : drive.readable ? "RO" : "NO ACCESS"}
+                          {isS3
+                            ? "S3 / R2"
+                            : drive.writable
+                              ? "RW"
+                              : drive.readable
+                                ? "RO"
+                                : "NO ACCESS"}
                         </Badge>
                       </CardAction>
                       <CardDescription className="truncate font-mono text-xs">
@@ -422,69 +441,77 @@ export function AdminDashboard() {
                             className="gap-1.5"
                           />
                           <p className="text-xs text-muted-foreground tabular-nums">
-                            {formatBytes(drive.free_bytes)} free / {formatBytes(drive.total_bytes)} total
+                            {formatBytes(drive.free_bytes)} free / {formatBytes(drive.total_bytes)}{" "}
+                            total
                           </p>
                         </>
                       )}
                     </CardContent>
                   </Card>
                 );
-              })
-            )}
-          </div>
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 
       <section className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader className="sm:flex sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle className="text-lg">Recent Scan Jobs</CardTitle>
-              <CardDescription>Last 6 Dramatiq multi-drive indexing runs</CardDescription>
-            </div>
-            <Link
-              href="/dashboard/music"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              Browse Tracks
-              <ArrowRightIcon />
-            </Link>
+          <CardHeader>
+            <CardTitle className="text-lg">Recent Scan Jobs</CardTitle>
+            <CardDescription>Last 6 Dramatiq multi-drive indexing runs</CardDescription>
+            <CardAction>
+              <LinkButton href="/dashboard/music" variant="outline" size="sm">
+                Browse Tracks
+                <ArrowRightIcon />
+              </LinkButton>
+            </CardAction>
           </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2">
+          <CardContent>
             {jobs.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No scan jobs queued yet.</p>
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyTitle>No scan jobs queued yet</EmptyTitle>
+                  <EmptyDescription>
+                    Start a scan above to discover music across your drives and S3 buckets.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             ) : (
-              jobs.map((job) => (
-                <div
-                  key={job.id}
-                  className="rounded-xl border border-border bg-muted/40 p-3.5 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-muted-foreground">
-                      {job.id.slice(0, 8)}
-                    </span>
-                    <Badge
-                      variant={
-                        job.status === "completed"
-                          ? "default"
-                          : job.status === "failed"
-                            ? "destructive"
-                            : "secondary"
-                      }
-                      className="uppercase"
-                    >
-                      {job.status}
-                    </Badge>
-                  </div>
-                  <p className="mt-2 font-medium text-foreground tabular-nums">
-                    Found {job.files_found} &middot; Indexed {job.tracks_indexed} &middot; Skipped{" "}
-                    {job.errors_skipped}
-                  </p>
-                  {job.error_message ? (
-                    <p className="mt-1 text-destructive">{job.error_message}</p>
-                  ) : null}
-                </div>
-              ))
+              <ItemGroup className="grid gap-3 sm:grid-cols-2">
+                {jobs.map((job) => (
+                  <Item key={job.id} variant="muted" size="sm">
+                    <ItemContent>
+                      <ItemHeader>
+                        <ItemTitle className="font-mono text-xs text-muted-foreground">
+                          {job.id.slice(0, 8)}
+                        </ItemTitle>
+                        <Badge
+                          variant={
+                            job.status === "completed"
+                              ? "default"
+                              : job.status === "failed"
+                                ? "destructive"
+                                : "secondary"
+                          }
+                          className="uppercase"
+                        >
+                          {job.status}
+                        </Badge>
+                      </ItemHeader>
+                      <ItemDescription className="text-xs font-medium text-foreground tabular-nums">
+                        Found {job.files_found} &middot; Indexed {job.tracks_indexed} &middot;{" "}
+                        Skipped {job.errors_skipped}
+                      </ItemDescription>
+                      {job.error_message ? (
+                        <ItemDescription className="text-xs text-destructive">
+                          {job.error_message}
+                        </ItemDescription>
+                      ) : null}
+                    </ItemContent>
+                  </Item>
+                ))}
+              </ItemGroup>
             )}
           </CardContent>
         </Card>
@@ -495,29 +522,26 @@ export function AdminDashboard() {
               <MusicNotesIcon className="text-primary" />
               Music Library Summary
             </CardTitle>
-            <CardDescription>
-              Dedicated player &amp; filterable catalog
-            </CardDescription>
+            <CardDescription>Dedicated player &amp; filterable catalog</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <div className="rounded-xl border border-border bg-muted/40 p-4">
-              <p className="text-xs text-muted-foreground">Total Indexed Tracks</p>
-              <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
-                {trackTotal.toLocaleString()}
-              </p>
-            </div>
+            <Item variant="muted">
+              <ItemContent>
+                <ItemDescription>Total Indexed Tracks</ItemDescription>
+                <p className="text-3xl font-semibold tracking-tight tabular-nums">
+                  {trackTotal.toLocaleString()}
+                </p>
+              </ItemContent>
+            </Item>
             <p className="text-xs leading-relaxed text-muted-foreground">
               Search tracks by title, artist, album, drive, or format and stream audio directly in
               the dedicated Music Library page. Windows, Program Files, AppData, and Linux system
               directories are skipped automatically.
             </p>
-            <Link
-              href="/dashboard/music"
-              className={buttonVariants({ className: "w-full" })}
-            >
+            <LinkButton href="/dashboard/music" className="w-full">
               <MusicNotesIcon />
               Open Indexed Music
-            </Link>
+            </LinkButton>
           </CardContent>
         </Card>
       </section>

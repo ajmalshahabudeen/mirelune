@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -34,9 +33,10 @@ import {
   AlertDialogTrigger,
 } from "@workspace/ui/components/alert-dialog";
 import { Badge } from "@workspace/ui/components/badge";
-import { Button, buttonVariants } from "@workspace/ui/components/button";
+import { Button, LinkButton } from "@workspace/ui/components/button";
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -62,10 +62,25 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@workspace/ui/components/native-select";
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@workspace/ui/components/input-group";
+import {
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemTitle,
+} from "@workspace/ui/components/item";
 import { Progress } from "@workspace/ui/components/progress";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select";
 import {
   Table,
   TableBody,
@@ -420,13 +435,14 @@ export function MusicLibrary() {
                   </Alert>
                   <DialogFooter>
                     <DialogClose>Close</DialogClose>
-                    <Link
+                    <LinkButton
                       href="/dashboard/settings?tab=s3"
-                      className={buttonVariants({ size: "sm" })}
+                      size="sm"
+                      onPress={() => setUploadOpen(false)}
                     >
                       <GearSixIcon />
                       Configure S3 / R2
-                    </Link>
+                    </LinkButton>
                   </DialogFooter>
                 </div>
               ) : (
@@ -451,19 +467,26 @@ export function MusicLibrary() {
                   </Field>
 
                   {selectedFiles.length > 0 ? (
-                    <div className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-border bg-muted/40 p-3 text-xs">
-                      {selectedFiles.map((file) => (
-                        <div
-                          key={`${file.name}-${file.size}`}
-                          className="flex items-center justify-between gap-2"
-                        >
-                          <span className="truncate font-medium">{file.name}</span>
-                          <span className="shrink-0 font-mono text-muted-foreground tabular-nums">
-                            {formatBytes(file.size)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                    <ScrollArea className="max-h-40 pr-1">
+                      <ItemGroup>
+                        {selectedFiles.map((file) => (
+                          <Item
+                            key={`${file.name}-${file.size}`}
+                            variant="muted"
+                            size="xs"
+                          >
+                            <ItemContent className="min-w-0">
+                              <ItemTitle className="w-full justify-between">
+                                <span className="truncate">{file.name}</span>
+                                <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
+                                  {formatBytes(file.size)}
+                                </span>
+                              </ItemTitle>
+                            </ItemContent>
+                          </Item>
+                        ))}
+                      </ItemGroup>
+                    </ScrollArea>
                   ) : null}
 
                   {uploading ? (
@@ -499,13 +522,10 @@ export function MusicLibrary() {
             <ShieldCheckIcon className="text-primary" />
             OS Folders Skipped
           </Badge>
-          <Link
-            href="/dashboard"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
+          <LinkButton href="/dashboard" variant="outline" size="sm">
             <HardDrivesIcon />
             Scanner &amp; Drives
-          </Link>
+          </LinkButton>
         </div>
       </header>
 
@@ -521,20 +541,16 @@ export function MusicLibrary() {
 
       {activeTrack ? (
         <Card className="border-primary/40 bg-primary/5">
-          <CardHeader className="gap-3 sm:flex sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-3">
-              <MireluneLogo size="md" />
-              <div className="min-w-0">
-                <CardTitle className="truncate text-base">
-                  {activeTrack.title}
-                </CardTitle>
-                <CardDescription className="truncate">
-                  {activeTrack.artist ?? "Unknown Artist"}
-                  {activeTrack.album ? ` — ${activeTrack.album}` : ""}
-                </CardDescription>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-3 truncate text-base">
+              <MireluneLogo size="sm" />
+              <span className="truncate">{activeTrack.title}</span>
+            </CardTitle>
+            <CardDescription className="truncate">
+              {activeTrack.artist ?? "Unknown Artist"}
+              {activeTrack.album ? ` — ${activeTrack.album}` : ""}
+            </CardDescription>
+            <CardAction className="flex flex-wrap items-center gap-1.5">
               <Badge
                 variant={activeTrack.storage_backend === "s3" ? "default" : "outline"}
                 className="gap-1 font-mono uppercase"
@@ -582,7 +598,7 @@ export function MusicLibrary() {
               >
                 <CopyIcon />
               </Button>
-            </div>
+            </CardAction>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             <audio
@@ -601,89 +617,131 @@ export function MusicLibrary() {
       ) : null}
 
       <Card>
-        <CardHeader className="gap-4 lg:flex lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <MusicNotesIcon className="text-primary" />
-              All Tracks ({total.toLocaleString()})
-            </CardTitle>
-            <CardDescription>
-              Filter by drive or format, sort metadata, and stream directly with byte-range seek.
-            </CardDescription>
-          </div>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <MusicNotesIcon className="text-primary" />
+            All Tracks ({total.toLocaleString()})
+          </CardTitle>
+          <CardDescription>
+            Filter by storage, drive, or format, sort metadata, and stream directly with byte-range
+            seek.
+          </CardDescription>
+          <CardAction>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onPress={() => void loadLibrary()}
+            >
+              <ArrowsClockwiseIcon />
+              Refresh
+            </Button>
+          </CardAction>
+        </CardHeader>
 
+        <CardContent className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
+            <InputGroup className="w-full sm:w-64">
+              <InputGroupAddon>
+                <MagnifyingGlassIcon />
+              </InputGroupAddon>
+              <InputGroupInput
                 type="search"
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
-                placeholder="Search title, artist, album, genre..."
-                className="w-60 pl-8"
+                placeholder="Search title, artist, album..."
               />
-            </div>
+            </InputGroup>
 
-            <NativeSelect
+            <Select
               aria-label="Filter tracks by storage backend"
-              value={backendFilter}
-              onChange={(e) => {
-                setBackendFilter(e.target.value);
+              selectedKey={backendFilter || "all"}
+              onSelectionChange={(key) => {
+                const v = String(key ?? "all");
+                setBackendFilter(v === "all" ? "" : v);
                 setPageIndex(0);
               }}
+              className="w-40"
             >
-              <NativeSelectOption value="">All Storage</NativeSelectOption>
-              <NativeSelectOption value="local">Local Drives</NativeSelectOption>
-              <NativeSelectOption value="s3">S3 / R2 Cloud</NativeSelectOption>
-            </NativeSelect>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem id="all">All Storage</SelectItem>
+                <SelectItem id="local">Local Drives</SelectItem>
+                <SelectItem id="s3">S3 / R2 Cloud</SelectItem>
+              </SelectContent>
+            </Select>
 
-            <NativeSelect
+            <Select
               aria-label="Filter tracks by drive"
-              value={driveFilter}
-              onChange={(e) => {
-                setDriveFilter(e.target.value);
+              selectedKey={driveFilter || "all"}
+              onSelectionChange={(key) => {
+                const v = String(key ?? "all");
+                setDriveFilter(v === "all" ? "" : v);
                 setPageIndex(0);
               }}
+              className="w-44"
             >
-              <NativeSelectOption value="">All Drives</NativeSelectOption>
-              {drives.map((d) => (
-                <NativeSelectOption key={d.key} value={d.key}>
-                  {d.label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem id="all">All Drives</SelectItem>
+                {drives.map((d) => (
+                  <SelectItem key={d.key} id={d.key}>
+                    {d.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-            <NativeSelect
+            <Select
               aria-label="Filter tracks by audio format"
-              value={extFilter}
-              onChange={(e) => {
-                setExtFilter(e.target.value);
+              selectedKey={extFilter || "all"}
+              onSelectionChange={(key) => {
+                const v = String(key ?? "all");
+                setExtFilter(v === "all" ? "" : v);
                 setPageIndex(0);
               }}
+              className="w-36"
             >
-              <NativeSelectOption value="">All Formats</NativeSelectOption>
-              {formats.map((fmt) => (
-                <NativeSelectOption key={fmt} value={fmt}>
-                  {fmt.toUpperCase()}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem id="all">All Formats</SelectItem>
+                {formats.map((fmt) => (
+                  <SelectItem key={fmt} id={fmt}>
+                    {fmt.toUpperCase()}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-            <NativeSelect
+            <Select
               aria-label="Sort tracks by"
-              value={sortBy}
-              onChange={(e) => {
-                setSortBy(e.target.value);
-                setPageIndex(0);
+              selectedKey={sortBy}
+              onSelectionChange={(key) => {
+                if (key != null) {
+                  setSortBy(String(key));
+                  setPageIndex(0);
+                }
               }}
+              className="w-36"
             >
-              <NativeSelectOption value="title">Sort: Title</NativeSelectOption>
-              <NativeSelectOption value="artist">Sort: Artist</NativeSelectOption>
-              <NativeSelectOption value="album">Sort: Album</NativeSelectOption>
-              <NativeSelectOption value="drive">Sort: Drive</NativeSelectOption>
-              <NativeSelectOption value="duration">Sort: Duration</NativeSelectOption>
-              <NativeSelectOption value="size">Sort: Size</NativeSelectOption>
-            </NativeSelect>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem id="title">Sort: Title</SelectItem>
+                <SelectItem id="artist">Sort: Artist</SelectItem>
+                <SelectItem id="album">Sort: Album</SelectItem>
+                <SelectItem id="drive">Sort: Drive</SelectItem>
+                <SelectItem id="duration">Sort: Duration</SelectItem>
+                <SelectItem id="size">Sort: Size</SelectItem>
+              </SelectContent>
+            </Select>
 
             <Button
               type="button"
@@ -697,20 +755,7 @@ export function MusicLibrary() {
               <ArrowsDownUpIcon />
               {sortOrder === "asc" ? "Asc" : "Desc"}
             </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onPress={() => void loadLibrary()}
-            >
-              <ArrowsClockwiseIcon />
-              Refresh
-            </Button>
           </div>
-        </CardHeader>
-
-        <CardContent className="flex flex-col gap-4">
           {loading ? (
             <LoadingScreen label="Loading indexed music library..." />
           ) : tracks.length === 0 ? (
@@ -725,10 +770,10 @@ export function MusicLibrary() {
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
-                <Link href="/dashboard" className={buttonVariants({ size: "sm" })}>
+                <LinkButton href="/dashboard" size="sm">
                   <HardDrivesIcon />
                   Go to Scanner &amp; Drives
-                </Link>
+                </LinkButton>
               </EmptyContent>
             </Empty>
           ) : (
@@ -859,19 +904,26 @@ export function MusicLibrary() {
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2">
                 <span>Per page</span>
-                <NativeSelect
+                <Select
                   aria-label="Tracks per page"
-                  size="sm"
-                  value={String(pageSize)}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPageIndex(0);
+                  selectedKey={String(pageSize)}
+                  onSelectionChange={(key) => {
+                    if (key != null) {
+                      setPageSize(Number(key));
+                      setPageIndex(0);
+                    }
                   }}
+                  className="w-20"
                 >
-                  <NativeSelectOption value="25">25</NativeSelectOption>
-                  <NativeSelectOption value="50">50</NativeSelectOption>
-                  <NativeSelectOption value="100">100</NativeSelectOption>
-                </NativeSelect>
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem id="25">25</SelectItem>
+                    <SelectItem id="50">50</SelectItem>
+                    <SelectItem id="100">100</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <span className="tabular-nums">

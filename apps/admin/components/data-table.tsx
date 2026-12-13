@@ -37,9 +37,12 @@ import {
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@workspace/ui/components/native-select";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select";
 import {
   Table,
   TableBody,
@@ -249,20 +252,31 @@ export function DataTable<TData extends RowData>({
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <span>Rows</span>
-            <NativeSelect
+            <Select
               aria-label="Rows per page"
-              size="sm"
-              value={String(pageSize)}
-              onChange={(e) => {
-                table.setPageSize(Number(e.target.value));
+              selectedKey={String(pageSize)}
+              onSelectionChange={(key) => {
+                if (key !== null) {
+                  table.setPageSize(Number(key));
+                }
               }}
+              className="w-20"
             >
-              {pageSizes.map((size) => (
-                <NativeSelectOption key={size} value={String(size)}>
-                  {size}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              <SelectTrigger size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {pageSizes.map((size) => (
+                  <SelectItem
+                    key={size}
+                    id={String(size)}
+                    textValue={String(size)}
+                  >
+                    {String(size)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <span className="tabular-nums">
