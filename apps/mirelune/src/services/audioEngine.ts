@@ -1,3 +1,4 @@
+import { isRunningInExpoGo } from 'expo';
 import {
   type AudioMetadata,
   type AudioPlaylist,
@@ -18,6 +19,10 @@ import { useSystemStore } from '@/store/useSystemStore';
 import type { RepeatMode, Track } from '@/types/music';
 
 type EventSub = { remove: () => void };
+
+const globalAudioHost = globalThis as unknown as {
+  __mireluneActivePlaylist?: AudioPlaylist | null;
+};
 
 function toLoopMode(repeat: RepeatMode): AudioPlaylistLoopMode {
   if (repeat === 'one') return 'single';
@@ -63,11 +68,29 @@ function shuffleWithAnchor(tracks: Track[], anchorIndex: number): Track[] {
 class MireluneAudioEngine {
   private playlist: AudioPlaylist | null = null;
   private subs: EventSub[] = [];
-  private audioInitialized = false;
+  private initPromise: Promise<void> | null = null;
+  private playSeq = 0;
+  private activeTrackId: string | null = null;
+  private pendingInitialIndex: number | null = null;
+  private pendingInitialUntil = 0;
+  private lockScreenReadyAt = 0;
+  private metadataSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private canUseLockScreen(): boolean {
+    if (Platform.OS === 'web') return false;
+    // Expo Go's Android APK does not declare AudioControlsService in AndroidManifest.
+    if (Platform.OS === 'android' && isRunningInExpoGo()) return false;
+    return true;
+  }
 
   async init(): Promise<void> {
-    if (this.audioInitialized) return;
-    this.audioInitialized = true;
+    if (!this.initPromise) {
+      this.initPromise = this.performInit();
+    }
+    return this.initPromise;
+  }
+
+  private async performInit(): Promise<void> {
     try {
       await setAudioModeAsync({
         playsInSilentMode: true,
@@ -99,7 +122,77 @@ class MireluneAudioEngine {
     ).catch(() => {});
   }
 
+  private clearMetadataTimer(): void {
+    if (this.metadataSyncTimer) {
+      clearTimeout(this.metadataSyncTimer);
+      this.metadataSyncTimer = null;
+    }
+  }
+
+  private scheduleLockScreenMetadata(playlist: AudioPlaylist, track: Track): void {
+    if (!this.canUseLockScreen() || this.playlist !== playlist) return;
+    this.clearMetadataTimer();
+
+    const applyUpdate = () => {
+      if (this.playlist !== playlist) return;
+      try {
+        playlist.updateLockScreenMetadata(toLockScreenMetadata(track));
+      } catch {
+        // Ignore if playlist was torn down before metadata applied
+      }
+    };
+
+    const delayMs = this.lockScreenReadyAt - Date.now();
+    if (delayMs <= 0) {
+      applyUpdate();
+    } else {
+      this.metadataSyncTimer = setTimeout(() => {
+        this.metadataSyncTimer = null;
+        applyUpdate();
+      }, delayMs);
+    }
+  }
+
+  private stopPlaylistInstance(target: AudioPlaylist | null | undefined): void {
+    if (!target) return;
+    // Silence and pause ExoPlayer/AVQueuePlayer synchronously before destroy/release
+    // because expo-audio's destroy() alone waits for JS GC before stopping playback.
+    try {
+      target.muted = true;
+    } catch {
+      // Ignore
+    }
+    try {
+      target.pause();
+    } catch {
+      // Ignore
+    }
+    try {
+      target.clear();
+    } catch {
+      // Ignore
+    }
+    if (this.canUseLockScreen()) {
+      try {
+        target.clearLockScreenControls();
+      } catch {
+        // Ignore
+      }
+    }
+    try {
+      target.destroy();
+    } catch {
+      // Ignore
+    }
+    try {
+      target.release();
+    } catch {
+      // Ignore
+    }
+  }
+
   private teardownPlaylist(): void {
+    this.clearMetadataTimer();
     this.subs.forEach((sub) => {
       try {
         sub.remove();
@@ -109,18 +202,18 @@ class MireluneAudioEngine {
     });
     this.subs = [];
 
-    if (this.playlist) {
-      try {
-        this.playlist.clearLockScreenControls();
-      } catch {
-        // Ignore
-      }
-      try {
-        this.playlist.destroy();
-      } catch {
-        // Ignore
-      }
-      this.playlist = null;
+    const current = this.playlist;
+    const globalPrev = globalAudioHost.__mireluneActivePlaylist;
+    this.playlist = null;
+    globalAudioHost.__mireluneActivePlaylist = null;
+    this.activeTrackId = null;
+    this.pendingInitialIndex = null;
+    this.pendingInitialUntil = 0;
+    this.lockScreenReadyAt = 0;
+
+    this.stopPlaylistInstance(current);
+    if (globalPrev && globalPrev !== current) {
+      this.stopPlaylistInstance(globalPrev);
     }
   }
 
@@ -137,14 +230,35 @@ class MireluneAudioEngine {
 
   private attachListeners(playlist: AudioPlaylist): void {
     const statusSub = playlist.addListener('playlistStatusUpdate', (status) => {
+      if (this.playlist !== playlist) return;
       const store = usePlayerStore.getState();
+
+      if (this.pendingInitialIndex !== null) {
+        if (status.currentIndex === this.pendingInitialIndex) {
+          this.pendingInitialIndex = null;
+        } else if (Date.now() < this.pendingInitialUntil) {
+          const anchored = store.queue[this.pendingInitialIndex] ?? store.currentTrack;
+          store.setPlaybackStatus({
+            currentIndex: this.pendingInitialIndex,
+            isPlaying: status.playing,
+            isBuffering: status.isBuffering,
+            isLoaded: status.isLoaded,
+            positionSeconds: 0,
+            durationSeconds: anchored?.durationSeconds ?? 0,
+          });
+          return;
+        } else {
+          this.pendingInitialIndex = null;
+        }
+      }
+
       const clampedIndex =
         store.queue.length > 0
           ? Math.max(0, Math.min(status.currentIndex, store.queue.length - 1))
           : 0;
 
-      const trackChangedByStatus = clampedIndex !== store.currentIndex;
       const activeTrack = store.queue[clampedIndex] ?? store.currentTrack;
+      const trackChanged = Boolean(activeTrack && activeTrack.id !== this.activeTrackId);
 
       store.setPlaybackStatus({
         currentIndex: clampedIndex,
@@ -158,18 +272,27 @@ class MireluneAudioEngine {
             : (activeTrack?.durationSeconds ?? 0),
       });
 
-      if (trackChangedByStatus && activeTrack) {
+      if (trackChanged && activeTrack) {
+        this.activeTrackId = activeTrack.id;
         useLibraryStore.getState().recordPlay(activeTrack.id);
         this.preloadUpcomingTrack(store.queue, clampedIndex);
-        try {
-          playlist.updateLockScreenMetadata(toLockScreenMetadata(activeTrack));
-        } catch {
-          // Ignore if lock screen not yet bound
-        }
+        this.scheduleLockScreenMetadata(playlist, activeTrack);
       }
     });
 
     const trackSub = playlist.addListener('trackChanged', ({ currentIndex }) => {
+      if (this.playlist !== playlist) return;
+      if (
+        this.pendingInitialIndex !== null &&
+        currentIndex !== this.pendingInitialIndex &&
+        Date.now() < this.pendingInitialUntil
+      ) {
+        return;
+      }
+      if (currentIndex === this.pendingInitialIndex) {
+        this.pendingInitialIndex = null;
+      }
+
       const store = usePlayerStore.getState();
       const clampedIndex =
         store.queue.length > 0
@@ -184,12 +307,12 @@ class MireluneAudioEngine {
         durationSeconds: nextTrack.durationSeconds ?? 0,
         error: null,
       });
-      useLibraryStore.getState().recordPlay(nextTrack.id);
-      this.preloadUpcomingTrack(store.queue, clampedIndex);
-      try {
-        playlist.updateLockScreenMetadata(toLockScreenMetadata(nextTrack));
-      } catch {
-        // Ignore
+
+      if (nextTrack.id !== this.activeTrackId) {
+        this.activeTrackId = nextTrack.id;
+        useLibraryStore.getState().recordPlay(nextTrack.id);
+        this.preloadUpcomingTrack(store.queue, clampedIndex);
+        this.scheduleLockScreenMetadata(playlist, nextTrack);
       }
     });
 
@@ -197,10 +320,16 @@ class MireluneAudioEngine {
   }
 
   async playQueue(tracks: Track[], startIndex = 0): Promise<void> {
-    await this.init();
-
+    const seq = ++this.playSeq;
     const validTracks = tracks.filter((t) => Boolean(t.uri));
     if (validTracks.length === 0) return;
+
+    this.triggerHaptic('medium');
+    // Actively halt any running player immediately on click before awaiting async init.
+    this.teardownPlaylist();
+
+    await this.init();
+    if (seq !== this.playSeq) return;
 
     const safeStart = Math.max(0, Math.min(startIndex, validTracks.length - 1));
     const playerStore = usePlayerStore.getState();
@@ -212,7 +341,6 @@ class MireluneAudioEngine {
     const startTrack = activeQueue[targetIndex];
     if (!startTrack) return;
 
-    this.triggerHaptic('medium');
     this.teardownPlaylist();
 
     playerStore.setQueueState({
@@ -238,7 +366,10 @@ class MireluneAudioEngine {
     });
 
     this.playlist = playlist;
-    this.attachListeners(playlist);
+    globalAudioHost.__mireluneActivePlaylist = playlist;
+    this.activeTrackId = startTrack.id;
+    this.pendingInitialIndex = targetIndex > 0 ? targetIndex : null;
+    this.pendingInitialUntil = targetIndex > 0 ? Date.now() + 1200 : 0;
 
     if (targetIndex > 0) {
       playlist.skipTo(targetIndex);
@@ -247,15 +378,20 @@ class MireluneAudioEngine {
       playlist.playbackRate = playbackRate;
     }
 
-    try {
-      playlist.setActiveForLockScreen(true, toLockScreenMetadata(startTrack), {
-        showNextTrack: true,
-        showPreviousTrack: true,
-        showSeekForward: false,
-        showSeekBackward: false,
-      });
-    } catch {
-      // Safe fallback on unsupported platforms
+    this.attachListeners(playlist);
+
+    if (this.canUseLockScreen()) {
+      try {
+        playlist.setActiveForLockScreen(true, toLockScreenMetadata(startTrack), {
+          showNextTrack: true,
+          showPreviousTrack: true,
+          showSeekForward: false,
+          showSeekBackward: false,
+        });
+        this.lockScreenReadyAt = Date.now() + 800;
+      } catch {
+        // Safe fallback on unsupported platforms
+      }
     }
 
     playlist.play();
@@ -282,7 +418,7 @@ class MireluneAudioEngine {
       this.playlist.pause();
       store.setPlaybackStatus({ isPlaying: false });
     } else {
-      if (store.currentTrack) {
+      if (this.canUseLockScreen() && store.currentTrack) {
         try {
           this.playlist.setActiveForLockScreen(true, toLockScreenMetadata(store.currentTrack), {
             showNextTrack: true,
@@ -290,6 +426,7 @@ class MireluneAudioEngine {
             showSeekForward: false,
             showSeekBackward: false,
           });
+          this.lockScreenReadyAt = Date.now() + 800;
         } catch {
           // Ignore
         }
@@ -321,20 +458,18 @@ class MireluneAudioEngine {
     const store = usePlayerStore.getState();
     if (!this.playlist || index < 0 || index >= store.queue.length) return;
     this.triggerHaptic('light');
+    this.pendingInitialIndex = null;
     this.playlist.skipTo(index);
     const target = store.queue[index];
     if (target) {
+      this.activeTrackId = target.id;
       store.setPlaybackStatus({
         currentIndex: index,
         positionSeconds: 0,
         durationSeconds: target.durationSeconds ?? 0,
       });
       useLibraryStore.getState().recordPlay(target.id);
-      try {
-        this.playlist.updateLockScreenMetadata(toLockScreenMetadata(target));
-      } catch {
-        // Ignore
-      }
+      this.scheduleLockScreenMetadata(this.playlist, target);
     }
     if (!this.playlist.playing) {
       this.playlist.play();
@@ -411,11 +546,8 @@ class MireluneAudioEngine {
     });
     const nextTrack = nextQueue[nextIndex];
     if (index === store.currentIndex && nextTrack) {
-      try {
-        this.playlist.updateLockScreenMetadata(toLockScreenMetadata(nextTrack));
-      } catch {
-        // Ignore
-      }
+      this.activeTrackId = nextTrack.id;
+      this.scheduleLockScreenMetadata(this.playlist, nextTrack);
     }
   }
 

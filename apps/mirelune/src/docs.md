@@ -27,7 +27,7 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 - `services/api.ts`: Axios client factory (`createApiClient`) and typed wrappers for Mirelune FastAPI (`/health`, `/api/drives`, `/api/tracks`, `/api/scans`, `/api/tracks/{id}/stream`).
 - `services/discovery.ts`: Automatic network discovery (`discoverServerConnection`) combining `expo-network`, `@react-native-community/netinfo`, `expo-constants` Metro host IP, emulator loopbacks, batched `/24` LAN port scanning with `AbortController`, and Public URL fallback.
 - `services/localScanner.ts`: Background device audio indexer (`scanDeviceAudioInBackground`) using `expo-media-library` (`Query`, `Asset`, `MediaType.AUDIO`, granular `['audio']` permission) with filename metadata parsing and frame-friendly chunk yields.
-- `services/audioEngine.ts`: Singleton `expo-audio` `AudioPlaylist` playback engine (`audioEngine`) handling background playback, lock-screen metadata & next/previous controls, track preloading, queue mutations, shuffle, repeat, and playback rate.
+- `services/audioEngine.ts`: Singleton `expo-audio` `AudioPlaylist` playback engine (`audioEngine`) handling synchronous stop/mute/clear/release before track changes (preventing overlap), delayed lock-screen metadata sync, Expo Go Android safe fallback, background playback, lock-screen controls, preloading, queue mutations, shuffle, repeat, and playback rate.
 - `services/backgroundTasks.ts`: Battery-aware `expo-task-manager` / `expo-background-task` periodic sync definition, `expo-battery` monitoring, `expo-notifications` channel/permission setup, and Android battery optimization intent launcher.
 
 ### `store/` (Zustand Global State)

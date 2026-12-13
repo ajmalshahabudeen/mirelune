@@ -90,3 +90,11 @@
 - Updated `apps/mirelune/src/components/MireluneHeader.tsx` to remove all network icons, connection status dots, and `useConnectionStore` references from the header, leaving only the Mirelune logo/title, optional subtitle, Search, and Settings buttons (network status stays in Settings).
 - Updated `apps/mirelune/src/app/(tabs)/index.tsx` header subtitle to show only the song count (`<N> song(s)`) without `· Offline + Stream`, and updated `apps/mirelune/src/docs.md`.
 - Re-verified after edits: `bun run typecheck --filter=mirelune` (`1.986s`), `bun run lint --filter=mirelune` (`58.696s`), and `bun run build --filter=mirelune` (`1m45.737s`) all passed (`1 successful, 1 total`).
+
+### Bug Fixes: Track Overlap & `expo-audio` Lock-Screen Service Logs (`apps/mirelune`)
+- Updated `apps/mirelune/src/services/audioEngine.ts`:
+  - Actively stops any currently playing `AudioPlaylist` (including across Fast Refresh reloads via `globalThis.__mireluneActivePlaylist`) synchronously before awaiting `init()` or creating the next queue, calling `muted = true`, `pause()`, `clear()`, `clearLockScreenControls()`, `destroy()`, and `release()` so `ExoPlayer` / `AVQueuePlayer` stops immediately instead of overlapping while awaiting JS GC.
+  - Guarded `playQueue` with a monotonic `playSeq` token and `initPromise` deduplication, plus `pendingInitialIndex` guarding so `skipTo(targetIndex)` during queue startup does not flicker index `0`.
+  - Skipped native lock-screen service binding on Android inside Expo Go (`Platform.OS === 'android' && isRunningInExpoGo()`), and delayed `updateLockScreenMetadata(...)` until initial service binding settles (`scheduleLockScreenMetadata`) so Android dev/release builds do not spam `Cannot update lock screen metadata - service not connected` warnings.
+- Updated `apps/mirelune/src/app/(tabs)/settings.tsx` to note when Android Expo Go disables lock-screen foreground controls until a native build (`bunx expo run:android`) is used, and updated `apps/mirelune/src/docs.md`.
+- Re-verified after edits: `bun run typecheck --filter=mirelune` (`14.536s`), `bun run lint --filter=mirelune` (`27.988s`), and `bun run build --filter=mirelune` (`46.656s`) all passed (`1 successful, 1 total`).

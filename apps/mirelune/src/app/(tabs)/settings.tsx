@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { isRunningInExpoGo } from 'expo';
 import { BatteryState } from 'expo-battery';
 import React, { useEffect, useState } from 'react';
 import {
@@ -428,6 +429,13 @@ export default function SettingsScreen() {
                     ? 'Restricted (Doze active)'
                     : 'Unrestricted (Best for background audio)'}
               </Text>
+            </Text>
+          ) : null}
+
+          {Platform.OS === 'android' && isRunningInExpoGo() ? (
+            <Text style={styles.infoLine}>
+              Lock screen & foreground notification controls require a native build (`bunx expo
+              run:android`); Expo Go runs in-app playback only.
             </Text>
           ) : null}
 
