@@ -5,7 +5,7 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 ## Files & Purposes
 
 ### `app/` (Expo Router Screens)
-- `app/_layout.tsx`: Root layout initializing `GestureHandlerRootView`, `SafeAreaProvider`, dark `StatusBar` / `NavigationBar`, `audioEngine`, notification channels, battery listeners, `MediaLibrary` change listener, initial background local scan, automatic LAN/Public server discovery, `NetInfo` network transition listener, and `AppState`-aware `mobileRealtimeSync` WebSocket sync.
+- `app/_layout.tsx`: Root layout with root `ErrorBoundary` fallback, initializing `GestureHandlerRootView`, `SafeAreaProvider`, dark `StatusBar` / `NavigationBar`, `audioEngine`, notification channels, battery listeners, `MediaLibrary` change listener, initial background local scan, deferred automatic LAN/Public server discovery, `NetInfo` network transition listener, and `AppState`-aware `mobileRealtimeSync` WebSocket sync.
 - `app/(tabs)/_layout.tsx`: Custom floating translucent tab bar (`Home`, `Search`, `Library`, `Settings`) hosting the docked `<MiniPlayer />` above bottom navigation.
 - `app/(tabs)/index.tsx`: **Home** screen featuring the top `<PermissionBanner />`, filter chips (`All Music`, `On Device`, `Server`, `Liked`), 2-column Quick Picks grid, Recently Played horizontal shelf, and unified `FlashList` song catalog.
 - `app/(tabs)/search.tsx`: **Search** screen performing instant local filtering plus debounced Axios `GET /api/tracks` queries, recent search history, format category tiles, and server drive filters.
@@ -25,8 +25,8 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 
 ### `services/`
 - `services/api.ts`: Axios client factory (`createApiClient`) and typed wrappers for Mirelune FastAPI (`/health`, `/api/drives`, `/api/tracks`, `/api/tracks/upload`, `/api/scans`, `/api/tracks/{id}/stream`).
-- `services/realtime.ts`: `MobileRealtimeSync` (`mobileRealtimeSync`) built on `partysocket/ws` connecting to FastAPI `WS /ws?client=mobile` to live-sync scan progress, purge events, S3 uploads, and track updates.
-- `services/discovery.ts`: Automatic network discovery (`discoverServerConnection`) combining `expo-network`, `@react-native-community/netinfo`, `expo-constants` Metro host IP, emulator loopbacks, batched `/24` LAN port scanning with `AbortController`, and Public URL fallback.
+- `services/realtime.ts`: `MobileRealtimeSync` (`mobileRealtimeSync`) built directly on React Native's native `WebSocket` (avoiding `partysocket` `MessageEvent` crashes in Hermes) with exponential backoff reconnect to FastAPI `WS /ws?client=mobile` to live-sync scan progress, purge events, S3 uploads, and track updates.
+- `services/discovery.ts`: Safe automatic network discovery (`discoverServerConnection`) combining `expo-network`, `@react-native-community/netinfo`, `expo-constants` Metro host IP, emulator loopbacks, throttled batched `/24` LAN port scanning, React Native-safe URL port normalization, and Public URL fallback.
 - `services/localScanner.ts`: Background device audio indexer (`scanDeviceAudioInBackground`) using `expo-media-library` (`Query`, `Asset`, `MediaType.AUDIO`, granular `['audio']` permission) with filename metadata parsing and frame-friendly chunk yields.
 - `services/audioEngine.ts`: Singleton `expo-audio` `AudioPlaylist` playback engine (`audioEngine`) handling synchronous stop/mute/clear/release before track changes (preventing overlap), delayed lock-screen metadata sync, Expo Go Android safe fallback, background playback, lock-screen controls, preloading, queue mutations, shuffle, repeat, and playback rate.
 - `services/backgroundTasks.ts`: Battery-aware `expo-task-manager` / `expo-background-task` periodic sync definition, `expo-battery` monitoring, `expo-notifications` channel/permission setup, and Android battery optimization intent launcher.

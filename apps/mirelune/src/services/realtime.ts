@@ -1,5 +1,3 @@
-import ReconnectingWebSocket from 'partysocket/ws';
-
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import type { ServerScanJob } from '@/types/music';
@@ -18,9 +16,17 @@ function buildWebSocketUrl(baseHttpUrl: string): string {
   return `${wsBase}/ws?client=mobile`;
 }
 
+const MIN_RETRY_DELAY_MS = 1500;
+const MAX_RETRY_DELAY_MS = 15000;
+const CONNECT_TIMEOUT_MS = 5000;
+
 class MobileRealtimeSync {
-  private socket: ReconnectingWebSocket | null = null;
+  private socket: WebSocket | null = null;
   private currentBaseUrl: string | null = null;
+  private intentionalClose = false;
+  private retryCount = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private syncTimer: ReturnType<typeof setTimeout> | null = null;
 
   connect(baseUrl: string | null): void {
@@ -29,40 +35,80 @@ class MobileRealtimeSync {
       this.disconnect();
       return;
     }
-    if (this.currentBaseUrl === clean && this.socket) {
+    if (typeof WebSocket === 'undefined') {
+      return;
+    }
+    if (this.currentBaseUrl === clean && (this.socket || this.reconnectTimer)) {
       return;
     }
 
     this.disconnect();
     this.currentBaseUrl = clean;
+    this.intentionalClose = false;
+    this.retryCount = 0;
+    this.openSocket();
+  }
 
-    const wsUrl = buildWebSocketUrl(clean);
-    useConnectionStore.getState().setWsStatus('connecting');
+  private openSocket(): void {
+    const baseUrl = this.currentBaseUrl;
+    if (!baseUrl || this.intentionalClose || typeof WebSocket === 'undefined') {
+      return;
+    }
 
-    const socket = new ReconnectingWebSocket(wsUrl, [], {
-      minReconnectionDelay: 1200,
-      maxReconnectionDelay: 12000,
-      connectionTimeout: 4500,
-    });
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.connectTimer) {
+      clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
+
+    let wsUrl: string;
+    try {
+      wsUrl = buildWebSocketUrl(baseUrl);
+      if (!/^wss?:\/\//i.test(wsUrl)) {
+        return;
+      }
+    } catch {
+      return;
+    }
+
+    useConnectionStore.getState().setWsStatus(this.retryCount > 0 ? 'reconnecting' : 'connecting');
+
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(wsUrl);
+    } catch {
+      this.scheduleReconnect();
+      return;
+    }
+
     this.socket = socket;
-
-    socket.addEventListener('open', () => {
+    this.connectTimer = setTimeout(() => {
       if (this.socket !== socket) return;
+      if (socket.readyState === WebSocket.CONNECTING) {
+        try {
+          socket.close();
+        } catch {
+          // Ignore close error on timed-out socket
+        }
+      }
+    }, CONNECT_TIMEOUT_MS);
+
+    socket.onopen = () => {
+      if (this.socket !== socket || this.intentionalClose) return;
+      if (this.connectTimer) {
+        clearTimeout(this.connectTimer);
+        this.connectTimer = null;
+      }
+      this.retryCount = 0;
       useConnectionStore.getState().setWsStatus('connected');
-    });
+    };
 
-    socket.addEventListener('close', () => {
-      if (this.socket !== socket) return;
-      useConnectionStore.getState().setWsStatus('reconnecting');
-    });
-
-    socket.addEventListener('error', () => {
-      if (this.socket !== socket) return;
-      useConnectionStore.getState().setWsStatus('reconnecting');
-    });
-
-    socket.addEventListener('message', (msgEvent) => {
-      if (this.socket !== socket || typeof msgEvent.data !== 'string') return;
+    socket.onmessage = (msgEvent) => {
+      if (this.socket !== socket || this.intentionalClose) return;
+      if (typeof msgEvent?.data !== 'string') return;
       try {
         const ev = JSON.parse(msgEvent.data) as RealtimeServerEvent;
         if (!ev || typeof ev.type !== 'string') return;
@@ -70,23 +116,77 @@ class MobileRealtimeSync {
       } catch {
         // Ignore malformed frame
       }
-    });
+    };
+
+    socket.onerror = () => {
+      if (this.socket !== socket || this.intentionalClose) return;
+      useConnectionStore.getState().setWsStatus('reconnecting');
+    };
+
+    socket.onclose = () => {
+      if (this.connectTimer) {
+        clearTimeout(this.connectTimer);
+        this.connectTimer = null;
+      }
+      if (this.socket !== socket) return;
+      this.socket = null;
+      if (this.intentionalClose) {
+        useConnectionStore.getState().setWsStatus('disconnected');
+        return;
+      }
+      useConnectionStore.getState().setWsStatus('reconnecting');
+      this.scheduleReconnect();
+    };
+  }
+
+  private scheduleReconnect(): void {
+    if (this.intentionalClose || !this.currentBaseUrl) return;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+    }
+    const delay = Math.min(
+      MAX_RETRY_DELAY_MS,
+      Math.round(MIN_RETRY_DELAY_MS * Math.pow(1.4, this.retryCount)),
+    );
+    this.retryCount += 1;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.openSocket();
+    }, delay);
   }
 
   disconnect(): void {
+    this.intentionalClose = true;
+    this.currentBaseUrl = null;
+    this.retryCount = 0;
+
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.connectTimer) {
+      clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
     if (this.syncTimer) {
       clearTimeout(this.syncTimer);
       this.syncTimer = null;
     }
-    if (this.socket) {
+
+    const active = this.socket;
+    this.socket = null;
+    if (active) {
+      active.onopen = null;
+      active.onmessage = null;
+      active.onerror = null;
+      active.onclose = null;
       try {
-        this.socket.close();
+        active.close();
       } catch {
         // Ignore socket close error
       }
-      this.socket = null;
     }
-    this.currentBaseUrl = null;
+
     useConnectionStore.getState().setWsStatus('disconnected');
   }
 
@@ -96,8 +196,8 @@ class MobileRealtimeSync {
     }
     this.syncTimer = setTimeout(() => {
       this.syncTimer = null;
-      void useLibraryStore.getState().syncServerTracks();
-      void useConnectionStore.getState().refreshServerMeta();
+      void useLibraryStore.getState().syncServerTracks().catch(() => {});
+      void useConnectionStore.getState().refreshServerMeta().catch(() => {});
     }, 350);
   }
 
@@ -107,7 +207,7 @@ class MobileRealtimeSync {
     }
 
     if (ev.type === 'hello') {
-      const latestScan = ev.data.latest_scan as (Partial<ServerScanJob> & { id?: string }) | null;
+      const latestScan = ev.data?.latest_scan as (Partial<ServerScanJob> & { id?: string }) | null;
       if (latestScan?.id) {
         useConnectionStore.getState().applyRealtimeScanUpdate(latestScan);
       }
@@ -115,7 +215,7 @@ class MobileRealtimeSync {
     }
 
     if (ev.type === 'scan.progress' || ev.type === 'scan.status') {
-      const patch = ev.data as Partial<ServerScanJob> & { job_id?: string };
+      const patch = (ev.data ?? {}) as Partial<ServerScanJob> & { job_id?: string };
       useConnectionStore.getState().applyRealtimeScanUpdate(patch);
       if (patch.status === 'completed' || patch.status === 'failed') {
         this.scheduleLibraryRefresh();

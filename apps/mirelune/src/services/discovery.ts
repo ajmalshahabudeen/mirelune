@@ -61,33 +61,41 @@ export function normalizeServerUrl(raw: string, fallbackPort = DEFAULT_SERVER_PO
   const hasScheme = /^https?:\/\//i.test(trimmed);
   const candidate = hasScheme ? trimmed : `http://${trimmed}`;
 
-  try {
-    const parsed = new URL(candidate);
-    const isHttps = parsed.protocol === 'https:';
-    const shouldAttachPort =
-      !parsed.port &&
-      !isHttps &&
-      (isValidIpv4(parsed.hostname) ||
-        parsed.hostname === 'localhost' ||
-        parsed.hostname.endsWith('.local'));
-
-    if (shouldAttachPort) {
-      parsed.port = String(fallbackPort);
-    }
-    return parsed.toString().replace(/\/+$/, '');
-  } catch {
+  // Avoid mutating URL.port because React Native's URL polyfill only defines a getter.
+  const match = /^(https?):\/\/([^/:?#]+)(?::(\d+))?([/?#].*)?$/i.exec(candidate);
+  if (!match) {
     return candidate;
   }
+
+  const scheme = match[1]!.toLowerCase();
+  const hostname = match[2]!.trim();
+  const existingPort = match[3];
+  const suffix = (match[4] ?? '').replace(/\/+$/, '');
+  const shouldAttachPort =
+    !existingPort &&
+    scheme === 'http' &&
+    (isValidIpv4(hostname) || hostname === 'localhost' || hostname.endsWith('.local'));
+
+  const portSegment = existingPort
+    ? `:${existingPort}`
+    : shouldAttachPort
+      ? `:${fallbackPort}`
+      : '';
+  return `${scheme}://${hostname}${portSegment}${suffix}`;
 }
 
 function getMetroDevHostIp(): string | null {
-  const hostUri =
-    Constants.expoConfig?.hostUri ??
-    (Constants as unknown as { expoGoConfig?: { debuggerHost?: string } }).expoGoConfig
-      ?.debuggerHost;
-  if (!hostUri) return null;
-  const host = hostUri.split(':')[0]?.trim();
-  return isValidIpv4(host) ? host : null;
+  try {
+    const hostUri =
+      Constants.expoConfig?.hostUri ??
+      (Constants as unknown as { expoGoConfig?: { debuggerHost?: string } }).expoGoConfig
+        ?.debuggerHost;
+    if (typeof hostUri !== 'string' || !hostUri.trim()) return null;
+    const host = hostUri.split(':')[0]?.trim();
+    return isValidIpv4(host) ? host : null;
+  } catch {
+    return null;
+  }
 }
 
 function buildPriorityLanCandidates(
@@ -156,25 +164,27 @@ async function probeBatchForFirstMatch(
 
   for (let start = 0; start < urls.length; start += batchSize) {
     const chunk = urls.slice(start, start + batchSize);
-    const controller = new AbortController();
 
-    onProgress?.({
-      scanned: scannedOffset + start,
-      total: totalCount,
-      phase,
-      currentHost: chunk[0],
-    });
+    try {
+      onProgress?.({
+        scanned: scannedOffset + start,
+        total: totalCount,
+        phase,
+        currentHost: chunk[0],
+      });
+    } catch {
+      // Non-fatal UI callback guard
+    }
 
     const result = await new Promise<{ url: string; health: ServerHealth } | null>((resolve) => {
       let pending = chunk.length;
       let resolved = false;
 
       chunk.forEach((url) => {
-        void probeServerHealth(url, timeoutMs, controller.signal)
+        void probeServerHealth(url, timeoutMs)
           .then((health) => {
             if (!resolved && health) {
               resolved = true;
-              controller.abort();
               resolve({ url, health });
               return;
             }
@@ -193,13 +203,21 @@ async function probeBatchForFirstMatch(
     });
 
     if (result) {
-      onProgress?.({
-        scanned: totalCount,
-        total: totalCount,
-        phase: 'Connected',
-        currentHost: result.url,
-      });
+      try {
+        onProgress?.({
+          scanned: totalCount,
+          total: totalCount,
+          phase: 'Connected',
+          currentHost: result.url,
+        });
+      } catch {
+        // Non-fatal UI callback guard
+      }
       return result;
+    }
+
+    if (start + batchSize < urls.length) {
+      await new Promise<void>((r) => setTimeout(r, 20));
     }
   }
 
@@ -217,8 +235,8 @@ async function tryLanDiscovery(options: DiscoveryOptions, localIp: string | null
 
   const priorityMatch = await probeBatchForFirstMatch(
     priorityUrls,
-    1150,
-    Math.min(priorityUrls.length, 8),
+    1050,
+    Math.min(priorityUrls.length, 6),
     `Checking known LAN hosts on :${port}`,
     onProgress,
     0,
@@ -232,10 +250,10 @@ async function tryLanDiscovery(options: DiscoveryOptions, localIp: string | null
     return null;
   }
 
-  const batchSize = lowPowerMode ? 12 : 24;
+  const batchSize = lowPowerMode ? 6 : 10;
   return probeBatchForFirstMatch(
     subnetUrls,
-    800,
+    650,
     batchSize,
     `Scanning local subnet on :${port}`,
     onProgress,
@@ -263,21 +281,89 @@ async function tryPublicDiscovery(options: DiscoveryOptions) {
 export async function discoverServerConnection(
   options: DiscoveryOptions,
 ): Promise<DiscoveryResult> {
-  const netState = await NetInfo.fetch().catch(() => null);
-  const networkType = String(netState?.type ?? 'unknown');
-  const isWifi = networkType === 'wifi' || networkType === 'ethernet';
+  try {
+    const netState = await NetInfo.fetch().catch(() => null);
+    const networkType = String(netState?.type ?? 'unknown');
+    const isWifi = networkType === 'wifi' || networkType === 'ethernet';
 
-  let localIp: string | null = null;
-  if (Platform.OS !== 'web') {
-    try {
-      const ip = await Network.getIpAddressAsync();
-      localIp = isValidIpv4(ip) && ip !== '0.0.0.0' ? ip : null;
-    } catch {
-      localIp = null;
+    let localIp: string | null = null;
+    if (Platform.OS !== 'web') {
+      try {
+        const ip = await Network.getIpAddressAsync();
+        localIp = isValidIpv4(ip) && ip !== '0.0.0.0' ? ip : null;
+      } catch {
+        localIp = null;
+      }
     }
-  }
 
-  if (netState && netState.isConnected === false) {
+    if (netState && netState.isConnected === false) {
+      return {
+        connected: false,
+        mode: 'offline',
+        url: null,
+        health: null,
+        localIp,
+        networkType,
+        isWifi,
+        error: 'No network connection detected. Playing local device songs.',
+      };
+    }
+
+    const shouldTryPublicFirst =
+      options.preference === 'public' ||
+      (options.preference === 'auto' &&
+        !isWifi &&
+        !isPrivateIpv4(localIp) &&
+        Boolean(options.publicServerUrl.trim()));
+
+    if (shouldTryPublicFirst) {
+      const publicMatch = await tryPublicDiscovery(options);
+      if (publicMatch) {
+        return {
+          connected: true,
+          mode: 'public',
+          url: publicMatch.url,
+          health: publicMatch.health,
+          localIp,
+          networkType,
+          isWifi,
+          error: null,
+        };
+      }
+    }
+
+    if (options.preference !== 'public') {
+      const lanMatch = await tryLanDiscovery(options, localIp);
+      if (lanMatch) {
+        return {
+          connected: true,
+          mode: 'lan',
+          url: lanMatch.url,
+          health: lanMatch.health,
+          localIp,
+          networkType,
+          isWifi,
+          error: null,
+        };
+      }
+    }
+
+    if (!shouldTryPublicFirst && options.preference !== 'private') {
+      const publicFallback = await tryPublicDiscovery(options);
+      if (publicFallback) {
+        return {
+          connected: true,
+          mode: 'public',
+          url: publicFallback.url,
+          health: publicFallback.health,
+          localIp,
+          networkType,
+          isWifi,
+          error: null,
+        };
+      }
+    }
+
     return {
       connected: false,
       mode: 'offline',
@@ -286,75 +372,20 @@ export async function discoverServerConnection(
       localIp,
       networkType,
       isWifi,
-      error: 'No network connection detected. Playing local device songs.',
+      error: `No Mirelune server responded on port ${options.port}${
+        options.publicServerUrl.trim() ? ' or saved public URL' : ''
+      }.`,
+    };
+  } catch (error) {
+    return {
+      connected: false,
+      mode: 'offline',
+      url: null,
+      health: null,
+      localIp: null,
+      networkType: 'unknown',
+      isWifi: false,
+      error: error instanceof Error ? error.message : 'LAN discovery failed safely.',
     };
   }
-
-  const shouldTryPublicFirst =
-    options.preference === 'public' ||
-    (options.preference === 'auto' &&
-      !isWifi &&
-      !isPrivateIpv4(localIp) &&
-      Boolean(options.publicServerUrl.trim()));
-
-  if (shouldTryPublicFirst) {
-    const publicMatch = await tryPublicDiscovery(options);
-    if (publicMatch) {
-      return {
-        connected: true,
-        mode: 'public',
-        url: publicMatch.url,
-        health: publicMatch.health,
-        localIp,
-        networkType,
-        isWifi,
-        error: null,
-      };
-    }
-  }
-
-  if (options.preference !== 'public') {
-    const lanMatch = await tryLanDiscovery(options, localIp);
-    if (lanMatch) {
-      return {
-        connected: true,
-        mode: 'lan',
-        url: lanMatch.url,
-        health: lanMatch.health,
-        localIp,
-        networkType,
-        isWifi,
-        error: null,
-      };
-    }
-  }
-
-  if (!shouldTryPublicFirst && options.preference !== 'private') {
-    const publicFallback = await tryPublicDiscovery(options);
-    if (publicFallback) {
-      return {
-        connected: true,
-        mode: 'public',
-        url: publicFallback.url,
-        health: publicFallback.health,
-        localIp,
-        networkType,
-        isWifi,
-        error: null,
-      };
-    }
-  }
-
-  return {
-    connected: false,
-    mode: 'offline',
-    url: null,
-    health: null,
-    localIp,
-    networkType,
-    isWifi,
-    error: `No Mirelune server responded on port ${options.port}${
-      options.publicServerUrl.trim() ? ' or saved public URL' : ''
-    }.`,
-  };
 }

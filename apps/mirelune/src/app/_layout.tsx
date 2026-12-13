@@ -2,11 +2,11 @@ import 'react-native-reanimated';
 
 import NetInfo from '@react-native-community/netinfo';
 import { NavigationBar } from 'expo-navigation-bar';
-import { Stack } from 'expo-router';
+import { type ErrorBoundaryProps, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef } from 'react';
-import { AppState, Platform, StyleSheet } from 'react-native';
+import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -26,6 +26,20 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <View style={styles.errorRoot}>
+      <Text style={styles.errorTitle}>Mirelune encountered a startup error</Text>
+      <Text numberOfLines={4} style={styles.errorMessage}>
+        {error?.message || 'Unexpected error'}
+      </Text>
+      <Pressable onPress={() => void retry()} style={styles.retryBtn}>
+        <Text style={styles.retryText}>Try Again</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export default function RootLayout() {
   const hasHydrated = useSettingsStore((s) => s.hasHydrated);
   const autoScanLanOnOpen = useSettingsStore((s) => s.autoScanLanOnOpen);
@@ -38,7 +52,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (Platform.OS === 'android') {
       try {
-        NavigationBar.setStyle('light');
+        void Promise.resolve(NavigationBar.setStyle('light')).catch(() => {});
       } catch {
         // Ignore on unsupported Android/web environments
       }
@@ -50,30 +64,57 @@ export default function RootLayout() {
     if (!hasHydrated || bootStartedRef.current) return;
     bootStartedRef.current = true;
 
-    void audioEngine.init();
-    void setupNotificationSystem();
-    void refreshBatteryDiagnostics();
-    void useLibraryStore.getState().checkLocalPermissionAndScan();
+    void audioEngine.init().catch(() => {});
+    void setupNotificationSystem().catch(() => {});
+    void refreshBatteryDiagnostics().catch(() => {});
+    void useLibraryStore
+      .getState()
+      .checkLocalPermissionAndScan()
+      .catch(() => {});
 
+    let scanTimer: ReturnType<typeof setTimeout> | null = null;
     if (autoScanLanOnOpen) {
-      void useConnectionStore.getState().connectAndScan();
+      // Let initial render and splash transition complete before opening LAN scan sockets.
+      scanTimer = setTimeout(() => {
+        void useConnectionStore
+          .getState()
+          .connectAndScan()
+          .catch(() => {});
+      }, 250);
     }
+
+    return () => {
+      if (scanTimer) {
+        clearTimeout(scanTimer);
+      }
+    };
   }, [autoScanLanOnOpen, hasHydrated]);
 
   useEffect(() => {
     if (!hasHydrated) return;
-    void syncBackgroundTaskRegistration(backgroundSyncEnabled);
+    void syncBackgroundTaskRegistration(backgroundSyncEnabled).catch(() => {});
   }, [backgroundSyncEnabled, hasHydrated]);
 
   useEffect(() => {
-    if (activeUrl) {
-      void useLibraryStore.getState().syncServerTracks();
-      mobileRealtimeSync.connect(activeUrl);
-    } else {
-      mobileRealtimeSync.disconnect();
+    try {
+      if (activeUrl) {
+        void useLibraryStore
+          .getState()
+          .syncServerTracks()
+          .catch(() => {});
+        mobileRealtimeSync.connect(activeUrl);
+      } else {
+        mobileRealtimeSync.disconnect();
+      }
+    } catch {
+      // Ignore realtime connect setup errors
     }
     return () => {
-      mobileRealtimeSync.disconnect();
+      try {
+        mobileRealtimeSync.disconnect();
+      } catch {
+        // Ignore cleanup errors
+      }
     };
   }, [activeUrl]);
 
@@ -81,10 +122,21 @@ export default function RootLayout() {
     const sub = AppState.addEventListener('change', (nextState) => {
       const currentUrl = useConnectionStore.getState().activeUrl;
       if (nextState === 'active' && currentUrl) {
-        mobileRealtimeSync.connect(currentUrl);
-        void useConnectionStore.getState().refreshServerMeta();
+        try {
+          mobileRealtimeSync.connect(currentUrl);
+        } catch {
+          // Ignore reconnect errors
+        }
+        void useConnectionStore
+          .getState()
+          .refreshServerMeta()
+          .catch(() => {});
       } else if (nextState === 'background') {
-        mobileRealtimeSync.disconnect();
+        try {
+          mobileRealtimeSync.disconnect();
+        } catch {
+          // Ignore disconnect errors
+        }
       }
     });
     return () => {
@@ -94,27 +146,38 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!hasHydrated) return;
-    const unsubNet = NetInfo.addEventListener((state) => {
-      const signature = `${state.type}:${String(state.isConnected)}`;
-      if (prevNetSignatureRef.current === null) {
-        prevNetSignatureRef.current = signature;
-        return;
-      }
-      if (prevNetSignatureRef.current !== signature) {
-        prevNetSignatureRef.current = signature;
-        if (state.isConnected && useSettingsStore.getState().autoScanLanOnOpen) {
-          void useConnectionStore.getState().connectAndScan();
+    let unsubNet: (() => void) | null = null;
+    try {
+      unsubNet = NetInfo.addEventListener((state) => {
+        const signature = `${state.type}:${String(state.isConnected)}`;
+        if (prevNetSignatureRef.current === null) {
+          prevNetSignatureRef.current = signature;
+          return;
         }
-      }
-    });
+        if (prevNetSignatureRef.current !== signature) {
+          prevNetSignatureRef.current = signature;
+          if (state.isConnected && useSettingsStore.getState().autoScanLanOnOpen) {
+            void useConnectionStore
+              .getState()
+              .connectAndScan()
+              .catch(() => {});
+          }
+        }
+      });
+    } catch {
+      unsubNet = null;
+    }
 
     const unsubBattery = subscribeBatteryChanges();
     const unsubMedia = subscribeToMediaLibraryChanges(() => {
-      void useLibraryStore.getState().checkLocalPermissionAndScan({ force: true });
+      void useLibraryStore
+        .getState()
+        .checkLocalPermissionAndScan({ force: true })
+        .catch(() => {});
     });
 
     return () => {
-      unsubNet();
+      unsubNet?.();
       unsubBattery();
       unsubMedia();
     };
@@ -149,5 +212,36 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: Palette.bg,
+  },
+  errorRoot: {
+    flex: 1,
+    backgroundColor: Palette.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 12,
+  },
+  errorTitle: {
+    color: Palette.text,
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  errorMessage: {
+    color: Palette.textSecondary,
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  retryBtn: {
+    marginTop: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: Palette.primary,
+  },
+  retryText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
   },
 });

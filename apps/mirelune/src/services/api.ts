@@ -79,12 +79,13 @@ export function mapServerTrack(item: ServerTrackApi, baseUrl: string): Track {
 export async function probeServerHealth(
   baseUrl: string,
   timeoutMs = 1500,
-  signal?: AbortSignal,
 ): Promise<ServerHealth | null> {
+  if (!baseUrl || !/^https?:\/\//i.test(baseUrl.trim())) {
+    return null;
+  }
   try {
     const client = createApiClient(baseUrl, timeoutMs);
     const response = await client.get<ServerHealth>('/health', {
-      signal,
       validateStatus: (code) => (code >= 200 && code < 300) || code === 503,
     });
     const data = response.data;

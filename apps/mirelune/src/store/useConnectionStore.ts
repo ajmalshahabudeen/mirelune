@@ -96,63 +96,77 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
     }
 
     const runner = (async (): Promise<string | null> => {
-      const settings = useSettingsStore.getState();
-      const lowPowerMode = useSystemStore.getState().lowPowerMode;
+      try {
+        const settings = useSettingsStore.getState();
+        const lowPowerMode = useSystemStore.getState().lowPowerMode;
 
-      set({
-        status: 'scanning',
-        lastError: null,
-        scanProgress: {
-          scanned: 0,
-          total: 1,
-          phase: `Probing Mirelune server on :${settings.serverPort}...`,
-        },
-      });
-
-      const result = await discoverServerConnection({
-        port: settings.serverPort,
-        privateServerUrl: settings.privateServerUrl,
-        publicServerUrl: settings.publicServerUrl,
-        preference: settings.connectionPreference,
-        scanLan: opts?.forceLanScan ? true : settings.autoScanLanOnOpen,
-        lowPowerMode,
-        onProgress: (scanProgress) => set({ scanProgress }),
-      });
-
-      if (result.connected && result.url) {
-        if (result.mode === 'lan') {
-          settings.setPrivateServerUrl(result.url);
-        }
         set({
-          status: 'connected',
-          mode: result.mode,
-          activeUrl: result.url,
+          status: 'scanning',
+          lastError: null,
+          scanProgress: {
+            scanned: 0,
+            total: 1,
+            phase: `Probing Mirelune server on :${settings.serverPort}...`,
+          },
+        });
+
+        const result = await discoverServerConnection({
+          port: settings.serverPort,
+          privateServerUrl: settings.privateServerUrl,
+          publicServerUrl: settings.publicServerUrl,
+          preference: settings.connectionPreference,
+          scanLan: opts?.forceLanScan ? true : settings.autoScanLanOnOpen,
+          lowPowerMode,
+          onProgress: (scanProgress) => set({ scanProgress }),
+        });
+
+        if (result.connected && result.url) {
+          if (result.mode === 'lan') {
+            settings.setPrivateServerUrl(result.url);
+          }
+          set({
+            status: 'connected',
+            mode: result.mode,
+            activeUrl: result.url,
+            localIp: result.localIp,
+            networkType: result.networkType,
+            isWifi: result.isWifi,
+            health: result.health,
+            scanProgress: null,
+            lastError: null,
+            lastCheckedAt: Date.now(),
+          });
+          void get().refreshServerMeta();
+          return result.url;
+        }
+
+        set({
+          status: 'offline',
+          mode: 'offline',
+          activeUrl: null,
           localIp: result.localIp,
           networkType: result.networkType,
           isWifi: result.isWifi,
-          health: result.health,
+          health: null,
+          drives: [],
           scanProgress: null,
-          lastError: null,
+          lastError: result.error,
           lastCheckedAt: Date.now(),
         });
-        void get().refreshServerMeta();
-        return result.url;
+        return null;
+      } catch (error) {
+        set({
+          status: 'offline',
+          mode: 'offline',
+          activeUrl: null,
+          health: null,
+          drives: [],
+          scanProgress: null,
+          lastError: error instanceof Error ? error.message : 'Network discovery error',
+          lastCheckedAt: Date.now(),
+        });
+        return null;
       }
-
-      set({
-        status: 'offline',
-        mode: 'offline',
-        activeUrl: null,
-        localIp: result.localIp,
-        networkType: result.networkType,
-        isWifi: result.isWifi,
-        health: null,
-        drives: [],
-        scanProgress: null,
-        lastError: result.error,
-        lastCheckedAt: Date.now(),
-      });
-      return null;
     })();
 
     inFlightDiscovery = runner;
