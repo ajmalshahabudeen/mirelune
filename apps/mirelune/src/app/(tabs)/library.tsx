@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
+import * as DocumentPicker from 'expo-document-picker';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -19,6 +20,7 @@ import { PermissionBanner } from '@/components/PermissionBanner';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette, formatBytes } from '@/constants/theme';
+import { uploadTracksToServer } from '@/services/api';
 import { audioEngine } from '@/services/audioEngine';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { mergeUnifiedTracks, useLibraryStore } from '@/store/useLibraryStore';
@@ -55,6 +57,7 @@ export default function LibraryScreen() {
   const deletePlaylist = useLibraryStore((s) => s.deletePlaylist);
 
   const activeUrl = useConnectionStore((s) => s.activeUrl);
+  const health = useConnectionStore((s) => s.health);
   const drives = useConnectionStore((s) => s.drives);
   const recentScans = useConnectionStore((s) => s.recentScans);
   const remoteScanSubmitting = useConnectionStore((s) => s.remoteScanSubmitting);
@@ -69,6 +72,8 @@ export default function LibraryScreen() {
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [expandedPlaylistId, setExpandedPlaylistId] = useState<string | null>(null);
+  const [uploadingS3, setUploadingS3] = useState(false);
+  const [uploadPct, setUploadPct] = useState(0);
 
   const allTracks = useMemo(
     () => mergeUnifiedTracks(localTracks, serverTracks),
@@ -136,6 +141,63 @@ export default function LibraryScreen() {
   const cycleSort = () => {
     const idx = SORT_OPTIONS.findIndex((o) => o.key === sortBy);
     setSortBy(SORT_OPTIONS[(idx + 1) % SORT_OPTIONS.length]?.key ?? 'title');
+  };
+
+  const handleUploadToS3 = async () => {
+    if (!activeUrl) {
+      Alert.alert('Server offline', 'Connect to your Mirelune server before uploading to S3.');
+      return;
+    }
+    if (!health?.s3?.active) {
+      Alert.alert(
+        'S3 storage inactive',
+        'Configure and enable S3 / Cloudflare R2 in the Mirelune Admin Settings first.',
+      );
+      return;
+    }
+
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: 'audio/*',
+        multiple: true,
+        copyToCacheDirectory: true,
+      });
+      if (picked.canceled || !picked.assets.length) {
+        return;
+      }
+
+      setUploadingS3(true);
+      setUploadPct(0);
+      const res = await uploadTracksToServer(activeUrl, picked.assets, setUploadPct);
+      await syncServerTracks();
+
+      const uploadedCount = res.uploaded.length;
+      const errCount = res.errors.length;
+      if (uploadedCount > 0 && errCount === 0) {
+        Alert.alert(
+          'Uploaded to S3',
+          `Uploaded and indexed ${uploadedCount} song${uploadedCount === 1 ? '' : 's'} into ${health.s3.bucket}.`,
+        );
+      } else if (uploadedCount > 0) {
+        Alert.alert(
+          'Partial upload',
+          `Uploaded ${uploadedCount}, failed ${errCount}: ${res.errors.map((e) => e.file_name).join(', ')}`,
+        );
+      } else {
+        Alert.alert(
+          'Upload failed',
+          res.errors.map((e) => `${e.file_name}: ${e.error}`).join('\n') || 'Unable to upload audio.',
+        );
+      }
+    } catch (error) {
+      Alert.alert(
+        'Upload error',
+        error instanceof Error ? error.message : 'Could not upload audio files to S3.',
+      );
+    } finally {
+      setUploadingS3(false);
+      setUploadPct(0);
+    }
   };
 
   return (
@@ -227,7 +289,24 @@ export default function LibraryScreen() {
                       ) : (
                         <Ionicons name="cloud-download-outline" size={14} color={Palette.emerald} />
                       )}
-                      <Text style={styles.utilityBtnText}>Sync Server</Text>
+                      <Text style={styles.utilityBtnText}>Sync</Text>
+                    </Pressable>
+                  ) : null}
+
+                  {activeUrl && health?.s3?.active ? (
+                    <Pressable
+                      disabled={uploadingS3}
+                      onPress={() => void handleUploadToS3()}
+                      style={styles.utilityBtn}
+                    >
+                      {uploadingS3 ? (
+                        <ActivityIndicator size="small" color={Palette.primary} />
+                      ) : (
+                        <Ionicons name="cloud-upload-outline" size={14} color={Palette.primary} />
+                      )}
+                      <Text style={styles.utilityBtnText}>
+                        {uploadingS3 ? `${uploadPct}%` : 'Upload S3'}
+                      </Text>
                     </Pressable>
                   ) : null}
                 </View>
@@ -448,22 +527,37 @@ export default function LibraryScreen() {
                 </Text>
               </View>
               {activeUrl ? (
-                <Pressable
-                  disabled={remoteScanSubmitting}
-                  onPress={() => void dispatchRemoteDriveScan()}
-                  style={[styles.primaryBtn, remoteScanSubmitting && styles.disabledBtn]}
-                >
-                  {remoteScanSubmitting ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.primaryBtnText}>Scan All</Text>
-                  )}
-                </Pressable>
+                <View style={styles.drivesActionsCol}>
+                  <Pressable
+                    disabled={remoteScanSubmitting}
+                    onPress={() => void dispatchRemoteDriveScan()}
+                    style={[styles.primaryBtn, remoteScanSubmitting && styles.disabledBtn]}
+                  >
+                    {remoteScanSubmitting ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.primaryBtnText}>Scan All</Text>
+                    )}
+                  </Pressable>
+                  {health?.s3?.active ? (
+                    <Pressable
+                      disabled={uploadingS3}
+                      onPress={() => void handleUploadToS3()}
+                      style={[styles.utilityBtn, uploadingS3 && styles.disabledBtn]}
+                    >
+                      <Ionicons name="cloud-upload-outline" size={14} color={Palette.primary} />
+                      <Text style={styles.utilityBtnText}>
+                        {uploadingS3 ? `Uploading ${uploadPct}%` : 'Upload S3'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               ) : null}
             </View>
           </View>
 
           {drives.map((drive) => {
+            const isS3 = drive.kind === 's3_bucket';
             const pct =
               drive.total_bytes > 0
                 ? Math.min(100, Math.round((drive.used_bytes / drive.total_bytes) * 100))
@@ -472,22 +566,34 @@ export default function LibraryScreen() {
               <View key={drive.mount_path} style={styles.groupCard}>
                 <View style={styles.driveHead}>
                   <View style={styles.driveTitleRow}>
-                    <Ionicons name="hardware-chip-outline" size={18} color={Palette.primary} />
+                    <Ionicons
+                      name={isS3 ? 'cloud-outline' : 'hardware-chip-outline'}
+                      size={18}
+                      color={Palette.primary}
+                    />
                     <Text style={styles.groupTitle}>{drive.label}</Text>
                   </View>
                   <View style={styles.rwBadge}>
                     <Text style={styles.rwText}>
-                      {drive.writable ? 'RW' : drive.readable ? 'RO' : 'LOCKED'}
+                      {isS3 ? 'S3 / R2' : drive.writable ? 'RW' : drive.readable ? 'RO' : 'LOCKED'}
                     </Text>
                   </View>
                 </View>
                 <Text style={styles.drivePath}>{drive.mount_path}</Text>
-                <View style={styles.capacityBar}>
-                  <View style={[styles.capacityFill, { width: `${pct}%` }]} />
-                </View>
-                <Text style={styles.groupSub}>
-                  {formatBytes(drive.free_bytes)} free of {formatBytes(drive.total_bytes)}
-                </Text>
+                {isS3 ? (
+                  <Text style={styles.groupSub}>
+                    {formatBytes(drive.used_bytes)} stored in secondary S3 object storage
+                  </Text>
+                ) : (
+                  <>
+                    <View style={styles.capacityBar}>
+                      <View style={[styles.capacityFill, { width: `${pct}%` }]} />
+                    </View>
+                    <Text style={styles.groupSub}>
+                      {formatBytes(drive.free_bytes)} free of {formatBytes(drive.total_bytes)}
+                    </Text>
+                  </>
+                )}
               </View>
             );
           })}
@@ -736,6 +842,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
+  },
+  drivesActionsCol: {
+    gap: 6,
+    alignItems: 'flex-end',
   },
   driveHead: {
     flexDirection: 'row',

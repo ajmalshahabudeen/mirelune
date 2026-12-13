@@ -5,13 +5,13 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 ## Files & Purposes
 
 ### `app/` (Expo Router Screens)
-- `app/_layout.tsx`: Root layout initializing `GestureHandlerRootView`, `SafeAreaProvider`, dark `StatusBar` / `NavigationBar`, `audioEngine`, notification channels, battery listeners, `MediaLibrary` change listener, initial background local scan, automatic LAN/Public server discovery, and `NetInfo` network transition listener.
+- `app/_layout.tsx`: Root layout initializing `GestureHandlerRootView`, `SafeAreaProvider`, dark `StatusBar` / `NavigationBar`, `audioEngine`, notification channels, battery listeners, `MediaLibrary` change listener, initial background local scan, automatic LAN/Public server discovery, `NetInfo` network transition listener, and `AppState`-aware `mobileRealtimeSync` WebSocket sync.
 - `app/(tabs)/_layout.tsx`: Custom floating translucent tab bar (`Home`, `Search`, `Library`, `Settings`) hosting the docked `<MiniPlayer />` above bottom navigation.
 - `app/(tabs)/index.tsx`: **Home** screen featuring the top `<PermissionBanner />`, filter chips (`All Music`, `On Device`, `Server`, `Liked`), 2-column Quick Picks grid, Recently Played horizontal shelf, and unified `FlashList` song catalog.
 - `app/(tabs)/search.tsx`: **Search** screen performing instant local filtering plus debounced Axios `GET /api/tracks` queries, recent search history, format category tiles, and server drive filters.
-- `app/(tabs)/library.tsx`: **Library** screen with `Songs` (`FlashList` with source filters & sorting), `Playlists` (mixed server + device playlists), `Albums`, `Artists`, and `Drives` (mirroring `apps/admin` drive capacities and remote Dramatiq `POST /api/scans` dispatch).
-- `app/(tabs)/settings.tsx`: **Settings** screen for server port (`38468`), LAN radar scan, Private LAN URL, saved Public Server URL, connection priority (`Auto`, `LAN Only`, `Public Only`), local audio permissions, background task status, notifications, cellular streaming, buffer size, and Android battery optimization settings.
-- `app/player.tsx`: Full-screen **Now Playing** modal with artwork gradient backdrop, clean source label (`PLAYING FROM DEVICE STORAGE` / `PLAYING FROM SERVER`), Moti spring artwork animation, scrubbing slider, shuffle/repeat/playback-rate controls, favorite toggle, and Up Next queue drawer.
+- `app/(tabs)/library.tsx`: **Library** screen with `Songs` (`FlashList` with source filters, sorting, and S3 audio upload via `expo-document-picker`), `Playlists` (mixed server + device playlists), `Albums`, `Artists`, and `Drives` (mirroring `apps/admin` physical drives + S3 secondary storage, S3 upload, and remote Dramatiq `POST /api/scans` dispatch).
+- `app/(tabs)/settings.tsx`: **Settings** screen for server port (`38468`), LAN radar scan, Private LAN URL, saved Public Server URL, live WebSocket & S3 Cloud status pills, connection priority (`Auto`, `LAN Only`, `Public Only`), local audio permissions, background task status, notifications, cellular streaming, buffer size, and Android battery optimization settings.
+- `app/player.tsx`: Full-screen **Now Playing** modal with artwork gradient backdrop, clean source label (`PLAYING FROM DEVICE STORAGE` / `PLAYING FROM S3 CLOUD` / `PLAYING FROM SERVER`), Moti spring artwork animation, scrubbing slider, shuffle/repeat/playback-rate controls, favorite toggle, and Up Next queue drawer.
 
 ### `components/`
 - `components/Motion.tsx`: Typed wrapper around `moti`'s `MotiView` (`MotionView`) reconciling `MotiTransition` strict TypeScript definitions with Reanimated 4.
@@ -24,7 +24,8 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 - `components/QueueSheet.tsx`: Interactive Up Next queue drawer supporting jump-to-track, item reordering, removal, and clearing.
 
 ### `services/`
-- `services/api.ts`: Axios client factory (`createApiClient`) and typed wrappers for Mirelune FastAPI (`/health`, `/api/drives`, `/api/tracks`, `/api/scans`, `/api/tracks/{id}/stream`).
+- `services/api.ts`: Axios client factory (`createApiClient`) and typed wrappers for Mirelune FastAPI (`/health`, `/api/drives`, `/api/tracks`, `/api/tracks/upload`, `/api/scans`, `/api/tracks/{id}/stream`).
+- `services/realtime.ts`: `MobileRealtimeSync` (`mobileRealtimeSync`) built on `partysocket/ws` connecting to FastAPI `WS /ws?client=mobile` to live-sync scan progress, purge events, S3 uploads, and track updates.
 - `services/discovery.ts`: Automatic network discovery (`discoverServerConnection`) combining `expo-network`, `@react-native-community/netinfo`, `expo-constants` Metro host IP, emulator loopbacks, batched `/24` LAN port scanning with `AbortController`, and Public URL fallback.
 - `services/localScanner.ts`: Background device audio indexer (`scanDeviceAudioInBackground`) using `expo-media-library` (`Query`, `Asset`, `MediaType.AUDIO`, granular `['audio']` permission) with filename metadata parsing and frame-friendly chunk yields.
 - `services/audioEngine.ts`: Singleton `expo-audio` `AudioPlaylist` playback engine (`audioEngine`) handling synchronous stop/mute/clear/release before track changes (preventing overlap), delayed lock-screen metadata sync, Expo Go Android safe fallback, background playback, lock-screen controls, preloading, queue mutations, shuffle, repeat, and playback rate.
@@ -32,7 +33,7 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 
 ### `store/` (Zustand Global State)
 - `store/useSettingsStore.ts`: AsyncStorage-persisted settings (`serverPort`, `privateServerUrl`, `publicServerUrl`, `connectionPreference`, `autoScanLanOnOpen`, `backgroundSyncEnabled`, `streamOnCellular`, `forwardBufferSeconds`, `hapticsEnabled`).
-- `store/useConnectionStore.ts`: Live connection state, LAN scan progress, FastAPI health, mounted drives, recent server scan jobs, and discovery actions.
+- `store/useConnectionStore.ts`: Live connection state, `wsStatus`, LAN scan progress, FastAPI health, mounted drives, S3 drive entry, recent server scan jobs, and discovery/realtime update actions.
 - `store/useLibraryStore.ts`: Persisted local tracks, favorites, playlists, recent tracks, search history, plus server track sync and unified track merging (`mergeUnifiedTracks`).
 - `store/usePlayerStore.ts`: Active queue, current track, playback timestamps, buffering/playing state, shuffle, repeat mode, and playback rate.
 - `store/useSystemStore.ts`: Battery level, charging state, Low Power Mode, Android battery optimization status, notification permission, and background task registration state.

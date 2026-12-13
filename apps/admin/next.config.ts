@@ -17,6 +17,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["pg", "@prisma/adapter-pg", "nodemailer"],
   experimental: {
     agentFeedback: true,
+    proxyClientMaxBodySize: "512mb",
   },
   cacheComponents: true,
   partialPrefetching: true,

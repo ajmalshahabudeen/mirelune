@@ -189,7 +189,11 @@ model ScanJob {
 model Track {
   id               Int      @id @default(autoincrement())
   file_path        String   @unique(map: "ix_tracks_file_path") @db.Text
+  storage_backend  String   @default("local") @db.VarChar(16)
   drive_key        String   @db.VarChar(32)
+  s3_bucket        String?  @db.VarChar(255)
+  s3_key           String?  @db.Text
+  content_type     String?  @db.VarChar(128)
   file_name        String   @db.Text
   extension        String   @db.VarChar(16)
   size_bytes       BigInt
@@ -210,6 +214,24 @@ model Track {
   @@index([artist], map: "ix_tracks_artist")
   @@index([drive_key], map: "ix_tracks_drive_key")
   @@index([extension], map: "ix_tracks_extension")
+  @@index([storage_backend], map: "ix_tracks_storage_backend")
   @@index([title], map: "ix_tracks_title")
   @@map("tracks")
+}
+
+model StorageSetting {
+  id                String   @id @default("default") @db.VarChar(32)
+  enabled           Boolean  @default(false)
+  provider_name     String   @default("s3") @db.VarChar(64)
+  endpoint_url      String?  @db.Text
+  region            String   @default("auto") @db.VarChar(64)
+  bucket            String?  @db.VarChar(255)
+  access_key_id     String?  @db.Text
+  secret_access_key String?  @db.Text
+  key_prefix        String   @default("music/") @db.VarChar(255)
+  force_path_style  Boolean  @default(false)
+  public_base_url   String?  @db.Text
+  updated_at        DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("storage_settings")
 }

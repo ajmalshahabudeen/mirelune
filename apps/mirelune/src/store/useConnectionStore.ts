@@ -16,10 +16,12 @@ import type {
   ServerDrive,
   ServerHealth,
   ServerScanJob,
+  WsStatus,
 } from '@/types/music';
 
 export interface ConnectionState {
   status: ConnectionStatus;
+  wsStatus: WsStatus;
   mode: ConnectionMode;
   activeUrl: string | null;
   localIp: string | null;
@@ -33,6 +35,8 @@ export interface ConnectionState {
   lastCheckedAt: number | null;
   remoteScanSubmitting: boolean;
 
+  setWsStatus: (wsStatus: WsStatus) => void;
+  applyRealtimeScanUpdate: (patch: Partial<ServerScanJob> & { job_id?: string }) => void;
   connectAndScan: (opts?: { forceLanScan?: boolean }) => Promise<string | null>;
   testAndSaveUrl: (rawUrl: string, kind: 'private' | 'public') => Promise<boolean>;
   refreshServerMeta: () => Promise<void>;
@@ -44,6 +48,7 @@ let inFlightDiscovery: Promise<string | null> | null = null;
 
 export const useConnectionStore = create<ConnectionState>()((set, get) => ({
   status: 'idle',
+  wsStatus: 'disconnected',
   mode: 'offline',
   activeUrl: null,
   localIp: null,
@@ -56,6 +61,34 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
   lastError: null,
   lastCheckedAt: null,
   remoteScanSubmitting: false,
+
+  setWsStatus: (wsStatus) => set({ wsStatus }),
+
+  applyRealtimeScanUpdate: (patch) =>
+    set((state) => {
+      const id = patch.id ?? patch.job_id;
+      if (!id) return state;
+      const idx = state.recentScans.findIndex((item) => item.id === id);
+      if (idx === -1) {
+        const created: ServerScanJob = {
+          id,
+          status: patch.status ?? 'running',
+          drives_requested: patch.drives_requested ?? [],
+          drives_scanned: patch.drives_scanned ?? [],
+          files_found: patch.files_found ?? 0,
+          tracks_indexed: patch.tracks_indexed ?? 0,
+          errors_skipped: patch.errors_skipped ?? 0,
+          error_message: patch.error_message ?? null,
+          created_at: patch.created_at ?? new Date().toISOString(),
+          started_at: patch.started_at ?? null,
+          finished_at: patch.finished_at ?? null,
+        };
+        return { recentScans: [created, ...state.recentScans].slice(0, 6) };
+      }
+      const next = [...state.recentScans];
+      next[idx] = { ...next[idx]!, ...patch, id };
+      return { recentScans: next };
+    }),
 
   connectAndScan: async (opts) => {
     if (inFlightDiscovery && !opts?.forceLanScan) {
@@ -217,6 +250,7 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
   disconnect: () => {
     set({
       status: 'offline',
+      wsStatus: 'disconnected',
       mode: 'offline',
       activeUrl: null,
       health: null,

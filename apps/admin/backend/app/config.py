@@ -33,6 +33,25 @@ class Settings(BaseSettings):
     storage_root: str = "/storage"
     scan_batch_size: int = 100
 
+    better_auth_secret: str = "replace-with-local-better-auth-secret-32chars"
+    settings_encryption_key: str = ""
+
+    # Optional .env fallback for S3 / Cloudflare R2 secondary storage (DB settings take precedence)
+    s3_enabled: bool = False
+    s3_provider_name: str = "Cloudflare R2"
+    s3_endpoint_url: str = ""
+    s3_region: str = "auto"
+    s3_bucket: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    s3_key_prefix: str = "music/"
+    s3_force_path_style: bool = False
+    s3_public_base_url: str = ""
+
+    ws_heartbeat_seconds: int = 25
+    realtime_event_history_limit: int = 100
+    upload_max_size_mb: int = 512
+
     audio_extensions_csv: str = ".mp3,.flac,.wav,.m4a,.aac,.ogg,.opus,.wma,.alac,.aiff"
     scan_exclude_dirs_csv: str = (
         "$recycle.bin,system volume information,$winreagent,$sysreset,"

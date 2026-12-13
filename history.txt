@@ -98,3 +98,30 @@
   - Skipped native lock-screen service binding on Android inside Expo Go (`Platform.OS === 'android' && isRunningInExpoGo()`), and delayed `updateLockScreenMetadata(...)` until initial service binding settles (`scheduleLockScreenMetadata`) so Android dev/release builds do not spam `Cannot update lock screen metadata - service not connected` warnings.
 - Updated `apps/mirelune/src/app/(tabs)/settings.tsx` to note when Android Expo Go disables lock-screen foreground controls until a native build (`bunx expo run:android`) is used, and updated `apps/mirelune/src/docs.md`.
 - Re-verified after edits: `bun run typecheck --filter=mirelune` (`14.536s`), `bun run lint --filter=mirelune` (`27.988s`), and `bun run build --filter=mirelune` (`46.656s`) all passed (`1 successful, 1 total`).
+
+## 2026-12-13 (Settings Purge & Re-Index, S3/R2 Secondary Storage, & Realtime WebSocket Sync)
+- **Database & Schema (`packages/db`, `apps/admin/backend/app/db.py`, `apps/admin/backend/app/config.py`)**:
+  - Added S3 secondary storage columns (`storage_backend`, `s3_bucket`, `s3_key`, `content_type`) to `Track` / `tracks` (with idempotent `ALTER TABLE` schema evolution) and added `StorageSetting` / `storage_settings` model to store S3 / Cloudflare R2 configuration in PostgreSQL with `.env` fallback (`S3_*`, `SETTINGS_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`).
+  - Installed idempotent PostgreSQL `LISTEN/NOTIFY` triggers (`mirelune_notify_db_change` on `mirelune_db_changes`) for `tracks`, `scan_jobs`, `storage_settings`, and conditionally on Better Auth's `"user"` table.
+- **Backend S3, Purge, & Realtime WebSocket Stack (`apps/admin/backend`)**:
+  - Added `websockets>=14.1,<16.0`, `boto3>=1.35.0,<2.0.0`, `cryptography>=44.0.0,<46.0.0`, and `python-multipart>=0.0.18,<1.0.0` in `requirements.txt`.
+  - Created `app/realtime.py` (`RealtimeHub` + `publish_event`) exposing native FastAPI `WS /ws` and `GET /api/realtime/status` backed by `redis.asyncio` Pub/Sub (`mirelune:events`) and `psycopg` async `LISTEN mirelune_db_changes`.
+  - Created `app/s3_storage.py` supporting AWS S3, Cloudflare R2, MinIO, and custom S3 endpoints with Fernet-encrypted secrets, `test_s3_connection`, collision-safe uploads, object deletion, bucket audio listing/temp download, and HTTP Range streaming.
+  - Updated `app/scanner.py` (`extract_audio_tags`), `app/drives.py` (`append_s3_drive_info`), `app/tasks.py` (`scan_drives_task` S3 indexing + Redis/WS events + `clear_scan_snapshots`), and `app/main.py` (`/api/settings/storage`, `/api/settings/storage/test`, `POST /api/tracks/purge`, `POST /api/tracks/upload`, `DELETE /api/tracks/{id}`, `?backend=` filter on `GET /api/tracks`, S3 HTTP `206` range streaming on `/api/tracks/{id}/stream`).
+  - Updated `apps/admin/compose.yaml` and `.env.example` to pass `BETTER_AUTH_SECRET`, `SETTINGS_ENCRYPTION_KEY`, `S3_*`, `FASTAPI_PORT`, and `NEXT_PUBLIC_WS_URL`.
+- **Admin Dashboard (`apps/admin`)**:
+  - Installed `partysocket` (`1.3.0`) via Bun; added `app/api/realtime/config/route.ts` and `components/realtime-provider.tsx` (`ReconnectingWebSocket` mounted in `components/dashboard-shell.tsx` with live header status pill and Settings nav link).
+  - Created `app/dashboard/settings/page.tsx` and `components/settings-page.tsx` with tabs for scoped **Purge & Re-Index**, **S3 / R2 Storage** configuration + test + scan, and **Realtime WebSocket** live diagnostics/event feed.
+  - Updated `components/admin-dashboard.tsx`, `components/music-library.tsx` (multi-file S3 upload modal, storage filter, S3 badges, remove/delete confirmation dialogs), and `components/users-manager.tsx` for real-time WebSocket synchronization.
+  - Configured `experimental.proxyClientMaxBodySize: "512mb"` in `next.config.ts`, excluded `/api/backend/api/tracks/upload` in `proxy.ts` matcher, and added streaming `duplex: "half"` multipart forwarding in `app/api/backend/[...path]/route.ts`.
+- **Mobile App (`apps/mirelune`)**:
+  - Installed `partysocket@1.3.0` and `expo-document-picker@58.0.5` via Bun.
+  - Created `src/services/realtime.ts` (`mobileRealtimeSync`) wired in `src/app/_layout.tsx` (`AppState`-aware) and `src/store/useConnectionStore.ts` (`wsStatus`, live scan updates, automatic server track re-sync).
+  - Added S3 upload via `expo-document-picker` + `uploadTracksToServer` (`src/services/api.ts`) in `src/app/(tabs)/library.tsx`, S3 Cloud badges in `TrackRow.tsx` / `player.tsx`, and live WebSocket + S3 status pills in `src/app/(tabs)/settings.tsx`.
+- **Updated Documentation**: `packages/db/docs.md`, `apps/admin/docs.md`, `apps/admin/backend/docs.md`, `apps/mirelune/docs.md`, `apps/mirelune/src/docs.md`.
+- **Verified After Final Code Edits**:
+  - `python -m compileall -q apps/admin/backend/app` passed (`exit 0`).
+  - `bun run lint --filter=admin` (`@workspace/ui:lint` + `admin:lint`, `2/2`, `47.48s`) and `bun run build --filter=admin` (`16/16` routes, `2m40.69s`) passed; standalone `bunx tsc --noEmit` in `apps/admin` passed (`18s`).
+  - `bun run typecheck --filter=mirelune` (`14.31s`), `bun run lint --filter=mirelune` (`0` errors, `0` warnings, `25.279s`), and `bun run build --filter=mirelune` (`Web 2063` / `Android 2403` / `iOS 2303` modules exported to `dist`, `1m17.149s`) passed.
+  - `apps/admin/mirelune-server-start.bat --no-pause --rebuild` rebuilt `mirelune-admin-backend:local` & `mirelune-admin-web:local`, started all 5 healthy containers, and ran `prisma db push`.
+  - Live HTTP/WebSocket verification confirmed `GET :38468/health` (`ok: true`), `GET :38468/api/settings/storage` (`200`), `POST :38468/api/settings/storage/test` validation, `GET :38468/api/tracks` (`822` tracks preserved), `GET :38466/api/health` (`200`), `307` unauthenticated redirect on `/dashboard/settings`, `401` on `/api/realtime/config`, `WS :38468/ws?client=admin` `hello`/`pong`/`realtime.presence`, and real-time delivery over WebSocket from both PostgreSQL `pg_notify('mirelune_db_changes', ...)` (`tracks.db_changed`) and Dramatiq worker `publish_event` via Redis Pub/Sub (`scan.progress`).

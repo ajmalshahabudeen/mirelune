@@ -36,14 +36,24 @@ async function forwardRequest(
 
   const method = request.method.toUpperCase();
   const hasBody = method !== "GET" && method !== "HEAD";
+  const isMultipart = Boolean(contentType?.includes("multipart/form-data"));
 
   try {
-    const upstream = await fetch(targetUrl, {
+    const fetchInit: RequestInit & { duplex?: "half" } = {
       method,
       headers: forwardHeaders,
-      body: hasBody ? await request.arrayBuffer() : undefined,
       cache: "no-store",
-    });
+    };
+    if (hasBody) {
+      if (isMultipart && request.body) {
+        fetchInit.body = request.body;
+        fetchInit.duplex = "half";
+      } else {
+        fetchInit.body = await request.arrayBuffer();
+      }
+    }
+
+    const upstream = await fetch(targetUrl, fetchInit);
 
     const responseHeaders = new Headers();
     for (const header of [

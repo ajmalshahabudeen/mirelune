@@ -76,6 +76,18 @@ services:
       REDIS_DB: ${REDIS_DB:-0}
       DRIVES_ROOT: /drives
       STORAGE_ROOT: /storage
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-replace-with-local-better-auth-secret-32chars}
+      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:-}
+      S3_ENABLED: ${S3_ENABLED:-false}
+      S3_PROVIDER_NAME: ${S3_PROVIDER_NAME:-Cloudflare R2}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_KEY_PREFIX: ${S3_KEY_PREFIX:-music/}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
     ports:
       - "${FASTAPI_PORT:-38468}:${FASTAPI_PORT:-38468}"
     volumes:
@@ -118,6 +130,18 @@ services:
       REDIS_DB: ${REDIS_DB:-0}
       DRIVES_ROOT: /drives
       STORAGE_ROOT: /storage
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-replace-with-local-better-auth-secret-32chars}
+      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:-}
+      S3_ENABLED: ${S3_ENABLED:-false}
+      S3_PROVIDER_NAME: ${S3_PROVIDER_NAME:-Cloudflare R2}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_KEY_PREFIX: ${S3_KEY_PREFIX:-music/}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
     volumes:
       - mirelune_storage:/storage
     networks:
@@ -152,6 +176,8 @@ services:
       PORT: ${ADMIN_PORT:-38466}
       HOSTNAME: 0.0.0.0
       INTERNAL_API_URL: http://api:${FASTAPI_PORT:-38468}
+      FASTAPI_PORT: ${FASTAPI_PORT:-38468}
+      NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: ${POSTGRES_PORT:-5067}
       REDIS_HOST: redis

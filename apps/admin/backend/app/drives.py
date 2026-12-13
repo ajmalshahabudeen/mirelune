@@ -7,6 +7,12 @@ import shutil
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .db import Track
+from .s3_storage import get_effective_s3_config
+
 
 @dataclass(frozen=True)
 class DriveInfo:
@@ -108,3 +114,34 @@ def discover_mounted_drives(drives_root: str, storage_root: str) -> list[DriveIn
         results.append(storage_info)
 
     return results
+
+
+def append_s3_drive_info(drives: list[DriveInfo], db: Session) -> list[DriveInfo]:
+    """Append active S3 / R2 secondary storage as a virtual drive entry."""
+    cfg = get_effective_s3_config(db)
+    if not cfg.is_active:
+        return drives
+
+    used_bytes = int(
+        db.scalar(
+            select(func.coalesce(func.sum(Track.size_bytes), 0)).where(
+                Track.storage_backend == "s3"
+            )
+        )
+        or 0
+    )
+    mount_uri = f"s3://{cfg.bucket}/{cfg.key_prefix}".rstrip("/")
+    drives.append(
+        DriveInfo(
+            key="s3",
+            label=f"{cfg.provider_name} ({cfg.bucket})",
+            mount_path=mount_uri,
+            kind="s3_bucket",
+            readable=True,
+            writable=True,
+            total_bytes=0,
+            used_bytes=used_bytes,
+            free_bytes=0,
+        )
+    )
+    return drives

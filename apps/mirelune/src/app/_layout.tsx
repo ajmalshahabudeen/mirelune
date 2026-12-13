@@ -6,7 +6,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { AppState, Platform, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -19,6 +19,7 @@ import {
   syncBackgroundTaskRegistration,
 } from '@/services/backgroundTasks';
 import { subscribeToMediaLibraryChanges } from '@/services/localScanner';
+import { mobileRealtimeSync } from '@/services/realtime';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -67,8 +68,29 @@ export default function RootLayout() {
   useEffect(() => {
     if (activeUrl) {
       void useLibraryStore.getState().syncServerTracks();
+      mobileRealtimeSync.connect(activeUrl);
+    } else {
+      mobileRealtimeSync.disconnect();
     }
+    return () => {
+      mobileRealtimeSync.disconnect();
+    };
   }, [activeUrl]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const currentUrl = useConnectionStore.getState().activeUrl;
+      if (nextState === 'active' && currentUrl) {
+        mobileRealtimeSync.connect(currentUrl);
+        void useConnectionStore.getState().refreshServerMeta();
+      } else if (nextState === 'background') {
+        mobileRealtimeSync.disconnect();
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (!hasHydrated) return;

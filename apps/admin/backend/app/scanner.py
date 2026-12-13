@@ -32,6 +32,10 @@ class ExtractedTrack:
     duration_seconds: float | None
     bitrate: int | None
     sample_rate: int | None
+    storage_backend: str = "local"
+    s3_bucket: str | None = None
+    s3_key: str | None = None
+    content_type: str | None = None
 
 
 @dataclass
@@ -93,10 +97,24 @@ def _infer_drive_key(file_path: Path, drives_root: Path, storage_root: Path) -> 
         return "local"
 
 
-def extract_audio_metadata(file_path: Path, drives_root: Path, storage_root: Path) -> ExtractedTrack:
-    """Read filesystem stats and audio tags, falling back safely if tags are unreadable."""
-    stat = file_path.stat()
-    title = file_path.stem
+@dataclass
+class ParsedAudioTags:
+    """Audio tag and stream metadata extracted via mutagen."""
+
+    title: str
+    artist: str | None
+    album: str | None
+    album_artist: str | None
+    genre: str | None
+    track_number: int | None
+    duration_seconds: float | None
+    bitrate: int | None
+    sample_rate: int | None
+
+
+def extract_audio_tags(file_path: Path, fallback_title: str | None = None) -> ParsedAudioTags:
+    """Extract audio tags and duration from any local or temporary audio file."""
+    title = fallback_title or file_path.stem
     artist = album = album_artist = genre = None
     track_number = bitrate = sample_rate = None
     duration_seconds: float | None = None
@@ -126,13 +144,7 @@ def extract_audio_metadata(file_path: Path, drives_root: Path, storage_root: Pat
     except Exception as exc:
         logger.debug("Tag read fallback for %s: %s", file_path, exc)
 
-    return ExtractedTrack(
-        file_path=str(file_path),
-        drive_key=_infer_drive_key(file_path, drives_root, storage_root),
-        file_name=file_path.name,
-        extension=file_path.suffix.lower(),
-        size_bytes=stat.st_size,
-        mtime_ns=stat.st_mtime_ns,
+    return ParsedAudioTags(
         title=title,
         artist=artist,
         album=album,
@@ -142,6 +154,31 @@ def extract_audio_metadata(file_path: Path, drives_root: Path, storage_root: Pat
         duration_seconds=duration_seconds,
         bitrate=bitrate,
         sample_rate=sample_rate,
+    )
+
+
+def extract_audio_metadata(file_path: Path, drives_root: Path, storage_root: Path) -> ExtractedTrack:
+    """Read filesystem stats and audio tags, falling back safely if tags are unreadable."""
+    stat = file_path.stat()
+    parsed = extract_audio_tags(file_path)
+
+    return ExtractedTrack(
+        file_path=str(file_path),
+        storage_backend="local",
+        drive_key=_infer_drive_key(file_path, drives_root, storage_root),
+        file_name=file_path.name,
+        extension=file_path.suffix.lower(),
+        size_bytes=stat.st_size,
+        mtime_ns=stat.st_mtime_ns,
+        title=parsed.title,
+        artist=parsed.artist,
+        album=parsed.album,
+        album_artist=parsed.album_artist,
+        genre=parsed.genre,
+        track_number=parsed.track_number,
+        duration_seconds=parsed.duration_seconds,
+        bitrate=parsed.bitrate,
+        sample_rate=parsed.sample_rate,
     )
 
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -7,6 +8,7 @@ import { useTheme } from "next-themes";
 import { RouterProvider } from "react-aria-components";
 import {
   CaretUpDownIcon,
+  GearSixIcon,
   HardDrivesIcon,
   MoonIcon,
   MusicNotesIcon,
@@ -54,7 +56,9 @@ import {
 } from "@workspace/ui/components/sidebar";
 import type { AdminUserSummary } from "@/lib/auth-dal";
 import { MireluneLogo } from "@/components/mirelune-logo";
+import { RealtimeProvider, useRealtime } from "@/components/realtime-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { cn } from "@workspace/ui/lib/utils";
 
 const LIBRARY_NAV = [
   {
@@ -76,6 +80,11 @@ const ADMIN_NAV = [
     icon: UsersIcon,
   },
   {
+    href: "/dashboard/settings",
+    label: "Settings",
+    icon: GearSixIcon,
+  },
+  {
     href: "/dashboard/security",
     label: "Security",
     icon: ShieldCheckIcon,
@@ -85,8 +94,38 @@ const ADMIN_NAV = [
 function getPageTitle(pathname: string): string {
   if (pathname.startsWith("/dashboard/music")) return "Indexed Music";
   if (pathname.startsWith("/dashboard/users")) return "Users & Approvals";
+  if (pathname.startsWith("/dashboard/settings")) return "Settings";
   if (pathname.startsWith("/dashboard/security")) return "Security";
   return "Scanner & Drives";
+}
+
+function RealtimeStatusPill() {
+  const { status, presence } = useRealtime();
+  const isConnected = status === "connected";
+  const label = isConnected
+    ? `Live${presence ? ` (${presence.websocket_clients})` : ""}`
+    : status === "reconnecting"
+      ? "Reconnecting"
+      : status === "connecting"
+        ? "Connecting"
+        : "WS Offline";
+
+  return (
+    <Link href="/dashboard/settings?tab=realtime" aria-label="Realtime sync status">
+      <Badge
+        variant={isConnected ? "outline" : "secondary"}
+        className="hidden cursor-pointer gap-1.5 font-mono text-[11px] sm:inline-flex"
+      >
+        <span
+          className={cn(
+            "size-2 rounded-full",
+            isConnected ? "animate-pulse bg-primary" : "bg-muted-foreground/50",
+          )}
+        />
+        {label}
+      </Badge>
+    </Link>
+  );
 }
 
 function getInitials(name: string): string {
@@ -126,7 +165,8 @@ export function DashboardShell({
 
   return (
     <RouterProvider navigate={(href) => router.push(href)}>
-      <SidebarProvider defaultOpen={defaultSidebarOpen}>
+      <RealtimeProvider>
+        <SidebarProvider defaultOpen={defaultSidebarOpen}>
         <Sidebar variant="floating" collapsible="icon">
           <SidebarHeader>
             <SidebarMenu>
@@ -240,6 +280,10 @@ export function DashboardShell({
                       </DropdownMenuLabel>
                     </DropdownMenuGroup>
                     <DropdownMenuSeparator />
+                    <DropdownMenuItem onAction={() => router.push("/dashboard/settings")}>
+                      <GearSixIcon />
+                      Server &amp; S3 Settings
+                    </DropdownMenuItem>
                     <DropdownMenuItem onAction={() => router.push("/dashboard/security")}>
                       <ShieldCheckIcon />
                       Security &amp; 2FA
@@ -290,6 +334,7 @@ export function DashboardShell({
             </div>
 
             <div className="flex items-center gap-2">
+              <RealtimeStatusPill />
               <Badge variant="outline" className="hidden uppercase sm:inline-flex">
                 {user.role}
               </Badge>
@@ -313,7 +358,8 @@ export function DashboardShell({
             {children}
           </div>
         </SidebarInset>
-      </SidebarProvider>
+        </SidebarProvider>
+      </RealtimeProvider>
     </RouterProvider>
   );
 }

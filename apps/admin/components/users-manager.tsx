@@ -67,6 +67,7 @@ import {
 } from "@/components/data-table";
 import { LoadingScreen } from "@/components/loading-screen";
 import { MireluneLogo } from "@/components/mirelune-logo";
+import { useRealtime } from "@/components/realtime-provider";
 
 interface UserRecord {
   id: string;
@@ -112,6 +113,7 @@ function formatDate(iso: string): string {
 }
 
 export function UsersManager() {
+  const { subscribe } = useRealtime();
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -170,6 +172,14 @@ export function UsersManager() {
       active = false;
     };
   }, [fetchUsers]);
+
+  useEffect(() => {
+    return subscribe((ev) => {
+      if (ev.type === "users.updated") {
+        void fetchUsers();
+      }
+    });
+  }, [fetchUsers, subscribe]);
 
   const runUserAction = useCallback(
     async (action: "approve" | "revoke" | "delete", userId: string) => {

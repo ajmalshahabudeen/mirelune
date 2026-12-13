@@ -67,9 +67,11 @@ export default function PlayerScreen() {
   const sourceBanner =
     currentTrack.source === 'device'
       ? 'PLAYING FROM DEVICE STORAGE'
-      : currentTrack.driveKey
-        ? `PLAYING FROM ${currentTrack.driveKey.toUpperCase()}`
-        : 'PLAYING FROM SERVER';
+      : currentTrack.storageBackend === 's3' || currentTrack.driveKey === 's3'
+        ? 'PLAYING FROM S3 CLOUD'
+        : currentTrack.driveKey
+          ? `PLAYING FROM ${currentTrack.driveKey.toUpperCase()}`
+          : 'PLAYING FROM SERVER';
 
   const nextSpeed = () => {
     const idx = SPEED_OPTIONS.indexOf(playbackRate);

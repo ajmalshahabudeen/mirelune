@@ -3,6 +3,7 @@ export type TrackSource = 'server' | 'device';
 export type ConnectionMode = 'lan' | 'public' | 'offline';
 export type ConnectionStatus = 'idle' | 'scanning' | 'connected' | 'offline';
 export type ConnectionPreference = 'auto' | 'private' | 'public';
+export type WsStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 
 export type RepeatMode = 'none' | 'all' | 'one';
 export type LibraryTab = 'tracks' | 'playlists' | 'albums' | 'artists' | 'drives';
@@ -29,7 +30,10 @@ export interface Track {
   artworkUrl?: string | null;
   /** Server-only metadata */
   serverTrackId?: number;
+  storageBackend?: 'local' | 's3';
   driveKey?: string | null;
+  s3Bucket?: string | null;
+  s3Key?: string | null;
   filePath?: string | null;
   updatedAt?: string | null;
   /** Device-only metadata */
@@ -41,7 +45,11 @@ export interface Track {
 export interface ServerTrackApi {
   id: number;
   file_path: string;
+  storage_backend?: 'local' | 's3';
   drive_key: string;
+  s3_bucket?: string | null;
+  s3_key?: string | null;
+  content_type?: string | null;
   file_name: string;
   extension: string;
   size_bytes: number;
@@ -77,6 +85,18 @@ export interface ServerHealth {
   redis?: { ok: boolean; port: number; error: string | null };
   dramatiq?: { broker: string; queue: string; ready: boolean };
   drives_connected?: number;
+  s3?: {
+    enabled: boolean;
+    configured: boolean;
+    active: boolean;
+    provider_name: string;
+    bucket: string;
+  };
+  realtime?: {
+    websocket_clients: number;
+    redis_pubsub_connected: boolean;
+    postgres_listen_connected: boolean;
+  };
 }
 
 export interface ServerScanJob {

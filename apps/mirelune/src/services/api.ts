@@ -1,4 +1,5 @@
 import { create as createAxios, type AxiosInstance } from 'axios';
+import type { DocumentPickerAsset } from 'expo-document-picker';
 
 import type {
   ServerDrive,
@@ -14,6 +15,12 @@ export interface TracksResponse {
   offset: number;
   formats: string[];
   tracks: ServerTrackApi[];
+}
+
+export interface UploadTracksResponse {
+  ok: boolean;
+  uploaded: ServerTrackApi[];
+  errors: { file_name: string; error: string }[];
 }
 
 export function createApiClient(baseUrl: string, timeoutMs = 8000): AxiosInstance {
@@ -36,7 +43,11 @@ export function mapServerTrack(item: ServerTrackApi, baseUrl: string): Track {
   const cleanArtist = item.artist?.trim() || 'Unknown Artist';
   const cleanAlbum =
     item.album?.trim() ||
-    (item.drive_key ? `Drive ${item.drive_key.toUpperCase()}` : 'Mirelune Server');
+    (item.storage_backend === 's3' || item.drive_key === 's3'
+      ? 'S3 Cloud Storage'
+      : item.drive_key
+        ? `Drive ${item.drive_key.toUpperCase()}`
+        : 'Mirelune Server');
 
   return {
     id: `srv:${item.id}`,
@@ -55,7 +66,10 @@ export function mapServerTrack(item: ServerTrackApi, baseUrl: string): Track {
     uri: buildStreamUrl(baseUrl, item.id),
     artworkUrl: null,
     serverTrackId: item.id,
+    storageBackend: item.storage_backend ?? 'local',
     driveKey: item.drive_key,
+    s3Bucket: item.s3_bucket ?? null,
+    s3Key: item.s3_key ?? null,
     filePath: item.file_path,
     fileName: item.file_name,
     updatedAt: item.updated_at,
@@ -163,4 +177,45 @@ export async function fetchRecentServerScans(baseUrl: string, limit = 6): Promis
     params: { limit },
   });
   return data.jobs ?? [];
+}
+
+export async function uploadTracksToServer(
+  baseUrl: string,
+  assets: DocumentPickerAsset[],
+  onProgress?: (pct: number) => void,
+): Promise<UploadTracksResponse> {
+  const formData = new FormData();
+  for (const asset of assets) {
+    if (asset.file) {
+      formData.append('files', asset.file, asset.name);
+    } else {
+      formData.append('files', {
+        uri: asset.uri,
+        name: asset.name,
+        type: asset.mimeType || 'audio/mpeg',
+      } as unknown as Blob);
+    }
+  }
+
+  const cleanBase = baseUrl.replace(/\/+$/, '');
+  const { data } = await createAxios({
+    baseURL: cleanBase,
+    timeout: 180000,
+  }).post<UploadTracksResponse>('/api/tracks/upload', formData, {
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'multipart/form-data',
+    },
+    onUploadProgress: (evt) => {
+      if (evt.total && evt.total > 0 && onProgress) {
+        onProgress(Math.min(100, Math.round((evt.loaded / evt.total) * 100)));
+      }
+    },
+  });
+
+  return {
+    ok: Boolean(data.ok),
+    uploaded: data.uploaded ?? [],
+    errors: data.errors ?? [],
+  };
 }

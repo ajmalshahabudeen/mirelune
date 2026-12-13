@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRightIcon,
   ArrowsClockwiseIcon,
+  CloudIcon,
+  GearSixIcon,
   HardDrivesIcon,
   InfoIcon,
   MusicNotesIcon,
@@ -27,6 +29,7 @@ import { Checkbox } from "@workspace/ui/components/checkbox";
 import { Progress } from "@workspace/ui/components/progress";
 import { cn } from "@workspace/ui/lib/utils";
 import { MireluneLogo } from "@/components/mirelune-logo";
+import { useRealtime } from "@/components/realtime-provider";
 
 interface ServiceHealth {
   ok: boolean;
@@ -36,6 +39,18 @@ interface ServiceHealth {
   redis?: { ok: boolean; port: number; error: string | null };
   dramatiq?: { broker: string; queue: string; ready: boolean };
   drives_connected?: number;
+  s3?: {
+    enabled: boolean;
+    configured: boolean;
+    active: boolean;
+    provider_name: string;
+    bucket: string;
+  };
+  realtime?: {
+    websocket_clients: number;
+    redis_pubsub_connected: boolean;
+    postgres_listen_connected: boolean;
+  };
 }
 
 interface DriveItem {
@@ -74,6 +89,7 @@ function formatBytes(bytes: number): string {
 
 export function AdminDashboard() {
   const router = useRouter();
+  const { status: wsStatus, subscribe } = useRealtime();
   const [health, setHealth] = useState<ServiceHealth | null>(null);
   const [backendOffline, setBackendOffline] = useState(false);
   const [drives, setDrives] = useState<DriveItem[]>([]);
@@ -136,14 +152,58 @@ export function AdminDashboard() {
       await loadDashboard();
     };
     void run();
+    // Only fall back to slow polling when WebSocket is disconnected.
+    if (wsStatus === "connected") {
+      return () => {
+        active = false;
+      };
+    }
     const timer = setInterval(() => {
       void run();
-    }, 4000);
+    }, 15000);
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [loadDashboard]);
+  }, [loadDashboard, wsStatus]);
+
+  useEffect(() => {
+    return subscribe((ev) => {
+      if (ev.type === "scan.progress" || ev.type === "scan.status") {
+        const payload = ev.data as Partial<ScanJobItem> & { job_id?: string };
+        const id = payload.id ?? payload.job_id;
+        if (!id) return;
+        setJobs((prev) => {
+          const idx = prev.findIndex((item) => item.id === id);
+          if (idx === -1) {
+            void loadDashboard();
+            return prev;
+          }
+          const updated = [...prev];
+          updated[idx] = {
+            ...updated[idx]!,
+            ...payload,
+            id,
+          };
+          return updated;
+        });
+        if (payload.status === "completed" || payload.status === "failed") {
+          void loadDashboard();
+        }
+        return;
+      }
+
+      if (
+        ev.type === "tracks.updated" ||
+        ev.type === "tracks.purged" ||
+        ev.type === "tracks.db_changed" ||
+        ev.type === "upload.completed" ||
+        ev.type === "s3.updated"
+      ) {
+        void loadDashboard();
+      }
+    });
+  }, [loadDashboard, subscribe]);
 
   async function handleTriggerScan() {
     setScanning(true);
@@ -214,6 +274,13 @@ export function AdminDashboard() {
                 : "Service Degraded"}
           </Badge>
           <Link
+            href="/dashboard/settings"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <GearSixIcon />
+            Settings &amp; Purge
+          </Link>
+          <Link
             href="/dashboard/music"
             className={buttonVariants({ variant: "outline", size: "sm" })}
           >
@@ -270,10 +337,11 @@ export function AdminDashboard() {
           <div>
             <CardTitle className="flex items-center gap-2 text-lg">
               <HardDrivesIcon className="text-primary" />
-              Connected Drives &amp; Storage
+              Connected Drives, Storage &amp; S3
             </CardTitle>
             <CardDescription className="mt-1">
-              Select specific drives or leave all unchecked to scan every readable mount.
+              Select specific drives or S3 storage, or leave all unchecked to scan every readable
+              source.
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -307,6 +375,7 @@ export function AdminDashboard() {
               </p>
             ) : (
               drives.map((drive) => {
+                const isS3 = drive.kind === "s3_bucket";
                 const checked = selectedDrives.includes(drive.mount_path);
                 const usedPct =
                   drive.total_bytes > 0
@@ -326,13 +395,14 @@ export function AdminDashboard() {
                         isSelected={checked}
                         onChange={() => toggleDriveSelection(drive.mount_path)}
                       >
-                        <span className="font-mono text-sm font-semibold">
+                        <span className="flex items-center gap-1.5 font-mono text-sm font-semibold">
+                          {isS3 ? <CloudIcon className="size-4 text-primary" /> : null}
                           {drive.label}
                         </span>
                       </Checkbox>
                       <CardAction>
                         <Badge variant="outline" className="font-mono text-[11px]">
-                          {drive.writable ? "RW" : drive.readable ? "RO" : "NO ACCESS"}
+                          {isS3 ? "S3 / R2" : drive.writable ? "RW" : drive.readable ? "RO" : "NO ACCESS"}
                         </Badge>
                       </CardAction>
                       <CardDescription className="truncate font-mono text-xs">
@@ -340,14 +410,22 @@ export function AdminDashboard() {
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-2">
-                      <Progress
-                        value={usedPct}
-                        aria-label={`${drive.label} storage usage`}
-                        className="gap-1.5"
-                      />
-                      <p className="text-xs text-muted-foreground tabular-nums">
-                        {formatBytes(drive.free_bytes)} free / {formatBytes(drive.total_bytes)} total
-                      </p>
+                      {isS3 ? (
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                          {formatBytes(drive.used_bytes)} indexed in secondary object storage
+                        </p>
+                      ) : (
+                        <>
+                          <Progress
+                            value={usedPct}
+                            aria-label={`${drive.label} storage usage`}
+                            className="gap-1.5"
+                          />
+                          <p className="text-xs text-muted-foreground tabular-nums">
+                            {formatBytes(drive.free_bytes)} free / {formatBytes(drive.total_bytes)} total
+                          </p>
+                        </>
+                      )}
                     </CardContent>
                   </Card>
                 );

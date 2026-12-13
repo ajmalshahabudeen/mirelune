@@ -29,9 +29,11 @@ export function TrackRow({
   const sourceLabel =
     track.source === 'device'
       ? 'Device'
-      : track.driveKey
-        ? `${track.driveKey.toUpperCase()}:`
-        : 'Server';
+      : track.storageBackend === 's3' || track.driveKey === 's3'
+        ? 'S3 Cloud'
+        : track.driveKey
+          ? `${track.driveKey.toUpperCase()}:`
+          : 'Server';
 
   return (
     <Pressable

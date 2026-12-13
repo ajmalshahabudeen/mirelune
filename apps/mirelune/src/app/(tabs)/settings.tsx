@@ -54,6 +54,7 @@ export default function SettingsScreen() {
   const setPermissionBannerDismissed = useSettingsStore((s) => s.setPermissionBannerDismissed);
 
   const status = useConnectionStore((s) => s.status);
+  const wsStatus = useConnectionStore((s) => s.wsStatus);
   const mode = useConnectionStore((s) => s.mode);
   const activeUrl = useConnectionStore((s) => s.activeUrl);
   const localIp = useConnectionStore((s) => s.localIp);
@@ -211,6 +212,8 @@ export default function SettingsScreen() {
               <HealthPill label="Postgres" ok={Boolean(health.postgres?.ok)} />
               <HealthPill label="Redis" ok={Boolean(health.redis?.ok)} />
               <HealthPill label="Dramatiq" ok={Boolean(health.dramatiq?.ready)} />
+              <HealthPill label="WebSocket" ok={wsStatus === 'connected'} />
+              <HealthPill label="S3 Cloud" ok={Boolean(health.s3?.active)} />
             </View>
           ) : null}
 
