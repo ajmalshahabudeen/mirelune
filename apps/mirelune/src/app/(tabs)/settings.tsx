@@ -1,0 +1,767 @@
+import { Ionicons } from '@expo/vector-icons';
+import { BatteryState } from 'expo-battery';
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { MotionView } from '@/components/Motion';
+
+import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
+import {
+  openBatteryOptimizationSettings,
+  refreshBatteryDiagnostics,
+  setupNotificationSystem,
+} from '@/services/backgroundTasks';
+import { useConnectionStore } from '@/store/useConnectionStore';
+import { useLibraryStore } from '@/store/useLibraryStore';
+import { usePlayerStore } from '@/store/usePlayerStore';
+import { useSettingsStore } from '@/store/useSettingsStore';
+import { useSystemStore } from '@/store/useSystemStore';
+import type { ConnectionPreference } from '@/types/music';
+
+const BUFFER_PRESETS = [5, 15, 30];
+
+export default function SettingsScreen() {
+  const serverPort = useSettingsStore((s) => s.serverPort);
+  const privateServerUrl = useSettingsStore((s) => s.privateServerUrl);
+  const publicServerUrl = useSettingsStore((s) => s.publicServerUrl);
+  const connectionPreference = useSettingsStore((s) => s.connectionPreference);
+  const autoScanLanOnOpen = useSettingsStore((s) => s.autoScanLanOnOpen);
+  const backgroundSyncEnabled = useSettingsStore((s) => s.backgroundSyncEnabled);
+  const streamOnCellular = useSettingsStore((s) => s.streamOnCellular);
+  const forwardBufferSeconds = useSettingsStore((s) => s.forwardBufferSeconds);
+  const hapticsEnabled = useSettingsStore((s) => s.hapticsEnabled);
+
+  const setServerPort = useSettingsStore((s) => s.setServerPort);
+  const setConnectionPreference = useSettingsStore((s) => s.setConnectionPreference);
+  const setAutoScanLanOnOpen = useSettingsStore((s) => s.setAutoScanLanOnOpen);
+  const setBackgroundSyncEnabled = useSettingsStore((s) => s.setBackgroundSyncEnabled);
+  const setStreamOnCellular = useSettingsStore((s) => s.setStreamOnCellular);
+  const setForwardBufferSeconds = useSettingsStore((s) => s.setForwardBufferSeconds);
+  const setHapticsEnabled = useSettingsStore((s) => s.setHapticsEnabled);
+  const setPermissionBannerDismissed = useSettingsStore((s) => s.setPermissionBannerDismissed);
+
+  const status = useConnectionStore((s) => s.status);
+  const mode = useConnectionStore((s) => s.mode);
+  const activeUrl = useConnectionStore((s) => s.activeUrl);
+  const localIp = useConnectionStore((s) => s.localIp);
+  const health = useConnectionStore((s) => s.health);
+  const scanProgress = useConnectionStore((s) => s.scanProgress);
+  const lastError = useConnectionStore((s) => s.lastError);
+  const connectAndScan = useConnectionStore((s) => s.connectAndScan);
+  const testAndSaveUrl = useConnectionStore((s) => s.testAndSaveUrl);
+
+  const localPermission = useLibraryStore((s) => s.localPermission);
+  const localTracks = useLibraryStore((s) => s.localTracks);
+  const serverTracks = useLibraryStore((s) => s.serverTracks);
+  const localScanning = useLibraryStore((s) => s.localScanning);
+  const requestLocalPermissionAndScan = useLibraryStore((s) => s.requestLocalPermissionAndScan);
+  const checkLocalPermissionAndScan = useLibraryStore((s) => s.checkLocalPermissionAndScan);
+
+  const batteryLevel = useSystemStore((s) => s.batteryLevel);
+  const batteryState = useSystemStore((s) => s.batteryState);
+  const lowPowerMode = useSystemStore((s) => s.lowPowerMode);
+  const batteryOptimizationEnabled = useSystemStore((s) => s.batteryOptimizationEnabled);
+  const notificationPermissionGranted = useSystemStore((s) => s.notificationPermissionGranted);
+  const backgroundTaskRegistered = useSystemStore((s) => s.backgroundTaskRegistered);
+
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+
+  const [portDraft, setPortDraft] = useState<string | null>(null);
+  const [privateDraft, setPrivateDraft] = useState<string | null>(null);
+  const [publicDraft, setPublicDraft] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const portInput = portDraft ?? String(serverPort);
+  const privateInput = privateDraft ?? privateServerUrl;
+  const publicInput = publicDraft ?? publicServerUrl;
+
+  useEffect(() => {
+    void refreshBatteryDiagnostics();
+  }, []);
+
+  const bottomPad = BottomTabInset + (currentTrack ? MiniPlayerHeight + 24 : 24);
+  const batteryPct = batteryLevel >= 0 ? `${Math.round(batteryLevel * 100)}%` : 'N/A';
+
+  function commitPort() {
+    const parsed = Number(portInput.replace(/[^\d]/g, ''));
+    if (Number.isFinite(parsed) && parsed > 0 && parsed <= 65535) {
+      setServerPort(parsed);
+      setPortDraft(null);
+      return parsed;
+    }
+    setPortDraft(null);
+    return serverPort;
+  }
+
+  async function handleSavePrivate() {
+    commitPort();
+    const ok = await testAndSaveUrl(privateInput, 'private');
+    setPrivateDraft(null);
+    setFeedback(
+      ok
+        ? 'Private LAN server verified and connected.'
+        : 'Private URL saved, but server is currently unreachable.',
+    );
+  }
+
+  async function handleSavePublic() {
+    commitPort();
+    const ok = await testAndSaveUrl(publicInput, 'public');
+    setPublicDraft(null);
+    setFeedback(
+      ok
+        ? 'Public server URL verified and saved.'
+        : publicInput.trim()
+          ? 'Public URL saved for remote fallback.'
+          : 'Cleared public server URL.',
+    );
+  }
+
+  async function handleLanRadar() {
+    commitPort();
+    setFeedback(null);
+    const url = await connectAndScan({ forceLanScan: true });
+    if (url) {
+      setPrivateDraft(null);
+    }
+    setFeedback(
+      url
+        ? `Discovered and connected to ${url}`
+        : 'No Mirelune server responded on local network.',
+    );
+  }
+
+  return (
+    <SafeAreaView edges={['top']} style={styles.container}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomPad }]}>
+        <View style={styles.pageHeader}>
+          <Text style={styles.pageTitle}>Settings</Text>
+          <Text style={styles.pageSub}>
+            Zero-auth local LAN discovery, public remote URL, offline scanner & battery tuning
+          </Text>
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.cardTitleRow}>
+            <View style={styles.titleIconWrap}>
+              <Ionicons name="radio-outline" size={18} color={Palette.primary} />
+              <Text style={styles.cardTitle}>Server Connection</Text>
+            </View>
+            <View
+              style={[
+                styles.statusBadge,
+                {
+                  backgroundColor:
+                    status === 'connected'
+                      ? Palette.emeraldSoft
+                      : status === 'scanning'
+                        ? Palette.amberSoft
+                        : Palette.card,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.statusBadgeText,
+                  {
+                    color:
+                      status === 'connected'
+                        ? Palette.emerald
+                        : status === 'scanning'
+                          ? Palette.amber
+                          : Palette.textSecondary,
+                  },
+                ]}
+              >
+                {status === 'scanning'
+                  ? 'SCANNING'
+                  : mode === 'lan'
+                    ? 'LAN ACTIVE'
+                    : mode === 'public'
+                      ? 'PUBLIC ACTIVE'
+                      : 'OFFLINE'}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.infoLine}>
+            Active endpoint: <Text style={styles.mono}>{activeUrl ?? 'None (Device only)'}</Text>
+          </Text>
+          <Text style={styles.infoLine}>
+            Device Wi-Fi IP: <Text style={styles.mono}>{localIp ?? 'Unavailable'}</Text> · Indexed:{' '}
+            {serverTracks.length} tracks
+          </Text>
+
+          {health ? (
+            <View style={styles.healthChips}>
+              <HealthPill label="FastAPI" ok />
+              <HealthPill label="Postgres" ok={Boolean(health.postgres?.ok)} />
+              <HealthPill label="Redis" ok={Boolean(health.redis?.ok)} />
+              <HealthPill label="Dramatiq" ok={Boolean(health.dramatiq?.ready)} />
+            </View>
+          ) : null}
+
+          {status === 'scanning' && scanProgress ? (
+            <MotionView
+              from={{ opacity: 0.4 }}
+              animate={{ opacity: 1 }}
+              transition={{ type: 'timing', duration: 300 }}
+              style={styles.scanProgressBox}
+            >
+              <ActivityIndicator size="small" color={Palette.amber} />
+              <View style={styles.flexOne}>
+                <Text style={styles.scanProgressTitle}>{scanProgress.phase}</Text>
+                <Text style={styles.scanProgressSub}>
+                  {scanProgress.scanned}/{scanProgress.total}
+                  {scanProgress.currentHost ? ` · ${scanProgress.currentHost}` : ''}
+                </Text>
+              </View>
+            </MotionView>
+          ) : null}
+
+          {feedback ? <Text style={styles.feedbackText}>{feedback}</Text> : null}
+          {lastError && status !== 'connected' ? (
+            <Text style={styles.errorText}>{lastError}</Text>
+          ) : null}
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Server Port (Matches FastAPI :38468)</Text>
+            <View style={styles.inlineRow}>
+              <TextInput
+                value={portInput}
+                onChangeText={setPortDraft}
+                onBlur={commitPort}
+                keyboardType="number-pad"
+                placeholder="38468"
+                placeholderTextColor={Palette.textMuted}
+                style={[styles.input, styles.portInput]}
+              />
+              <Pressable
+                onPress={() => void handleLanRadar()}
+                style={({ pressed }) => [styles.primaryBtn, styles.flexOne, pressed && styles.pressed]}
+              >
+                <Ionicons name="wifi" size={16} color="#FFFFFF" />
+                <Text style={styles.primaryBtnText}>Scan Local Network</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Connection Priority</Text>
+            <View style={styles.segmented}>
+              {(
+                [
+                  { key: 'auto', label: 'Auto (LAN → Public)' },
+                  { key: 'private', label: 'LAN Only' },
+                  { key: 'public', label: 'Public Only' },
+                ] as { key: ConnectionPreference; label: string }[]
+              ).map((opt) => {
+                const active = connectionPreference === opt.key;
+                return (
+                  <Pressable
+                    key={opt.key}
+                    onPress={() => setConnectionPreference(opt.key)}
+                    style={[styles.segItem, active && styles.segItemActive]}
+                  >
+                    <Text style={[styles.segText, active && styles.segTextActive]}>
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Private LAN Server URL</Text>
+            <View style={styles.inlineRow}>
+              <TextInput
+                value={privateInput}
+                onChangeText={setPrivateDraft}
+                placeholder="http://192.168.1.50:38468"
+                placeholderTextColor={Palette.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={[styles.input, styles.flexOne]}
+              />
+              <Pressable
+                onPress={() => void handleSavePrivate()}
+                style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.secondaryBtnText}>Save</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Public Network Server URL (Remote / Cellular)</Text>
+            <View style={styles.inlineRow}>
+              <TextInput
+                value={publicInput}
+                onChangeText={setPublicDraft}
+                placeholder="https://music.yourdomain.com"
+                placeholderTextColor={Palette.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={[styles.input, styles.flexOne]}
+              />
+              <Pressable
+                onPress={() => void handleSavePublic()}
+                style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.secondaryBtnText}>Save</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <ToggleRow
+            label="Auto-scan local network on app open"
+            description="Automatically probe Wi-Fi subnet on saved port at startup"
+            value={autoScanLanOnOpen}
+            onValueChange={setAutoScanLanOnOpen}
+          />
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.cardTitleRow}>
+            <View style={styles.titleIconWrap}>
+              <Ionicons name="folder-outline" size={18} color={Palette.sky} />
+              <Text style={styles.cardTitle}>Device Songs & Background Scan</Text>
+            </View>
+            <Text style={styles.countTag}>{localTracks.length} songs</Text>
+          </View>
+
+          <Text style={styles.infoLine}>
+            Audio permission:{' '}
+            <Text style={styles.boldText}>
+              {Platform.OS === 'web'
+                ? 'Browser sandbox'
+                : localPermission.granted
+                  ? localPermission.accessPrivileges === 'limited'
+                    ? 'Limited access'
+                    : 'Granted'
+                  : 'Not granted'}
+            </Text>
+          </Text>
+
+          {Platform.OS !== 'web' ? (
+            <View style={styles.inlineRow}>
+              <Pressable
+                onPress={() => {
+                  setPermissionBannerDismissed(false);
+                  if (!localPermission.granted && !localPermission.canAskAgain) {
+                    void Linking.openSettings();
+                  } else if (!localPermission.granted) {
+                    void requestLocalPermissionAndScan();
+                  } else {
+                    void checkLocalPermissionAndScan({ force: true });
+                  }
+                }}
+                style={({ pressed }) => [styles.secondaryBtn, styles.flexOne, pressed && styles.pressed]}
+              >
+                {localScanning ? (
+                  <ActivityIndicator size="small" color={Palette.sky} />
+                ) : (
+                  <Text style={styles.secondaryBtnText}>
+                    {localPermission.granted
+                      ? 'Rescan Device Songs'
+                      : !localPermission.canAskAgain
+                        ? 'Open System Settings'
+                        : 'Grant Storage Audio Access'}
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          ) : null}
+
+          <ToggleRow
+            label="Background periodic library sync"
+            description={
+              backgroundTaskRegistered
+                ? 'OS WorkManager / BGTaskScheduler sync active'
+                : 'Runs deferrable library refresh when battery permits'
+            }
+            value={backgroundSyncEnabled}
+            onValueChange={setBackgroundSyncEnabled}
+          />
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.cardTitleRow}>
+            <View style={styles.titleIconWrap}>
+              <Ionicons name="battery-charging-outline" size={18} color={Palette.emerald} />
+              <Text style={styles.cardTitle}>Notifications & Battery Optimization</Text>
+            </View>
+          </View>
+
+          <View style={styles.healthChips}>
+            <HealthPill
+              label={`Battery ${batteryPct}`}
+              ok={!lowPowerMode && batteryState !== BatteryState.UNKNOWN}
+            />
+            <HealthPill label={lowPowerMode ? 'Low Power Mode' : 'Normal Power'} ok={!lowPowerMode} />
+            <HealthPill
+              label={notificationPermissionGranted ? 'Media Notif Ready' : 'Notif Off'}
+              ok={notificationPermissionGranted}
+            />
+          </View>
+
+          {Platform.OS === 'android' ? (
+            <Text style={styles.infoLine}>
+              Android Battery Optimization:{' '}
+              <Text style={styles.boldText}>
+                {batteryOptimizationEnabled === null
+                  ? 'Unknown'
+                  : batteryOptimizationEnabled
+                    ? 'Restricted (Doze active)'
+                    : 'Unrestricted (Best for background audio)'}
+              </Text>
+            </Text>
+          ) : null}
+
+          <View style={styles.inlineRow}>
+            {!notificationPermissionGranted && Platform.OS !== 'web' ? (
+              <Pressable
+                onPress={() => void setupNotificationSystem()}
+                style={({ pressed }) => [styles.secondaryBtn, styles.flexOne, pressed && styles.pressed]}
+              >
+                <Text style={styles.secondaryBtnText}>Enable Notifications</Text>
+              </Pressable>
+            ) : null}
+
+            {Platform.OS === 'android' ? (
+              <Pressable
+                onPress={() => void openBatteryOptimizationSettings()}
+                style={({ pressed }) => [styles.secondaryBtn, styles.flexOne, pressed && styles.pressed]}
+              >
+                <Text style={styles.secondaryBtnText}>Battery Settings</Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Forward Stream Buffer</Text>
+            <View style={styles.segmented}>
+              {BUFFER_PRESETS.map((secs) => {
+                const active = forwardBufferSeconds === secs;
+                return (
+                  <Pressable
+                    key={secs}
+                    onPress={() => setForwardBufferSeconds(secs)}
+                    style={[styles.segItem, active && styles.segItemActive]}
+                  >
+                    <Text style={[styles.segText, active && styles.segTextActive]}>{secs}s</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <ToggleRow
+            label="Stream over cellular data"
+            description="Use saved public server when outside Wi-Fi"
+            value={streamOnCellular}
+            onValueChange={setStreamOnCellular}
+          />
+
+          <ToggleRow
+            label="Tactile playback haptics"
+            description="Subtle vibration on play, skip, and queue actions"
+            value={hapticsEnabled}
+            onValueChange={setHapticsEnabled}
+          />
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function HealthPill({ label, ok }: { label: string; ok: boolean }) {
+  return (
+    <View style={[styles.healthPill, ok ? styles.healthOk : styles.healthMuted]}>
+      <View style={[styles.healthDot, { backgroundColor: ok ? Palette.emerald : Palette.textMuted }]} />
+      <Text style={styles.healthText}>{label}</Text>
+    </View>
+  );
+}
+
+function ToggleRow({
+  label,
+  description,
+  value,
+  onValueChange,
+}: {
+  label: string;
+  description: string;
+  value: boolean;
+  onValueChange: (val: boolean) => void;
+}) {
+  return (
+    <View style={styles.toggleRow}>
+      <View style={styles.flexOne}>
+        <Text style={styles.toggleLabel}>{label}</Text>
+        <Text style={styles.toggleDesc}>{description}</Text>
+      </View>
+      <Switch
+        value={value}
+        onValueChange={onValueChange}
+        trackColor={{ false: Palette.card, true: Palette.primary }}
+        thumbColor="#FFFFFF"
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Palette.bg,
+  },
+  scroll: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    gap: 14,
+  },
+  pageHeader: {
+    gap: 4,
+    marginBottom: 4,
+  },
+  pageTitle: {
+    color: Palette.text,
+    fontSize: 28,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+  },
+  pageSub: {
+    color: Palette.textSecondary,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  card: {
+    backgroundColor: Palette.surfaceElevated,
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    gap: 12,
+  },
+  cardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  titleIconWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  cardTitle: {
+    color: Palette.text,
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  statusBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  countTag: {
+    color: Palette.sky,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  infoLine: {
+    color: Palette.textSecondary,
+    fontSize: 12.5,
+  },
+  boldText: {
+    color: Palette.text,
+    fontWeight: '700',
+  },
+  mono: {
+    color: Palette.text,
+    fontWeight: '600',
+  },
+  healthChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  healthPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Palette.border,
+  },
+  healthOk: {
+    backgroundColor: 'rgba(30, 215, 96, 0.08)',
+  },
+  healthMuted: {
+    backgroundColor: Palette.surface,
+  },
+  healthDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  healthText: {
+    color: Palette.text,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  scanProgressBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: Palette.amberSoft,
+    borderRadius: 12,
+    padding: 10,
+  },
+  scanProgressTitle: {
+    color: Palette.text,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  scanProgressSub: {
+    color: Palette.textSecondary,
+    fontSize: 11,
+  },
+  feedbackText: {
+    color: Palette.emerald,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  errorText: {
+    color: Palette.danger,
+    fontSize: 12.5,
+  },
+  fieldGroup: {
+    gap: 6,
+  },
+  fieldLabel: {
+    color: Palette.textSecondary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  inlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  flexOne: {
+    flex: 1,
+  },
+  input: {
+    backgroundColor: Palette.surface,
+    borderWidth: 1,
+    borderColor: Palette.borderStrong,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: Palette.text,
+    fontSize: 13.5,
+  },
+  portInput: {
+    width: 92,
+    textAlign: 'center',
+    fontWeight: '700',
+  },
+  primaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: Palette.primary,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  primaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  secondaryBtn: {
+    backgroundColor: Palette.card,
+    borderWidth: 1,
+    borderColor: Palette.borderStrong,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryBtnText: {
+    color: Palette.text,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  segmented: {
+    flexDirection: 'row',
+    backgroundColor: Palette.surface,
+    borderRadius: 12,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    gap: 3,
+  },
+  segItem: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 9,
+    alignItems: 'center',
+  },
+  segItemActive: {
+    backgroundColor: Palette.card,
+  },
+  segText: {
+    color: Palette.textMuted,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  segTextActive: {
+    color: Palette.text,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingTop: 4,
+  },
+  toggleLabel: {
+    color: Palette.text,
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  toggleDesc: {
+    color: Palette.textSecondary,
+    fontSize: 11.5,
+    marginTop: 2,
+  },
+  pressed: {
+    opacity: 0.78,
+  },
+});

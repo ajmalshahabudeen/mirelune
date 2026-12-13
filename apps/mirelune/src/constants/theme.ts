@@ -1,26 +1,48 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
- */
-
-import '@/global.css';
-
 import { Platform } from 'react-native';
+
+export const Palette = {
+  bg: '#070709',
+  surface: '#101116',
+  surfaceElevated: '#171820',
+  card: '#1E202B',
+  cardPressed: '#262938',
+  border: 'rgba(255, 255, 255, 0.08)',
+  borderStrong: 'rgba(255, 255, 255, 0.16)',
+  text: '#FAFAFC',
+  textSecondary: '#A1A6B3',
+  textMuted: '#6E7382',
+  /** Matches Mirelune crimson-to-ember logo */
+  primary: '#F94E26',
+  primaryDeep: '#E11D48',
+  primarySoft: 'rgba(249, 78, 38, 0.16)',
+  /** Spotify-style connection & playback green */
+  emerald: '#1ED760',
+  emeraldSoft: 'rgba(30, 215, 96, 0.14)',
+  /** Device local badge blue-cyan */
+  sky: '#38BDF8',
+  skySoft: 'rgba(56, 189, 248, 0.14)',
+  amber: '#F59E0B',
+  amberSoft: 'rgba(245, 158, 11, 0.15)',
+  danger: '#FB7185',
+  dangerSoft: 'rgba(251, 113, 133, 0.15)',
+  glass: 'rgba(18, 19, 26, 0.88)',
+  tabBar: 'rgba(10, 11, 15, 0.94)',
+} as const;
 
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: Palette.text,
+    background: Palette.bg,
+    backgroundElement: Palette.surfaceElevated,
+    backgroundSelected: Palette.card,
+    textSecondary: Palette.textSecondary,
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: Palette.text,
+    background: Palette.bg,
+    backgroundElement: Palette.surfaceElevated,
+    backgroundSelected: Palette.card,
+    textSecondary: Palette.textSecondary,
   },
 } as const;
 
@@ -28,13 +50,9 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
     sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
     mono: 'ui-monospace',
   },
   default: {
@@ -61,5 +79,45 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 800;
+export const BottomTabInset = Platform.select({ ios: 82, android: 78, default: 74 });
+export const MiniPlayerHeight = 64;
+export const MaxContentWidth = 960;
+
+const ARTWORK_GRADIENTS: readonly [string, string, string][] = [
+  ['#F94E26', '#9F1239', '#140910'],
+  ['#E11D48', '#6D28D9', '#0B0B18'],
+  ['#0EA5E9', '#1D4ED8', '#090F24'],
+  ['#10B981', '#047857', '#071713'],
+  ['#F59E0B', '#B45309', '#191007'],
+  ['#EC4899', '#9D174D', '#170812'],
+  ['#8B5CF6', '#4338CA', '#0E0B1D'],
+  ['#14B8A6', '#0F766E', '#071717'],
+];
+
+export function getArtworkGradient(seed: string): readonly [string, string, string] {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return ARTWORK_GRADIENTS[hash % ARTWORK_GRADIENTS.length] ?? ARTWORK_GRADIENTS[0];
+}
+
+export function formatDuration(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return '--:--';
+  const total = Math.floor(seconds);
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hrs > 0) {
+    return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  }
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (!bytes || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const idx = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const val = bytes / 1024 ** idx;
+  return `${val.toFixed(idx >= 2 ? 1 : 0)} ${units[idx]}`;
+}

@@ -1,0 +1,87 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+
+import { DEFAULT_SERVER_PORT, normalizeServerUrl } from '@/services/discovery';
+import type { ConnectionPreference } from '@/types/music';
+
+export interface SettingsState {
+  hasHydrated: boolean;
+  serverPort: number;
+  privateServerUrl: string;
+  publicServerUrl: string;
+  connectionPreference: ConnectionPreference;
+  autoScanLanOnOpen: boolean;
+  backgroundSyncEnabled: boolean;
+  streamOnCellular: boolean;
+  forwardBufferSeconds: number;
+  hapticsEnabled: boolean;
+  permissionBannerDismissed: boolean;
+
+  setHasHydrated: (hydrated: boolean) => void;
+  setServerPort: (port: number) => void;
+  setPrivateServerUrl: (url: string) => void;
+  setPublicServerUrl: (url: string) => void;
+  setConnectionPreference: (pref: ConnectionPreference) => void;
+  setAutoScanLanOnOpen: (enabled: boolean) => void;
+  setBackgroundSyncEnabled: (enabled: boolean) => void;
+  setStreamOnCellular: (enabled: boolean) => void;
+  setForwardBufferSeconds: (seconds: number) => void;
+  setHapticsEnabled: (enabled: boolean) => void;
+  setPermissionBannerDismissed: (dismissed: boolean) => void;
+}
+
+export const useSettingsStore = create<SettingsState>()(
+  persist(
+    (set, get) => ({
+      hasHydrated: false,
+      serverPort: DEFAULT_SERVER_PORT,
+      privateServerUrl: '',
+      publicServerUrl: '',
+      connectionPreference: 'auto',
+      autoScanLanOnOpen: true,
+      backgroundSyncEnabled: true,
+      streamOnCellular: true,
+      forwardBufferSeconds: 15,
+      hapticsEnabled: true,
+      permissionBannerDismissed: false,
+
+      setHasHydrated: (hasHydrated) => set({ hasHydrated }),
+      setServerPort: (port) => {
+        const clamped = Number.isFinite(port) && port > 0 && port <= 65535 ? Math.floor(port) : DEFAULT_SERVER_PORT;
+        set({ serverPort: clamped });
+      },
+      setPrivateServerUrl: (url) =>
+        set({ privateServerUrl: url.trim() ? normalizeServerUrl(url, get().serverPort) : '' }),
+      setPublicServerUrl: (url) =>
+        set({ publicServerUrl: url.trim() ? normalizeServerUrl(url, get().serverPort) : '' }),
+      setConnectionPreference: (connectionPreference) => set({ connectionPreference }),
+      setAutoScanLanOnOpen: (autoScanLanOnOpen) => set({ autoScanLanOnOpen }),
+      setBackgroundSyncEnabled: (backgroundSyncEnabled) => set({ backgroundSyncEnabled }),
+      setStreamOnCellular: (streamOnCellular) => set({ streamOnCellular }),
+      setForwardBufferSeconds: (seconds) =>
+        set({ forwardBufferSeconds: Math.max(0, Math.min(60, Math.round(seconds))) }),
+      setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
+      setPermissionBannerDismissed: (permissionBannerDismissed) => set({ permissionBannerDismissed }),
+    }),
+    {
+      name: 'mirelune-settings-v1',
+      storage: createJSONStorage(() => AsyncStorage),
+      partialize: (state) => ({
+        serverPort: state.serverPort,
+        privateServerUrl: state.privateServerUrl,
+        publicServerUrl: state.publicServerUrl,
+        connectionPreference: state.connectionPreference,
+        autoScanLanOnOpen: state.autoScanLanOnOpen,
+        backgroundSyncEnabled: state.backgroundSyncEnabled,
+        streamOnCellular: state.streamOnCellular,
+        forwardBufferSeconds: state.forwardBufferSeconds,
+        hapticsEnabled: state.hapticsEnabled,
+        permissionBannerDismissed: state.permissionBannerDismissed,
+      }),
+      onRehydrateStorage: () => (state) => {
+        state?.setHasHydrated(true);
+      },
+    },
+  ),
+);

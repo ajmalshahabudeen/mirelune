@@ -1,18 +1,25 @@
 {
   "expo": {
-    "name": "mirelune",
+    "name": "Mirelune",
     "slug": "mirelune",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/mirelune-logo.png",
     "scheme": "mirelune",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "bundleIdentifier": "com.mirelune.mobile",
+      "supportsTablet": true,
+      "icon": "./assets/images/mirelune-logo.png",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Mirelune scans your local Wi-Fi network on port 38468 to discover and stream from your self-hosted Mirelune music server.",
+        "NSAppleMusicUsageDescription": "Mirelune accesses local audio files on your device for offline playback."
+      }
     },
     "android": {
+      "package": "com.mirelune.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#070709",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -20,7 +27,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "server",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
@@ -28,11 +35,39 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#070709",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 110
         }
-      ]
+      ],
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": true,
+          "enableBackgroundRecording": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow Mirelune to scan audio files stored on your device.",
+          "savePhotosPermission": "Allow Mirelune to organize audio library references.",
+          "granularPermissions": [
+            "audio"
+          ]
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/mirelune-logo.png",
+          "color": "#EA580C"
+        }
+      ],
+      "expo-background-task",
+      "./plugins/withCleartextNetworking",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,

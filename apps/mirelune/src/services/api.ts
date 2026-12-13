@@ -1,0 +1,166 @@
+import { create as createAxios, type AxiosInstance } from 'axios';
+
+import type {
+  ServerDrive,
+  ServerHealth,
+  ServerScanJob,
+  ServerTrackApi,
+  Track,
+} from '@/types/music';
+
+export interface TracksResponse {
+  total: number;
+  limit: number;
+  offset: number;
+  formats: string[];
+  tracks: ServerTrackApi[];
+}
+
+export function createApiClient(baseUrl: string, timeoutMs = 8000): AxiosInstance {
+  return createAxios({
+    baseURL: baseUrl.replace(/\/+$/, ''),
+    timeout: timeoutMs,
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+}
+
+export function buildStreamUrl(baseUrl: string, serverTrackId: number): string {
+  const cleanBase = baseUrl.replace(/\/+$/, '');
+  return `${cleanBase}/api/tracks/${serverTrackId}/stream`;
+}
+
+export function mapServerTrack(item: ServerTrackApi, baseUrl: string): Track {
+  const cleanTitle = item.title?.trim() || item.file_name.replace(/\.[^/.]+$/, '');
+  const cleanArtist = item.artist?.trim() || 'Unknown Artist';
+  const cleanAlbum =
+    item.album?.trim() ||
+    (item.drive_key ? `Drive ${item.drive_key.toUpperCase()}` : 'Mirelune Server');
+
+  return {
+    id: `srv:${item.id}`,
+    source: 'server',
+    title: cleanTitle,
+    artist: cleanArtist,
+    album: cleanAlbum,
+    albumArtist: item.album_artist,
+    genre: item.genre,
+    trackNumber: item.track_number,
+    durationSeconds: item.duration_seconds,
+    extension: item.extension || '',
+    bitrate: item.bitrate,
+    sampleRate: item.sample_rate,
+    sizeBytes: item.size_bytes,
+    uri: buildStreamUrl(baseUrl, item.id),
+    artworkUrl: null,
+    serverTrackId: item.id,
+    driveKey: item.drive_key,
+    filePath: item.file_path,
+    fileName: item.file_name,
+    updatedAt: item.updated_at,
+  };
+}
+
+export async function probeServerHealth(
+  baseUrl: string,
+  timeoutMs = 1500,
+  signal?: AbortSignal,
+): Promise<ServerHealth | null> {
+  try {
+    const client = createApiClient(baseUrl, timeoutMs);
+    const response = await client.get<ServerHealth>('/health', {
+      signal,
+      validateStatus: (code) => (code >= 200 && code < 300) || code === 503,
+    });
+    const data = response.data;
+    if (data && typeof data === 'object' && data.service === 'mirelune-fastapi') {
+      return data;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchServerDrives(baseUrl: string): Promise<ServerDrive[]> {
+  const client = createApiClient(baseUrl, 8000);
+  const { data } = await client.get<{ drives?: ServerDrive[] }>('/api/drives');
+  return data.drives ?? [];
+}
+
+export async function fetchServerTracksPage(
+  baseUrl: string,
+  params: {
+    q?: string;
+    drive?: string;
+    ext?: string;
+    sort?: string;
+    order?: 'asc' | 'desc';
+    limit?: number;
+    offset?: number;
+  } = {},
+): Promise<TracksResponse> {
+  const client = createApiClient(baseUrl, 12000);
+  const { data } = await client.get<TracksResponse>('/api/tracks', { params });
+  return {
+    total: data.total ?? 0,
+    limit: data.limit ?? 200,
+    offset: data.offset ?? 0,
+    formats: data.formats ?? [],
+    tracks: data.tracks ?? [],
+  };
+}
+
+export async function fetchAllServerTracks(
+  baseUrl: string,
+  maxTracks = 2000,
+): Promise<{ total: number; formats: string[]; tracks: Track[] }> {
+  const pageSize = 200;
+  const first = await fetchServerTracksPage(baseUrl, {
+    limit: pageSize,
+    offset: 0,
+    sort: 'title',
+    order: 'asc',
+  });
+
+  const collected = [...first.tracks];
+  const targetTotal = Math.min(first.total, maxTracks);
+
+  while (collected.length < targetTotal) {
+    const nextPage = await fetchServerTracksPage(baseUrl, {
+      limit: pageSize,
+      offset: collected.length,
+      sort: 'title',
+      order: 'asc',
+    });
+    if (nextPage.tracks.length === 0) break;
+    collected.push(...nextPage.tracks);
+  }
+
+  return {
+    total: first.total,
+    formats: first.formats,
+    tracks: collected.map((item) => mapServerTrack(item, baseUrl)),
+  };
+}
+
+export async function triggerServerScan(
+  baseUrl: string,
+  drivePaths?: string[],
+): Promise<ServerScanJob | null> {
+  const client = createApiClient(baseUrl, 10000);
+  const { data } = await client.post<{ job?: ServerScanJob }>('/api/scans', {
+    drive_paths: drivePaths && drivePaths.length > 0 ? drivePaths : null,
+    include_system: false,
+  });
+  return data.job ?? null;
+}
+
+export async function fetchRecentServerScans(baseUrl: string, limit = 6): Promise<ServerScanJob[]> {
+  const client = createApiClient(baseUrl, 8000);
+  const { data } = await client.get<{ jobs?: ServerScanJob[] }>('/api/scans', {
+    params: { limit },
+  });
+  return data.jobs ?? [];
+}

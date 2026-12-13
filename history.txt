@@ -69,3 +69,24 @@
   - `tsc --noEmit`, `bun run lint --filter=admin` (`@workspace/ui:lint` + `admin:lint`, `2/2`), and `bun run build --filter=admin` (`14/14` routes) passed with zero errors.
   - `mirelune-server-start.bat --no-pause` rebuilt `mirelune-admin-backend:local` & `mirelune-admin-web:local` and started all 5 healthy services.
   - Verified live HTTP checks (`200` on `/api/health`, `/logo.png`, `/login`, `/register`, `http://127.0.0.1:38468/api/tracks`; `307` on unauthenticated `/dashboard*`), zero leftover custom color classes, and verified scanner exclusion assertions inside `mirelune-admin-api`.
+
+## Session: Mirelune Expo Mobile Application (`apps/mirelune`)
+- Built the zero-auth **Mirelune** Expo SDK 58 mobile application inside `apps/mirelune`, connecting to the `apps/admin` FastAPI backend on port `38468`:
+  - Installed Expo SDK 58 packages and libraries via `bun`/`bunx`: `expo-audio`, `expo-asset`, `expo-media-library`, `expo-network`, `@react-native-community/netinfo`, `expo-notifications`, `expo-background-task`, `expo-task-manager`, `expo-battery`, `expo-intent-launcher`, `expo-linear-gradient`, `expo-blur`, `expo-haptics`, `@shopify/flash-list`, `@react-native-async-storage/async-storage`, `@react-native-community/slider`, `zustand`, `axios`, `moti`, `eslint-config-expo`, and `@babel/core@^7.29.0`.
+  - Configured `apps/mirelune/app.json` (`expo-audio` background playback, granular `audio` permissions, `expo-notifications`, `expo-background-task`, `expo-asset`, SPA `"web": { "output": "single" }`), `apps/mirelune/plugins/withCleartextNetworking.js`, `apps/mirelune/eslint.config.mjs`, Mirelune branding assets copied from root `logo.png`, and `docs.md` files in `apps/mirelune` and `apps/mirelune/src`.
+  - Implemented dual-network `/24` LAN port scanning + saved Public Server URL fallback (`src/services/discovery.ts`, `src/services/api.ts`), background device audio scanning with permission banner (`src/services/localScanner.ts`, `src/components/PermissionBanner.tsx`), battery-aware background tasks & Android battery optimization shortcut (`src/services/backgroundTasks.ts`), `expo-audio` `AudioPlaylist` background playback & lock-screen/notification media controls (`src/services/audioEngine.ts`), Zustand stores (`src/store/`), and YouTube Music + Spotify dark UI screens (`src/app/`, `src/components/`).
+- Verified:
+  - `bun run typecheck --filter=mirelune` (`tsc --noEmit`): `1 successful, 1 total` (`20.553s`).
+  - `bun run lint --filter=mirelune` (`expo lint`): `1 successful, 1 total` (`46.9s`, exit code `0`).
+  - `bun run build --filter=mirelune` (`expo export --output-dir dist`): `1 successful, 1 total` (`1m14.465s`), producing `apps/mirelune/dist` with iOS (`2298` modules, `5.5MB` `.hbc`), Android (`2398` modules, `5.7MB` `.hbc`), Web SPA (`2058` modules, `10` JS bundles), and `92` assets.
+  - `bunx expo-doctor` in `apps/mirelune`: `19/20` checks passed (`1` failed on Bun `.bun` symlink duplicate-module paths for matching native module versions).
+
+### Improvement: Clean Header Without IP / Network Info (`apps/mirelune`)
+- Updated `apps/mirelune/src/components/MireluneHeader.tsx` to replace the wide `LAN · <ip>:<port>` / `Public Server` / `Scanning LAN` badge with a compact circular sync/connection button (`radio-outline` / `cloud-offline-outline`) and subtle animated status dot, keeping all IP/URL details out of the header.
+- Updated `apps/mirelune/src/app/player.tsx` top bar banner (`PLAYING FROM DEVICE STORAGE` / `PLAYING FROM SERVER` / `PLAYING FROM <DRIVE>`) to omit `LAN`/`PUBLIC` network mode text from the player header, and updated `apps/mirelune/src/docs.md`.
+- Re-verified after edits: `bun run typecheck --filter=mirelune` (`24.619s`), `bun run lint --filter=mirelune` (`53.086s`), and `bun run build --filter=mirelune` (`1m2.367s`) all passed (`1 successful, 1 total`).
+
+### Improvement: Simplified Minimal Header (`apps/mirelune`)
+- Updated `apps/mirelune/src/components/MireluneHeader.tsx` to remove all network icons, connection status dots, and `useConnectionStore` references from the header, leaving only the Mirelune logo/title, optional subtitle, Search, and Settings buttons (network status stays in Settings).
+- Updated `apps/mirelune/src/app/(tabs)/index.tsx` header subtitle to show only the song count (`<N> song(s)`) without `· Offline + Stream`, and updated `apps/mirelune/src/docs.md`.
+- Re-verified after edits: `bun run typecheck --filter=mirelune` (`1.986s`), `bun run lint --filter=mirelune` (`58.696s`), and `bun run build --filter=mirelune` (`1m45.737s`) all passed (`1 successful, 1 total`).
