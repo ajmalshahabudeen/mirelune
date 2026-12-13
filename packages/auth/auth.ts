@@ -9,14 +9,12 @@ import {
   twoFactor,
   lastLoginMethod,
   haveIBeenPwned,
-  captcha,
 } from "better-auth/plugins"
 import { passkey } from "@better-auth/passkey"
 import { sendEmail } from "@workspace/mail"
-import { TURNSTILE_SECRET_KEY } from "@workspace/cloudflare/turnstile"
 
 export const auth = betterAuth({
-  appName: "Fashyva",
+  appName: "Mirelune",
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
@@ -42,7 +40,7 @@ export const auth = betterAuth({
         async sendOTP({ user, otp }) {
           await sendEmail({
             to: user.email,
-            subject: "Fashyva - Two-Factor Security Code",
+            subject: "Mirelune - Two-Factor Security Code",
             html: `
               <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0b0c10; color: #e0e6ed; padding: 40px 20px; max-width: 520px; margin: 0 auto; border-radius: 16px; border: 1px solid #1f2833;">
                 <div style="text-align: center; margin-bottom: 28px;">
@@ -57,7 +55,7 @@ export const auth = betterAuth({
                 </p>
               </div>
             `,
-            text: `Your Fashyva two-factor authentication code is: ${otp}. It will expire in 5 minutes.`,
+            text: `Your Mirelune two-factor authentication code is: ${otp}. It will expire in 5 minutes.`,
           });
         },
       },
@@ -66,19 +64,19 @@ export const auth = betterAuth({
     haveIBeenPwned(),
     emailOTP({
       async sendVerificationOTP({ email, otp, type }) {
-        let subject = "Fashyva - Verification Code"
+        let subject = "Mirelune - Verification Code"
         let title = "Your Verification Code"
         let purpose = "complete your verification"
         if (type === "sign-in") {
-          subject = "Fashyva - Sign-In Code"
+          subject = "Mirelune - Sign-In Code"
           title = "Sign-In Verification"
-          purpose = "sign in to your Fashyva account"
+          purpose = "sign in to your Mirelune account"
         } else if (type === "email-verification") {
-          subject = "Fashyva - Verify Your Email"
+          subject = "Mirelune - Verify Your Email"
           title = "Email Verification"
           purpose = "verify your email address"
         } else if (type === "forget-password") {
-          subject = "Fashyva - Password Reset Code"
+          subject = "Mirelune - Password Reset Code"
           title = "Password Reset Request"
           purpose = "reset your password"
         }
@@ -100,19 +98,9 @@ export const auth = betterAuth({
               </p>
             </div>
           `,
-          text: `Your Fashyva verification code is: ${otp}. It will expire in 5 minutes.`,
+          text: `Your Mirelune verification code is: ${otp}. It will expire in 5 minutes.`,
         })
       },
-    }),
-    captcha({
-      provider: "cloudflare-turnstile",
-      secretKey: process.env.TURNSTILE_SECRET_KEY || TURNSTILE_SECRET_KEY,
-      endpoints: [
-        "/sign-up/email",
-        "/sign-in/email",
-        "/sign-in/username",
-        "/request-password-reset",
-      ],
     }),
   ],
 })
