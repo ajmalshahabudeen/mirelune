@@ -1,0 +1,14 @@
+# Conversation History
+
+## 2026-12-13
+- User requested updating `README.md` with project identity and architecture details:
+  - Name: "Mirelune", tagline: "A reflection of sound".
+  - Self-hosted music player and server application similar to Spotify and YouTube Music.
+  - Songs are downloaded and saved in your own storage and streamed into mobile and desktop apps.
+  - Mobile and desktop apps support both offline playback (from the device's own songs) and online playback (from the deployed server).
+- Updated `README.md` to reflect Mirelune's purpose, features, monorepo apps/packages (`apps/mirelune`, `apps/mirelune-desktop`, `apps/web`, `apps/admin`, `packages/ui`, `packages/eslint-config`, `packages/typescript-config`), and `bun`-based Turborepo commands.
+- Created `history.txt` to track conversation history.
+- Verified builds and lint:
+  - `bun run build` passed across all 3 buildable Next.js apps (`web`, `admin`, `mirelune-desktop`).
+  - `bun run lint --filter=web --filter=admin --filter=mirelune-desktop --filter=@workspace/ui` passed (`4/4`).
+  - `bun run lint` across the full workspace failed on `mirelune#lint` (`apps/mirelune` `expo lint` reported `CommandError: npx expo lint requires ESLint version 8.57.0 or greater`).
