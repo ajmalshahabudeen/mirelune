@@ -216,6 +216,9 @@ def get_scan(job_id: str, db: Session = Depends(get_db)) -> dict[str, object]:
 def list_tracks(
     q: str | None = Query(default=None),
     drive: str | None = Query(default=None),
+    ext: str | None = Query(default=None),
+    sort: str | None = Query(default=None),
+    order: str = Query(default="asc"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -227,6 +230,9 @@ def list_tracks(
     filters = []
     if drive:
         filters.append(Track.drive_key == drive.lower())
+    if ext:
+        normalized_ext = ext.lower() if ext.startswith(".") else f".{ext.lower()}"
+        filters.append(Track.extension == normalized_ext)
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         filters.append(
@@ -235,6 +241,7 @@ def list_tracks(
                 Track.artist.ilike(pattern),
                 Track.album.ilike(pattern),
                 Track.file_name.ilike(pattern),
+                Track.genre.ilike(pattern),
             )
         )
 
@@ -242,15 +249,37 @@ def list_tracks(
         stmt = stmt.where(condition)
         count_stmt = count_stmt.where(condition)
 
+    sort_map = {
+        "title": Track.title,
+        "artist": Track.artist,
+        "album": Track.album,
+        "drive": Track.drive_key,
+        "duration": Track.duration_seconds,
+        "size": Track.size_bytes,
+        "updated": Track.updated_at,
+    }
+    if sort and sort in sort_map:
+        col = sort_map[sort]
+        order_expr = col.desc().nullslast() if order.lower() == "desc" else col.asc().nullsfirst()
+        stmt = stmt.order_by(order_expr, Track.id.asc())
+    else:
+        stmt = stmt.order_by(Track.drive_key, Track.title)
+
     total = db.scalar(count_stmt) or 0
-    tracks = db.scalars(
-        stmt.order_by(Track.drive_key, Track.title).offset(offset).limit(limit)
-    ).all()
+    tracks = db.scalars(stmt.offset(offset).limit(limit)).all()
+    formats = [
+        row[0]
+        for row in db.execute(
+            select(Track.extension).distinct().order_by(Track.extension)
+        ).all()
+        if row[0]
+    ]
 
     return {
         "total": total,
         "limit": limit,
         "offset": offset,
+        "formats": formats,
         "tracks": [_serialize_track(t) for t in tracks],
     }
 

@@ -35,9 +35,21 @@ class Settings(BaseSettings):
 
     audio_extensions_csv: str = ".mp3,.flac,.wav,.m4a,.aac,.ogg,.opus,.wma,.alac,.aiff"
     scan_exclude_dirs_csv: str = (
-        "$recycle.bin,system volume information,windows,program files,"
-        "program files (x86),programdata,recovery,perflogs,$winreagent,"
-        "node_modules,.git,.next,.turbo,__pycache__,appdata,.venv,venv"
+        "$recycle.bin,system volume information,$winreagent,$sysreset,"
+        "$windows.~bt,$windows.~ws,$getcurrent,windows,windows.old,"
+        "program files,program files (x86),program files (arm),programdata,"
+        "programs,programw6432,recovery,perflogs,msocache,appdata,"
+        "application data,local settings,windowsapps,wpsystem,winsxs,"
+        "system32,syswow64,onedrivetemp,node_modules,.git,.next,.turbo,"
+        "__pycache__,.venv,venv,.conda,site-packages,miniconda3,anaconda3,"
+        ".cache,.local,.config,.cargo,.rustup,.npm,.bun,.gradle,.m2,"
+        ".pyenv,.nvm,.vscode,.cursor,.gemini,lost+found,.trash,.trash-1000,"
+        "@eadir,#recycle,.snapshots"
+    )
+    scan_root_exclude_dirs_csv: str = (
+        "usr,var,etc,bin,sbin,lib,lib64,lib32,libx32,proc,sys,dev,run,"
+        "boot,efi,snap,tmp,opt,srv,nix,root,mnt,media,cdrom,drivers,"
+        "config.msi,documents and settings,intel,amd,nvidia"
     )
 
     @property
@@ -66,10 +78,19 @@ class Settings(BaseSettings):
 
     @property
     def scan_exclude_dirs(self) -> frozenset[str]:
-        """Return normalized lowercase directory names skipped by default."""
+        """Return normalized lowercase directory names always skipped by default."""
         return frozenset(
             name.strip().lower()
             for name in self.scan_exclude_dirs_csv.split(",")
+            if name.strip()
+        )
+
+    @property
+    def scan_root_exclude_dirs(self) -> frozenset[str]:
+        """Return lowercase OS root system folders skipped at drive/root level."""
+        return frozenset(
+            name.strip().lower()
+            for name in self.scan_root_exclude_dirs_csv.split(",")
             if name.strip()
         )
 

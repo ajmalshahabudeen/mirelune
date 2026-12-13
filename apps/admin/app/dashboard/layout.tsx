@@ -1,17 +1,22 @@
 import type { ReactNode } from "react";
 import { Suspense } from "react";
-import { DashboardNav } from "@/components/dashboard-nav";
+import { cookies } from "next/headers";
+import { DashboardShell } from "@/components/dashboard-shell";
 import { LoadingScreen } from "@/components/loading-screen";
 import { requireAdminSession } from "@/lib/auth-dal";
 
-async function DashboardShell({ children }: { children: ReactNode }) {
-  const { user } = await requireAdminSession();
+async function DashboardAuthShell({ children }: { children: ReactNode }) {
+  const [{ user }, cookieStore] = await Promise.all([
+    requireAdminSession(),
+    cookies(),
+  ]);
+  const sidebarCookie = cookieStore.get("sidebar_state")?.value;
+  const defaultSidebarOpen = sidebarCookie !== "false";
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <DashboardNav user={user} />
+    <DashboardShell user={user} defaultSidebarOpen={defaultSidebarOpen}>
       {children}
-    </div>
+    </DashboardShell>
   );
 }
 
@@ -22,7 +27,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <LoadingScreen fullScreen label="Verifying administrator session..." />
       }
     >
-      <DashboardShell>{children}</DashboardShell>
+      <DashboardAuthShell>{children}</DashboardAuthShell>
     </Suspense>
   );
 }

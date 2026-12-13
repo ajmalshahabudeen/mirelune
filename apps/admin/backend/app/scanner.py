@@ -145,6 +145,26 @@ def extract_audio_metadata(file_path: Path, drives_root: Path, storage_root: Pat
     )
 
 
+def _should_skip_directory(
+    dir_name: str,
+    depth: int,
+    exclude_dirs: frozenset[str],
+    exclude_root_dirs: frozenset[str],
+    skip_os_folders: bool,
+) -> bool:
+    """Return True if a directory belongs to Windows, Program, Linux OS, or dev caches."""
+    if not skip_os_folders:
+        return False
+    lowered = dir_name.lower()
+    if lowered in exclude_dirs:
+        return True
+    if lowered.startswith("$") or lowered.startswith("found."):
+        return True
+    if depth == 0 and lowered in exclude_root_dirs:
+        return True
+    return False
+
+
 def scan_directories(
     roots: list[Path],
     drives_root: Path,
@@ -153,14 +173,16 @@ def scan_directories(
     exclude_dirs: frozenset[str],
     batch_size: int,
     on_batch: Callable[[list[ExtractedTrack], ScanSummary], None],
+    exclude_root_dirs: frozenset[str] = frozenset(),
 ) -> ScanSummary:
-    """Recursively scan root directories while skipping OS-protected entries safely."""
+    """Recursively scan root directories while skipping Windows, Program, and Linux OS folders."""
     summary = ScanSummary(drives_scanned=[str(root) for root in roots])
     batch: list[ExtractedTrack] = []
-    stack: list[Path] = list(reversed(roots))
+    skip_os_folders = bool(exclude_dirs or exclude_root_dirs)
+    stack: list[tuple[Path, int]] = [(root, 0) for root in reversed(roots)]
 
     while stack:
-        current = stack.pop()
+        current, depth = stack.pop()
         try:
             with os.scandir(current) as it:
                 entries = list(it)
@@ -175,9 +197,15 @@ def scan_directories(
                 if is_symlink:
                     continue
                 if entry.is_dir(follow_symlinks=False):
-                    if entry.name.lower() in exclude_dirs:
+                    if _should_skip_directory(
+                        entry.name,
+                        depth,
+                        exclude_dirs,
+                        exclude_root_dirs,
+                        skip_os_folders,
+                    ):
                         continue
-                    stack.append(Path(entry.path))
+                    stack.append((Path(entry.path), depth + 1))
                 elif entry.is_file(follow_symlinks=False):
                     ext = Path(entry.name).suffix.lower()
                     if ext not in audio_extensions:

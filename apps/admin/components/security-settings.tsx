@@ -10,6 +10,7 @@ import {
 import { authClient } from "@workspace/auth/client";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
 import { Badge } from "@workspace/ui/components/badge";
+import { MireluneLogo } from "@/components/mirelune-logo";
 import { Button } from "@workspace/ui/components/button";
 import {
   Card,
@@ -135,17 +136,20 @@ export function SecuritySettings({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-10 text-foreground">
-      <header className="border-b border-border pb-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-          Account Security
-        </p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight">
-          Security &amp; Authentication
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Manage your administrator password, WebAuthn passkeys, and two-factor authentication.
-        </p>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 text-foreground">
+      <header className="flex items-start gap-3.5 border-b border-border pb-6">
+        <MireluneLogo size="lg" className="hidden sm:inline-flex" />
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
+            Account Security
+          </p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight">
+            Security &amp; Authentication
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Manage your administrator password, WebAuthn passkeys, and two-factor authentication.
+          </p>
+        </div>
       </header>
 
       <Card>

@@ -1,14 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ArrowsClockwiseIcon,
   CheckCircleIcon,
+  CopyIcon,
+  DotsThreeIcon,
+  MagnifyingGlassIcon,
+  ShieldCheckIcon,
   TrashIcon,
   UserPlusIcon,
   UsersIcon,
+  WarningIcon,
   XCircleIcon,
 } from "@phosphor-icons/react";
+import {
+  createColumnHelper,
+  useTable,
+  type ColumnVisibilityState,
+  type PaginationState,
+  type RowSelectionState,
+  type SortingState,
+} from "@tanstack/react-table";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
+import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -18,16 +33,40 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card";
+import { Checkbox } from "@workspace/ui/components/checkbox";
+import {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@workspace/ui/components/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu";
+import { Field, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@workspace/ui/components/table";
+  NativeSelect,
+  NativeSelectOption,
+} from "@workspace/ui/components/native-select";
+import { toast } from "sonner";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTableViewOptions,
+  dataTableFeatures,
+  type DataTableFeatures,
+} from "@/components/data-table";
 import { LoadingScreen } from "@/components/loading-screen";
+import { MireluneLogo } from "@/components/mirelune-logo";
 
 interface UserRecord {
   id: string;
@@ -42,14 +81,57 @@ interface UserRecord {
   createdAt: string;
 }
 
+type StatusFilter = "all" | "pending" | "approved";
+
+const columnHelper = createColumnHelper<DataTableFeatures, UserRecord>();
+
+const COLUMN_LABELS: Record<string, string> = {
+  name: "User",
+  username: "Username",
+  role: "Role",
+  status: "Status",
+  twoFactorEnabled: "2FA",
+  createdAt: "Joined",
+};
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0]}${parts[parts.length - 1]![0]}`.toUpperCase();
+}
+
+function formatDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 export function UsersManager() {
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [globalFilter, setGlobalFilter] = useState("");
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [columnVisibility, setColumnVisibility] =
+    useState<ColumnVisibilityState>({});
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [pagination, setPagination] = useState<PaginationState>({
+    pageIndex: 0,
+    pageSize: 10,
+  });
+
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newUsername, setNewUsername] = useState("");
   const [newEmail, setNewEmail] = useState("");
@@ -89,36 +171,38 @@ export function UsersManager() {
     };
   }, [fetchUsers]);
 
-  async function runUserAction(
-    action: "approve" | "revoke" | "delete",
-    userId: string,
-  ) {
-    setBusyId(userId);
-    setFeedback(null);
-    setErrorMsg(null);
-    try {
-      const res = await fetch("/api/admin/users", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action, userId }),
-      });
-      const data = (await res.json().catch(() => null)) as { error?: string } | null;
-      if (!res.ok) {
-        setErrorMsg(data?.error || `Action '${action}' failed`);
-        return;
+  const runUserAction = useCallback(
+    async (action: "approve" | "revoke" | "delete", userId: string) => {
+      setBusyId(userId);
+      setFeedback(null);
+      setErrorMsg(null);
+      try {
+        const res = await fetch("/api/admin/users", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action, userId }),
+        });
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        if (!res.ok) {
+          setErrorMsg(data?.error || `Action '${action}' failed`);
+          return;
+        }
+        const message =
+          action === "approve"
+            ? "User approved and granted administrator access."
+            : action === "revoke"
+              ? "User access revoked."
+              : "User account removed.";
+        setFeedback(message);
+        toast.success(message);
+        setRowSelection({});
+        await fetchUsers();
+      } finally {
+        setBusyId(null);
       }
-      setFeedback(
-        action === "approve"
-          ? "User approved and granted administrator access."
-          : action === "revoke"
-            ? "User access revoked."
-            : "User account removed.",
-      );
-      await fetchUsers();
-    } finally {
-      setBusyId(null);
-    }
-  }
+    },
+    [fetchUsers],
+  );
 
   async function handleCreateAdmin(e: React.FormEvent) {
     e.preventDefault();
@@ -147,33 +231,403 @@ export function UsersManager() {
       setNewUsername("");
       setNewEmail("");
       setNewPassword("");
-      setFeedback("Administrator account created and active.");
+      setDialogOpen(false);
+      const message = "Administrator account created and active.";
+      setFeedback(message);
+      toast.success(message);
       await fetchUsers();
     } finally {
       setCreating(false);
     }
   }
 
+  const filteredByStatus = useMemo(() => {
+    if (statusFilter === "pending") {
+      return users.filter((u) => u.banned || u.role !== "admin");
+    }
+    if (statusFilter === "approved") {
+      return users.filter((u) => !u.banned && u.role === "admin");
+    }
+    return users;
+  }, [statusFilter, users]);
+
+  const columns = useMemo(
+    () =>
+      columnHelper.columns([
+        columnHelper.display({
+          id: "select",
+          enableSorting: false,
+          enableHiding: false,
+          header: ({ table: t }) => (
+            <Checkbox
+              aria-label="Select all users on page"
+              isSelected={t.getIsAllPageRowsSelected()}
+              isIndeterminate={
+                !t.getIsAllPageRowsSelected() && t.getIsSomePageRowsSelected()
+              }
+              onChange={(checked) => t.toggleAllPageRowsSelected(checked)}
+            />
+          ),
+          cell: ({ row }) => (
+            <Checkbox
+              aria-label={`Select ${row.original.name}`}
+              isSelected={row.getIsSelected()}
+              isDisabled={!row.getCanSelect()}
+              onChange={(checked) => row.toggleSelected(checked)}
+            />
+          ),
+        }),
+        columnHelper.accessor((row) => `${row.name} ${row.email}`, {
+          id: "name",
+          sortFn: "alphanumeric",
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="User" />
+          ),
+          cell: ({ row }) => {
+            const u = row.original;
+            const isSelf = u.id === currentUserId;
+            return (
+              <div className="flex items-center gap-3">
+                <Avatar size="default">
+                  <AvatarFallback className="bg-primary/15 text-xs font-semibold text-primary">
+                    {getInitials(u.name)}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 font-medium">
+                    <span className="truncate">{u.name}</span>
+                    {isSelf ? <Badge variant="secondary">You</Badge> : null}
+                  </div>
+                  <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+                </div>
+              </div>
+            );
+          },
+        }),
+        columnHelper.accessor((row) => row.username ?? "", {
+          id: "username",
+          sortFn: "alphanumeric",
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="Username" />
+          ),
+          cell: ({ row }) => (
+            <span className="font-mono text-xs text-muted-foreground">
+              {row.original.username ? `@${row.original.username}` : "—"}
+            </span>
+          ),
+        }),
+        columnHelper.accessor((row) => row.role ?? "user", {
+          id: "role",
+          sortFn: "alphanumeric",
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="Role" />
+          ),
+          cell: ({ row }) => (
+            <Badge variant="outline" className="font-mono uppercase">
+              {row.original.role || "user"}
+            </Badge>
+          ),
+        }),
+        columnHelper.accessor(
+          (row) => (row.banned || row.role !== "admin" ? "pending" : "approved"),
+          {
+            id: "status",
+            sortFn: "alphanumeric",
+            header: ({ column }) => (
+              <DataTableColumnHeader column={column} title="Status" />
+            ),
+            cell: ({ row }) => {
+              const u = row.original;
+              const isPending = u.banned || u.role !== "admin";
+              return (
+                <Badge variant={isPending ? "secondary" : "default"}>
+                  {isPending ? u.banReason || "Pending Approval" : "Approved Admin"}
+                </Badge>
+              );
+            },
+          },
+        ),
+        columnHelper.accessor((row) => (row.twoFactorEnabled ? "enabled" : "off"), {
+          id: "twoFactorEnabled",
+          sortFn: "alphanumeric",
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="2FA" />
+          ),
+          cell: ({ row }) => (
+            <Badge variant={row.original.twoFactorEnabled ? "outline" : "secondary"}>
+              {row.original.twoFactorEnabled ? "Protected" : "Off"}
+            </Badge>
+          ),
+        }),
+        columnHelper.accessor("createdAt", {
+          id: "createdAt",
+          sortFn: "datetime",
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="Joined" />
+          ),
+          cell: ({ row }) => (
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {formatDate(row.original.createdAt)}
+            </span>
+          ),
+        }),
+        columnHelper.display({
+          id: "actions",
+          enableSorting: false,
+          enableHiding: false,
+          header: () => <span>Actions</span>,
+          cell: ({ row }) => {
+            const u = row.original;
+            const isSelf = u.id === currentUserId;
+            const isPending = u.banned || u.role !== "admin";
+            const busy = busyId === u.id;
+
+            return (
+              <div className="inline-flex items-center justify-end gap-1.5">
+                {isPending ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    isDisabled={busy}
+                    onPress={() => runUserAction("approve", u.id)}
+                  >
+                    Approve
+                  </Button>
+                ) : null}
+
+                <DropdownMenuTrigger>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Open actions for ${u.name}`}
+                    isDisabled={busy}
+                  >
+                    <DotsThreeIcon className="size-4" />
+                  </Button>
+                  <DropdownMenu placement="bottom end">
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel>Account Actions</DropdownMenuLabel>
+                      <DropdownMenuItem
+                        onAction={() => {
+                          void navigator.clipboard.writeText(u.email);
+                          toast.success(`Copied ${u.email}`);
+                        }}
+                      >
+                        <CopyIcon />
+                        Copy email address
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      {isPending ? (
+                        <DropdownMenuItem
+                          onAction={() => runUserAction("approve", u.id)}
+                        >
+                          <CheckCircleIcon />
+                          Approve &amp; Grant Admin
+                        </DropdownMenuItem>
+                      ) : !isSelf ? (
+                        <DropdownMenuItem
+                          onAction={() => runUserAction("revoke", u.id)}
+                        >
+                          <WarningIcon />
+                          Revoke Admin Access
+                        </DropdownMenuItem>
+                      ) : null}
+                      {!isSelf ? (
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onAction={() => runUserAction("delete", u.id)}
+                        >
+                          <TrashIcon />
+                          Delete Account
+                        </DropdownMenuItem>
+                      ) : null}
+                    </DropdownMenuGroup>
+                  </DropdownMenu>
+                </DropdownMenuTrigger>
+              </div>
+            );
+          },
+        }),
+      ]),
+    [busyId, currentUserId, runUserAction],
+  );
+
+  const table = useTable({
+    features: dataTableFeatures,
+    columns,
+    data: filteredByStatus,
+    getRowId: (row) => row.id,
+    enableRowSelection: (row) => row.original.id !== currentUserId,
+    state: {
+      sorting,
+      globalFilter,
+      columnVisibility,
+      rowSelection,
+      pagination,
+    },
+    onSortingChange: setSorting,
+    onGlobalFilterChange: setGlobalFilter,
+    onColumnVisibilityChange: setColumnVisibility,
+    onRowSelectionChange: setRowSelection,
+    onPaginationChange: setPagination,
+  });
+
+  const selectedRows = table.getFilteredSelectedRowModel().rows;
+
+  async function runBulkAction(action: "approve" | "revoke") {
+    if (selectedRows.length === 0) return;
+    setBulkBusy(true);
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      for (const row of selectedRows) {
+        if (row.original.id === currentUserId) continue;
+        await fetch("/api/admin/users", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action, userId: row.original.id }),
+        });
+      }
+      const message =
+        action === "approve"
+          ? `Approved ${selectedRows.length} selected account(s).`
+          : `Revoked access for ${selectedRows.length} selected account(s).`;
+      setFeedback(message);
+      toast.success(message);
+      setRowSelection({});
+      await fetchUsers();
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   const pendingCount = users.filter((u) => u.banned || u.role !== "admin").length;
+  const approvedCount = users.length - pendingCount;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10 text-foreground">
-      <header className="flex flex-col gap-2 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-            Access Control
-          </p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">
-            Users &amp; Admin Approvals
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Approve pending sign-ups into the admin role or directly create administrator accounts.
-          </p>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 text-foreground">
+      <header className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex items-start gap-3.5">
+          <MireluneLogo size="lg" className="hidden sm:inline-flex" />
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
+              Access Control
+            </p>
+            <h1 className="mt-1 text-3xl font-semibold tracking-tight">
+              Users &amp; Admin Approvals
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Filter, audit, approve, revoke, or create administrator accounts with role gating.
+            </p>
+          </div>
         </div>
-        <Badge variant={pendingCount > 0 ? "secondary" : "default"}>
-          {pendingCount} Pending Approval
-        </Badge>
+
+        <DialogTrigger isOpen={dialogOpen} onOpenChange={setDialogOpen}>
+          <Button type="button">
+            <UserPlusIcon />
+            Add Administrator
+          </Button>
+          <Dialog>
+            <DialogHeader>
+              <DialogTitle>Create Administrator</DialogTitle>
+              <DialogDescription>
+                Add an already-approved admin directly without waiting for self-registration.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleCreateAdmin} className="flex flex-col gap-4">
+              <Field>
+                <FieldLabel htmlFor="create-admin-name">Full Name</FieldLabel>
+                <Input
+                  id="create-admin-name"
+                  type="text"
+                  required
+                  placeholder="Ajmal"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="create-admin-username">
+                  Username <span className="font-normal text-muted-foreground">(optional)</span>
+                </FieldLabel>
+                <Input
+                  id="create-admin-username"
+                  type="text"
+                  placeholder="ajmal"
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="create-admin-email">Email</FieldLabel>
+                <Input
+                  id="create-admin-email"
+                  type="email"
+                  required
+                  placeholder="admin@example.com"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="create-admin-password">Password</FieldLabel>
+                <Input
+                  id="create-admin-password"
+                  type="password"
+                  required
+                  minLength={8}
+                  placeholder="At least 8 characters"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+              </Field>
+              <DialogFooter className="pt-2">
+                <DialogClose>Cancel</DialogClose>
+                <Button type="submit" isDisabled={creating}>
+                  {creating ? "Creating..." : "Create Admin"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </Dialog>
+        </DialogTrigger>
       </header>
+
+      <section className="grid gap-4 sm:grid-cols-3">
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between text-sm text-muted-foreground">
+              <span>Total Accounts</span>
+              <UsersIcon className="size-4 text-primary" />
+            </CardTitle>
+            <CardDescription className="text-2xl font-semibold text-foreground tabular-nums">
+              {users.length}
+            </CardDescription>
+          </CardHeader>
+        </Card>
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between text-sm text-muted-foreground">
+              <span>Approved Admins</span>
+              <ShieldCheckIcon className="size-4 text-primary" />
+            </CardTitle>
+            <CardDescription className="text-2xl font-semibold text-foreground tabular-nums">
+              {approvedCount}
+            </CardDescription>
+          </CardHeader>
+        </Card>
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between text-sm text-muted-foreground">
+              <span>Pending Approval</span>
+              <WarningIcon className="size-4 text-primary" />
+            </CardTitle>
+            <CardDescription className="text-2xl font-semibold text-foreground tabular-nums">
+              {pendingCount}
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      </section>
 
       {errorMsg ? (
         <Alert variant="destructive">
@@ -193,148 +647,96 @@ export function UsersManager() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <UserPlusIcon className="text-primary" />
-            Create Administrator
-          </CardTitle>
+          <CardTitle className="text-lg">Accounts Directory</CardTitle>
           <CardDescription>
-            Add an already-approved admin directly without waiting for a self-registration request.
+            Sort columns, filter pending registrations, toggle visible fields, and manage admin roles.
           </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleCreateAdmin} className="grid gap-3 sm:grid-cols-5">
-            <Input
-              type="text"
-              required
-              placeholder="Full Name"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-            />
-            <Input
-              type="text"
-              placeholder="Username (optional)"
-              value={newUsername}
-              onChange={(e) => setNewUsername(e.target.value)}
-            />
-            <Input
-              type="email"
-              required
-              placeholder="Email"
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-            />
-            <Input
-              type="password"
-              required
-              minLength={8}
-              placeholder="Password (8+ chars)"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
-            <Button type="submit" isDisabled={creating}>
-              <UserPlusIcon />
-              {creating ? "Adding..." : "Add Admin"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <UsersIcon className="text-primary" />
-            Accounts ({users.length})
-          </CardTitle>
-          <CardDescription>Manage admin privileges and account approvals</CardDescription>
         </CardHeader>
         <CardContent>
           {loading ? (
             <LoadingScreen label="Loading accounts..." />
           ) : (
-            <Table aria-label="Registered accounts">
-              <TableHeader>
-                <TableHead id="user" isRowHeader>
-                  User
-                </TableHead>
-                <TableHead id="username">Username</TableHead>
-                <TableHead id="role">Role</TableHead>
-                <TableHead id="status">Status</TableHead>
-                <TableHead id="actions" className="text-right">
-                  Actions
-                </TableHead>
-              </TableHeader>
-              <TableBody
-                renderEmptyState={() => (
-                  <span className="text-sm text-muted-foreground">No users found.</span>
-                )}
-              >
-                {users.map((u) => {
-                  const isSelf = u.id === currentUserId;
-                  const isPending = u.banned || u.role !== "admin";
-                  return (
-                    <TableRow key={u.id} id={u.id}>
-                      <TableCell>
-                        <div className="flex items-center gap-2 font-medium">
-                          <span>{u.name}</span>
-                          {isSelf ? <Badge variant="secondary">You</Badge> : null}
-                        </div>
-                        <p className="text-xs text-muted-foreground">{u.email}</p>
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">
-                        {u.username || "—"}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="font-mono">
-                          {u.role || "user"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={isPending ? "secondary" : "default"}>
-                          {isPending ? u.banReason || "Pending Approval" : "Approved Admin"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="inline-flex items-center gap-2">
-                          {isPending ? (
-                            <Button
-                              type="button"
-                              size="xs"
-                              isDisabled={busyId === u.id}
-                              onPress={() => runUserAction("approve", u.id)}
-                            >
-                              Approve &amp; Grant Admin
-                            </Button>
-                          ) : !isSelf ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="xs"
-                              isDisabled={busyId === u.id}
-                              onPress={() => runUserAction("revoke", u.id)}
-                            >
-                              Revoke
-                            </Button>
-                          ) : null}
+            <DataTable
+              table={table}
+              ariaLabel="Accounts directory"
+              rowHeaderColumnId="name"
+              emptyState={
+                <span className="text-sm text-muted-foreground">
+                  No user accounts match the current filter.
+                </span>
+              }
+              toolbar={
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        type="search"
+                        value={globalFilter}
+                        onChange={(e) => setGlobalFilter(e.target.value)}
+                        placeholder="Search name, email, username..."
+                        className="w-64 pl-8"
+                      />
+                    </div>
 
-                          {!isSelf ? (
-                            <Button
-                              type="button"
-                              variant="destructive"
-                              size="xs"
-                              isDisabled={busyId === u.id}
-                              onPress={() => runUserAction("delete", u.id)}
-                            >
-                              <TrashIcon />
-                              Delete
-                            </Button>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                    <NativeSelect
+                      aria-label="Filter users by status"
+                      value={statusFilter}
+                      onChange={(e) => {
+                        setStatusFilter(e.target.value as StatusFilter);
+                        setPagination((p) => ({ ...p, pageIndex: 0 }));
+                      }}
+                    >
+                      <NativeSelectOption value="all">
+                        All Statuses ({users.length})
+                      </NativeSelectOption>
+                      <NativeSelectOption value="pending">
+                        Pending Approval ({pendingCount})
+                      </NativeSelectOption>
+                      <NativeSelectOption value="approved">
+                        Approved Admins ({approvedCount})
+                      </NativeSelectOption>
+                    </NativeSelect>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedRows.length > 0 ? (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          isDisabled={bulkBusy}
+                          onPress={() => runBulkAction("approve")}
+                        >
+                          Approve ({selectedRows.length})
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          isDisabled={bulkBusy}
+                          onPress={() => runBulkAction("revoke")}
+                        >
+                          Revoke ({selectedRows.length})
+                        </Button>
+                      </>
+                    ) : null}
+
+                    <DataTableViewOptions table={table} labels={COLUMN_LABELS} />
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onPress={() => void fetchUsers()}
+                    >
+                      <ArrowsClockwiseIcon />
+                      Refresh
+                    </Button>
+                  </div>
+                </>
+              }
+            />
           )}
         </CardContent>
       </Card>

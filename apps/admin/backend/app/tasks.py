@@ -150,6 +150,9 @@ def scan_drives_task(
     )
 
     exclude_dirs = frozenset() if include_system else settings.scan_exclude_dirs
+    exclude_root_dirs = (
+        frozenset() if include_system else settings.scan_root_exclude_dirs
+    )
     drives_root = Path(settings.drives_root)
     storage_root = Path(settings.storage_root)
 
@@ -182,6 +185,7 @@ def scan_drives_task(
             storage_root=storage_root,
             audio_extensions=settings.audio_extensions,
             exclude_dirs=exclude_dirs,
+            exclude_root_dirs=exclude_root_dirs,
             batch_size=settings.scan_batch_size,
             on_batch=handle_batch,
         )

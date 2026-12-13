@@ -18,6 +18,13 @@ const fontMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Mirelune Admin",
   description: "Self-hosted music library indexing and streaming control plane",
+  icons: {
+    icon: [
+      { url: "/favicon.ico" },
+      { url: "/logo.png", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png" }],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
