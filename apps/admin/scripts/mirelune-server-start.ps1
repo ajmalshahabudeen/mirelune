@@ -377,9 +377,7 @@ function Assert-PortsAvailable {
     param([hashtable]$PortCfg)
     $requiredPorts = @(
         @{ Name = "Next.js Admin"; Port = [int]$PortCfg.ADMIN_PORT; Container = "mirelune-admin-web" },
-        @{ Name = "FastAPI";       Port = [int]$PortCfg.FASTAPI_PORT; Container = "mirelune-admin-api" },
-        @{ Name = "PostgreSQL";    Port = [int]$PortCfg.POSTGRES_PORT; Container = "mirelune-admin-postgres" },
-        @{ Name = "Redis";         Port = [int]$PortCfg.REDIS_PORT; Container = "mirelune-admin-redis" }
+        @{ Name = "FastAPI";       Port = [int]$PortCfg.FASTAPI_PORT; Container = "mirelune-admin-api" }
     )
 
     $psRes = Invoke-External -FilePath "docker" -Arguments @("--context", "kiri", "ps", "-a", "--format", "{{.Names}}|{{.State}}|{{.Ports}}")
@@ -431,7 +429,7 @@ function Assert-PortsAvailable {
             }
         }
     }
-    Write-Log "OK" "Verified custom ports ($($PortCfg.ADMIN_PORT), $($PortCfg.FASTAPI_PORT), $($PortCfg.POSTGRES_PORT), $($PortCfg.REDIS_PORT)) are conflict-free"
+    Write-Log "OK" "Verified exposed host ports ($($PortCfg.ADMIN_PORT), $($PortCfg.FASTAPI_PORT)) are conflict-free (Postgres/Redis internal-only)"
 }
 
 function Ensure-ImagesBuilt {
@@ -617,7 +615,7 @@ try {
 
     Assert-PortsAvailable -PortCfg $portCfg
 
-    Write-Log "STEP" "Starting Kiri Compose stack (Admin:$($portCfg.ADMIN_PORT), FastAPI:$($portCfg.FASTAPI_PORT), Postgres:$($portCfg.POSTGRES_PORT), Redis:$($portCfg.REDIS_PORT), Dramatiq)..."
+    Write-Log "STEP" "Starting Kiri Compose stack (Host: Admin:$($portCfg.ADMIN_PORT), FastAPI:$($portCfg.FASTAPI_PORT) | Internal: Postgres:$($portCfg.POSTGRES_PORT), Redis:$($portCfg.REDIS_PORT), Dramatiq)..."
     Invoke-WithRetry -Label "Compose up" -MaxAttempts 3 -InitialDelaySec 3 -Action {
         Invoke-ComposeUp
     } -OnFailure {
@@ -631,8 +629,7 @@ try {
     Write-Log "OK" "Mirelune Admin Server is LIVE on Kiri!"
     Write-Log "OK" "  Admin Web UI : http://localhost:$($portCfg.ADMIN_PORT)"
     Write-Log "OK" "  FastAPI Docs : http://localhost:$($portCfg.FASTAPI_PORT)/docs"
-    Write-Log "OK" "  PostgreSQL   : localhost:$($portCfg.POSTGRES_PORT) (db=$($env:POSTGRES_DB))"
-    Write-Log "OK" "  Redis        : localhost:$($portCfg.REDIS_PORT)"
+    Write-Log "OK" "  Internal Net : postgres:$($portCfg.POSTGRES_PORT), redis:$($portCfg.REDIS_PORT), worker (isolated)"
     Write-Log "OK" "  Drives (:rw) : $(($drives | ForEach-Object { "$($_.Letter): -> /drives/$($_.Lower)" }) -join ', ')"
     Write-Log "OK" "========================================================"
 } catch {

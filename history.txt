@@ -28,3 +28,8 @@
   - `bun run lint --filter=admin` and `bun run build --filter=admin` passed.
   - `mirelune-server-start.bat --no-pause` built both images on Kiri Forge, mounted `C:`, `D:`, `E:`, `F:` (`:rw`), and started all 5 healthy services (`38466`, `38468`, `5067`, `6367`, Dramatiq worker).
   - Live HTTP checks (`/api/health`, `/api/backend/health`, `/api/backend/api/drives`, `POST /api/backend/api/scans` Dramatiq execution) and `bash -n` / `--status` on `.sh` scripts passed.
+- Updated network isolation per user follow-up:
+  - Isolated `postgres` (`5067`), `redis` (`6367`), and Dramatiq `worker` on `mirelune_internal` (`internal: true`, `expose:` only, zero host ports bound).
+  - Kept `admin` (`38466`) and FastAPI `api` (`38468`) exposed on `mirelune_edge` (and connected to `mirelune_internal`) so other Mirelune apps can reach FastAPI and Admin.
+  - Updated `apps/admin/compose.yaml`, `apps/admin/components/admin-dashboard.tsx`, `apps/admin/.env.example`, `apps/admin/scripts/mirelune-server-start.ps1`, `apps/admin/mirelune-server-start.sh`, and `apps/admin/docs.md`.
+  - Re-verified `bun run lint --filter=admin`, `bun run build --filter=admin`, `mirelune-server-start.bat --down` + `--no-pause`, `Internal=true` network inspection, absence of host listeners on `5067`/`6367`, live endpoints on `38466`/`38468`, and Dramatiq scan job completion.

@@ -227,11 +227,11 @@ export function AdminDashboard() {
 
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {[
-            { name: "Next.js Admin", port: 38466, ok: true },
-            { name: "FastAPI", port: 38468, ok: !backendOffline && Boolean(health) },
-            { name: "PostgreSQL", port: 5067, ok: Boolean(health?.postgres?.ok) },
-            { name: "Redis", port: 6367, ok: Boolean(health?.redis?.ok) },
-            { name: "Dramatiq", port: 6367, ok: Boolean(health?.dramatiq?.ready) },
+            { name: "Next.js Admin", endpoint: "Host :38466", ok: true },
+            { name: "FastAPI", endpoint: "Host :38468", ok: !backendOffline && Boolean(health) },
+            { name: "PostgreSQL", endpoint: "Internal :5067", ok: Boolean(health?.postgres?.ok) },
+            { name: "Redis", endpoint: "Internal :6367", ok: Boolean(health?.redis?.ok) },
+            { name: "Dramatiq", endpoint: "Internal Worker", ok: Boolean(health?.dramatiq?.ready) },
           ].map((svc) => (
             <div
               key={svc.name}
@@ -245,7 +245,7 @@ export function AdminDashboard() {
                   }`}
                 />
               </div>
-              <p className="mt-2 font-mono text-xs text-zinc-400">Port {svc.port}</p>
+              <p className="mt-2 font-mono text-xs text-zinc-400">{svc.endpoint}</p>
             </div>
           ))}
         </section>

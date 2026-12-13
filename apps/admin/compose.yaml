@@ -11,12 +11,12 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mirelune_local_dev}
       POSTGRES_DB: ${POSTGRES_DB:-mirelune}
       PGPORT: ${POSTGRES_PORT:-5067}
-    ports:
-      - "${POSTGRES_PORT:-5067}:${POSTGRES_PORT:-5067}"
+    expose:
+      - "${POSTGRES_PORT:-5067}"
     volumes:
       - mirelune_pgdata:/var/lib/postgresql/data
     networks:
-      - mirelune_net
+      - mirelune_internal
     healthcheck:
       test:
         [
@@ -33,12 +33,12 @@ services:
     container_name: mirelune-admin-redis
     restart: unless-stopped
     command: ["redis-server", "--port", "${REDIS_PORT:-6367}", "--appendonly", "yes"]
-    ports:
-      - "${REDIS_PORT:-6367}:${REDIS_PORT:-6367}"
+    expose:
+      - "${REDIS_PORT:-6367}"
     volumes:
       - mirelune_redisdata:/data
     networks:
-      - mirelune_net
+      - mirelune_internal
     healthcheck:
       test: ["CMD-SHELL", "redis-cli -p ${REDIS_PORT:-6367} ping | grep -q PONG"]
       interval: 5s
@@ -80,7 +80,8 @@ services:
     volumes:
       - mirelune_storage:/storage
     networks:
-      - mirelune_net
+      - mirelune_internal
+      - mirelune_edge
     depends_on:
       postgres:
         condition: service_healthy
@@ -119,7 +120,7 @@ services:
     volumes:
       - mirelune_storage:/storage
     networks:
-      - mirelune_net
+      - mirelune_internal
     depends_on:
       postgres:
         condition: service_healthy
@@ -157,7 +158,8 @@ services:
     ports:
       - "${ADMIN_PORT:-38466}:${ADMIN_PORT:-38466}"
     networks:
-      - mirelune_net
+      - mirelune_internal
+      - mirelune_edge
     depends_on:
       api:
         condition: service_healthy
@@ -173,7 +175,10 @@ services:
       start_period: 15s
 
 networks:
-  mirelune_net:
+  mirelune_internal:
+    driver: bridge
+    internal: true
+  mirelune_edge:
     driver: bridge
 
 volumes:

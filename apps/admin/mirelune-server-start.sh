@@ -287,7 +287,7 @@ auto_fix_compose() {
 }
 
 wait_for_health() {
-  log HEALTH "Verifying health of Postgres ($POSTGRES_PORT), Redis ($REDIS_PORT), FastAPI ($FASTAPI_PORT), Worker, Admin ($ADMIN_PORT)..."
+  log HEALTH "Verifying health of internal Postgres/Redis/Dramatiq and exposed FastAPI ($FASTAPI_PORT) + Admin ($ADMIN_PORT)..."
   local deadline=$(( SECONDS + 180 ))
   while (( SECONDS < deadline )); do
     if curl --noproxy "*" -fsS "http://127.0.0.1:${FASTAPI_PORT}/health" >/dev/null 2>&1 \
@@ -334,6 +334,5 @@ log OK "========================================================"
 log OK "Mirelune Admin Server is LIVE on Kiri!"
 log OK "  Admin Web UI : http://localhost:${ADMIN_PORT}"
 log OK "  FastAPI Docs : http://localhost:${FASTAPI_PORT}/docs"
-log OK "  PostgreSQL   : localhost:${POSTGRES_PORT} (db=${POSTGRES_DB:-mirelune})"
-log OK "  Redis        : localhost:${REDIS_PORT}"
+log OK "  Internal Net : postgres:${POSTGRES_PORT}, redis:${REDIS_PORT}, worker (isolated)"
 log OK "========================================================"
