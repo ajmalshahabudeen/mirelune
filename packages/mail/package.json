@@ -1,0 +1,26 @@
+{
+  "name": "@workspace/mail",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./index.ts",
+    "./render": "./render.ts"
+  },
+  "dependencies": {
+    "@react-email/components": "^0.0.32",
+    "dotenv": "^16.4.5",
+    "nodemailer": "^6.9.16",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/nodemailer": "^6.4.17",
+    "@types/react": "^19",
+    "@types/react-dom": "^19"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  }
+}

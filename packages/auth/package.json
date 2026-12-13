@@ -1,0 +1,23 @@
+{
+  "name": "@workspace/auth",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./index.ts",
+    "./client": "./auth-client.ts",
+    "./auth": "./auth.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@better-auth/passkey": "^1.7.5",
+    "@workspace/db": "workspace:*",
+    "@workspace/mail": "workspace:*",
+    "better-auth": "^1.7.5"
+  }
+}

@@ -30,8 +30,19 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files (keep template committed)
 .env*
+!.env.example
+
+# generated Kiri drive mounts and runtime logs
+/compose.override.yaml
+/logs/
+
+# python backend
+/backend/__pycache__/
+/backend/**/__pycache__/
+/backend/.venv/
+/backend/venv/
 
 # vercel
 .vercel

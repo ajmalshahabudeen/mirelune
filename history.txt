@@ -12,3 +12,19 @@
   - `bun run build` passed across all 3 buildable Next.js apps (`web`, `admin`, `mirelune-desktop`).
   - `bun run lint --filter=web --filter=admin --filter=mirelune-desktop --filter=@workspace/ui` passed (`4/4`).
   - `bun run lint` across the full workspace failed on `mirelune#lint` (`apps/mirelune` `expo lint` reported `CommandError: npx expo lint requires ESLint version 8.57.0 or greater`).
+
+## 2026-12-13 (Kiri Docker & Admin Server Setup)
+- Configured Kiri container stack in `apps/admin/` (`compose.yaml`, `.env.example`, `.env`, `Dockerfile`, `.dockerignore` at repo root):
+  - Custom non-conflicting ports: Next.js Admin (`38466`), FastAPI (`38468`), PostgreSQL 17 (`5067`), Redis 7 (`6367`), and Dramatiq background worker.
+  - Read-write (`:rw`) dynamic drive mounting for all physically attached drives (`C:\`, `D:\`, `E:\`, `F:\`, plus any future drives) into `/drives/<letter>` via auto-generated `apps/admin/compose.override.yaml` and automatic WSL2 `drvfs` mounting for removable drives (`D:`, `E:`).
+- Built FastAPI + Dramatiq music-scanner backend in `apps/admin/backend/` (`app/main.py`, `app/tasks.py`, `app/scanner.py`, `app/drives.py`, `app/db.py`, `app/config.py`, `Dockerfile`, `requirements.txt`).
+- Updated `apps/admin` Next.js app (`next.config.ts` standalone output, `package.json` port `38466`, `app/api/health/route.ts`, `app/api/backend/[...path]/route.ts`, `components/admin-dashboard.tsx`, `app/page.tsx`, `app/layout.tsx`).
+- Created one-click resilient startup scripts with colored tags, persistent logs (`apps/admin/logs/`), `try/catch`/traps, auto-retries, and auto-error-fixing:
+  - `apps/admin/mirelune-server-start.bat` + `apps/admin/scripts/mirelune-server-start.ps1`
+  - `apps/admin/mirelune-server-start.sh`
+  - Root shortcut launchers `mirelune-server-start.bat` and `mirelune-server-start.sh`
+- Maintained `apps/admin/docs.md` and `apps/admin/backend/docs.md`.
+- Verified:
+  - `bun run lint --filter=admin` and `bun run build --filter=admin` passed.
+  - `mirelune-server-start.bat --no-pause` built both images on Kiri Forge, mounted `C:`, `D:`, `E:`, `F:` (`:rw`), and started all 5 healthy services (`38466`, `38468`, `5067`, `6367`, Dramatiq worker).
+  - Live HTTP checks (`/api/health`, `/api/backend/health`, `/api/backend/api/drives`, `POST /api/backend/api/scans` Dramatiq execution) and `bash -n` / `--status` on `.sh` scripts passed.

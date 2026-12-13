@@ -1,0 +1,182 @@
+name: mirelune-admin
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: mirelune-admin-postgres
+    restart: unless-stopped
+    command: ["postgres", "-p", "${POSTGRES_PORT:-5067}"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mirelune}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mirelune_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-mirelune}
+      PGPORT: ${POSTGRES_PORT:-5067}
+    ports:
+      - "${POSTGRES_PORT:-5067}:${POSTGRES_PORT:-5067}"
+    volumes:
+      - mirelune_pgdata:/var/lib/postgresql/data
+    networks:
+      - mirelune_net
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-mirelune} -d ${POSTGRES_DB:-mirelune} -p ${POSTGRES_PORT:-5067}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: mirelune-admin-redis
+    restart: unless-stopped
+    command: ["redis-server", "--port", "${REDIS_PORT:-6367}", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6367}:${REDIS_PORT:-6367}"
+    volumes:
+      - mirelune_redisdata:/data
+    networks:
+      - mirelune_net
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p ${REDIS_PORT:-6367} ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  api:
+    image: mirelune-admin-backend:local
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: mirelune-admin-api
+    restart: unless-stopped
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "${FASTAPI_PORT:-38468}",
+      ]
+    environment:
+      API_HOST: 0.0.0.0
+      API_PORT: ${FASTAPI_PORT:-38468}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: ${POSTGRES_PORT:-5067}
+      POSTGRES_USER: ${POSTGRES_USER:-mirelune}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mirelune_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-mirelune}
+      REDIS_HOST: redis
+      REDIS_PORT: ${REDIS_PORT:-6367}
+      REDIS_DB: ${REDIS_DB:-0}
+      DRIVES_ROOT: /drives
+      STORAGE_ROOT: /storage
+    ports:
+      - "${FASTAPI_PORT:-38468}:${FASTAPI_PORT:-38468}"
+    volumes:
+      - mirelune_storage:/storage
+    networks:
+      - mirelune_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:${FASTAPI_PORT:-38468}/health || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  worker:
+    image: mirelune-admin-backend:local
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: mirelune-admin-worker
+    restart: unless-stopped
+    command: ["dramatiq", "app.tasks", "--processes", "2", "--threads", "4"]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: ${POSTGRES_PORT:-5067}
+      POSTGRES_USER: ${POSTGRES_USER:-mirelune}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mirelune_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-mirelune}
+      REDIS_HOST: redis
+      REDIS_PORT: ${REDIS_PORT:-6367}
+      REDIS_DB: ${REDIS_DB:-0}
+      DRIVES_ROOT: /drives
+      STORAGE_ROOT: /storage
+    volumes:
+      - mirelune_storage:/storage
+    networks:
+      - mirelune_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pgrep -f 'dramatiq' >/dev/null && python -c \"import os, redis; r = redis.Redis(host='redis', port=int(os.environ.get('REDIS_PORT', '6367'))); assert r.ping()\"",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 15s
+
+  admin:
+    image: mirelune-admin-web:local
+    build:
+      context: ../..
+      dockerfile: apps/admin/Dockerfile
+    container_name: mirelune-admin-web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: ${ADMIN_PORT:-38466}
+      HOSTNAME: 0.0.0.0
+      INTERNAL_API_URL: http://api:${FASTAPI_PORT:-38468}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: ${POSTGRES_PORT:-5067}
+      REDIS_HOST: redis
+      REDIS_PORT: ${REDIS_PORT:-6367}
+    ports:
+      - "${ADMIN_PORT:-38466}:${ADMIN_PORT:-38466}"
+    networks:
+      - mirelune_net
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "bun -e \"fetch('http://127.0.0.1:' + (process.env.PORT || '38466') + '/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+networks:
+  mirelune_net:
+    driver: bridge
+
+volumes:
+  mirelune_pgdata:
+  mirelune_redisdata:
+  mirelune_storage:
