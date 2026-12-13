@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+import { LoadingScreen } from "@/components/loading-screen";
 import { getCurrentAdminSession } from "@/lib/auth-dal";
 
 async function ForgotPasswordContent() {
@@ -18,7 +19,7 @@ export default function ForgotPasswordPage() {
       title="Forgot Password"
       subtitle="Request a 6-digit OTP security code delivered via SMTP."
     >
-      <Suspense fallback={<div className="py-8 text-center text-xs text-zinc-500">Loading...</div>}>
+      <Suspense fallback={<LoadingScreen />}>
         <ForgotPasswordContent />
       </Suspense>
     </AuthShell>

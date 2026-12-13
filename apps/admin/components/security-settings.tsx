@@ -1,7 +1,31 @@
 "use client";
 
 import { useState } from "react";
+import {
+  CheckCircleIcon,
+  KeyIcon,
+  ShieldCheckIcon,
+  XCircleIcon,
+} from "@phosphor-icons/react";
 import { authClient } from "@workspace/auth/client";
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
+import { Badge } from "@workspace/ui/components/badge";
+import { Button } from "@workspace/ui/components/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card";
+import { Input } from "@workspace/ui/components/input";
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSeparator,
+  InputOTPSlot,
+} from "@workspace/ui/components/input-otp";
 
 export function SecuritySettings({
   twoFactorEnabled: initialTwoFactor,
@@ -111,161 +135,207 @@ export function SecuritySettings({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-10">
-      <header className="border-b border-zinc-800 pb-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-400">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-10 text-foreground">
+      <header className="border-b border-border pb-6">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
           Account Security
         </p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight text-white">
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight">
           Security &amp; Authentication
         </h1>
-        <p className="mt-1 text-sm text-zinc-400">
+        <p className="mt-1 text-sm text-muted-foreground">
           Manage your administrator password, WebAuthn passkeys, and two-factor authentication.
         </p>
       </header>
 
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-        <h2 className="text-lg font-semibold text-white">Change Password</h2>
-        {pwError ? <p className="mt-2 text-xs text-rose-300">{pwError}</p> : null}
-        {pwMsg ? <p className="mt-2 text-xs text-emerald-300">{pwMsg}</p> : null}
-        <form onSubmit={handleChangePassword} className="mt-4 grid gap-3 sm:grid-cols-3">
-          <input
-            type="password"
-            required
-            placeholder="Current password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
-          />
-          <input
-            type="password"
-            required
-            minLength={8}
-            placeholder="New password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400"
-          >
-            Update Password
-          </button>
-        </form>
-      </section>
-
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-        <h2 className="text-lg font-semibold text-white">Passkeys (WebAuthn)</h2>
-        {passkeyError ? <p className="mt-2 text-xs text-rose-300">{passkeyError}</p> : null}
-        {passkeyMsg ? <p className="mt-2 text-xs text-emerald-300">{passkeyMsg}</p> : null}
-        <form onSubmit={handleAddPasskey} className="mt-4 flex flex-col gap-3 sm:flex-row">
-          <input
-            type="text"
-            value={passkeyName}
-            onChange={(e) => setPasskeyName(e.target.value)}
-            placeholder="Device label"
-            className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
-          />
-          <button
-            type="submit"
-            className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/20"
-          >
-            Register Passkey
-          </button>
-        </form>
-      </section>
-
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-white">Two-Factor Authentication (2FA)</h2>
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-              twoFactorEnabled
-                ? "bg-emerald-500/15 text-emerald-300"
-                : "bg-zinc-800 text-zinc-400"
-            }`}
-          >
-            {twoFactorEnabled ? "Enabled" : "Disabled"}
-          </span>
-        </div>
-
-        {twoFactorError ? <p className="mt-2 text-xs text-rose-300">{twoFactorError}</p> : null}
-        {twoFactorMsg ? <p className="mt-2 text-xs text-emerald-300">{twoFactorMsg}</p> : null}
-
-        {!twoFactorEnabled && !totpUri ? (
-          <form onSubmit={handleEnableTwoFactor} className="mt-4 flex flex-col gap-3 sm:flex-row">
-            <input
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Change Password</CardTitle>
+          <CardDescription>
+            Updating your password automatically revokes all other active sessions.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {pwError ? (
+            <Alert variant="destructive">
+              <XCircleIcon />
+              <AlertTitle>Error</AlertTitle>
+              <AlertDescription>{pwError}</AlertDescription>
+            </Alert>
+          ) : null}
+          {pwMsg ? (
+            <Alert>
+              <CheckCircleIcon className="text-primary" />
+              <AlertTitle>Password Changed</AlertTitle>
+              <AlertDescription>{pwMsg}</AlertDescription>
+            </Alert>
+          ) : null}
+          <form onSubmit={handleChangePassword} className="grid gap-3 sm:grid-cols-3">
+            <Input
               type="password"
               required
-              placeholder="Confirm your password"
-              value={twoFactorPassword}
-              onChange={(e) => setTwoFactorPassword(e.target.value)}
-              className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
+              placeholder="Current password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
             />
-            <button
-              type="submit"
-              className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400"
-            >
-              Enable 2FA
-            </button>
+            <Input
+              type="password"
+              required
+              minLength={8}
+              placeholder="New password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+            <Button type="submit">Update Password</Button>
           </form>
-        ) : null}
+        </CardContent>
+      </Card>
 
-        {totpUri ? (
-          <div className="mt-4 flex flex-col gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-4 text-xs">
-            <p className="font-medium text-zinc-300">TOTP Setup URI (add to your authenticator app):</p>
-            <code className="break-all rounded bg-black/50 p-2 font-mono text-emerald-300">
-              {totpUri}
-            </code>
-            {backupCodes.length > 0 ? (
-              <div>
-                <p className="mb-1 font-medium text-zinc-300">Backup Codes (save securely):</p>
-                <div className="grid grid-cols-2 gap-1 font-mono text-zinc-400 sm:grid-cols-4">
-                  {backupCodes.map((code) => (
-                    <span key={code}>{code}</span>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            <form onSubmit={handleVerifyTotpSetup} className="mt-2 flex gap-2">
-              <input
-                type="text"
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <KeyIcon className="text-primary" />
+            Passkeys (WebAuthn)
+          </CardTitle>
+          <CardDescription>
+            Register hardware keys, Touch ID, or Windows Hello for passwordless sign-in.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {passkeyError ? (
+            <Alert variant="destructive">
+              <XCircleIcon />
+              <AlertDescription>{passkeyError}</AlertDescription>
+            </Alert>
+          ) : null}
+          {passkeyMsg ? (
+            <Alert>
+              <CheckCircleIcon className="text-primary" />
+              <AlertDescription>{passkeyMsg}</AlertDescription>
+            </Alert>
+          ) : null}
+          <form onSubmit={handleAddPasskey} className="flex flex-col gap-3 sm:flex-row">
+            <Input
+              type="text"
+              value={passkeyName}
+              onChange={(e) => setPasskeyName(e.target.value)}
+              placeholder="Device label"
+              className="flex-1"
+            />
+            <Button type="submit" variant="outline">
+              <KeyIcon />
+              Register Passkey
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <ShieldCheckIcon className="text-primary" />
+            Two-Factor Authentication (2FA)
+          </CardTitle>
+          <CardDescription>
+            Require a TOTP authenticator or email OTP code during administrator sign-in.
+          </CardDescription>
+          <CardAction>
+            <Badge variant={twoFactorEnabled ? "default" : "secondary"}>
+              {twoFactorEnabled ? "Enabled" : "Disabled"}
+            </Badge>
+          </CardAction>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {twoFactorError ? (
+            <Alert variant="destructive">
+              <XCircleIcon />
+              <AlertDescription>{twoFactorError}</AlertDescription>
+            </Alert>
+          ) : null}
+          {twoFactorMsg ? (
+            <Alert>
+              <CheckCircleIcon className="text-primary" />
+              <AlertDescription>{twoFactorMsg}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {!twoFactorEnabled && !totpUri ? (
+            <form onSubmit={handleEnableTwoFactor} className="flex flex-col gap-3 sm:flex-row">
+              <Input
+                type="password"
                 required
-                placeholder="Enter 6-digit code"
-                value={totpCode}
-                onChange={(e) => setTotpCode(e.target.value)}
-                className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-white"
+                placeholder="Confirm your password"
+                value={twoFactorPassword}
+                onChange={(e) => setTwoFactorPassword(e.target.value)}
+                className="flex-1"
               />
-              <button
-                type="submit"
-                className="rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-zinc-950"
-              >
-                Confirm 2FA
-              </button>
+              <Button type="submit">Enable 2FA</Button>
             </form>
-          </div>
-        ) : null}
+          ) : null}
 
-        {twoFactorEnabled ? (
-          <form onSubmit={handleDisableTwoFactor} className="mt-4 flex flex-col gap-3 sm:flex-row">
-            <input
-              type="password"
-              required
-              placeholder="Confirm password to disable 2FA"
-              value={twoFactorPassword}
-              onChange={(e) => setTwoFactorPassword(e.target.value)}
-              className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
-            />
-            <button
-              type="submit"
-              className="rounded-lg border border-rose-500/40 px-4 py-2 text-sm font-medium text-rose-300 hover:bg-rose-500/10"
-            >
-              Disable 2FA
-            </button>
-          </form>
-        ) : null}
-      </section>
+          {totpUri ? (
+            <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-4 text-xs">
+              <p className="font-medium text-foreground">
+                TOTP Setup URI (add to your authenticator app):
+              </p>
+              <code className="break-all rounded-lg border border-border bg-background p-2.5 font-mono text-primary">
+                {totpUri}
+              </code>
+              {backupCodes.length > 0 ? (
+                <div>
+                  <p className="mb-1.5 font-medium text-foreground">
+                    Backup Codes (save securely):
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5 font-mono text-muted-foreground sm:grid-cols-4">
+                    {backupCodes.map((code) => (
+                      <span key={code}>{code}</span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              <form
+                onSubmit={handleVerifyTotpSetup}
+                className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center"
+              >
+                <InputOTP
+                  maxLength={6}
+                  value={totpCode}
+                  onChange={(val) => setTotpCode(val.replace(/\D/g, ""))}
+                >
+                  <InputOTPGroup>
+                    <InputOTPSlot index={0} />
+                    <InputOTPSlot index={1} />
+                    <InputOTPSlot index={2} />
+                  </InputOTPGroup>
+                  <InputOTPSeparator />
+                  <InputOTPGroup>
+                    <InputOTPSlot index={3} />
+                    <InputOTPSlot index={4} />
+                    <InputOTPSlot index={5} />
+                  </InputOTPGroup>
+                </InputOTP>
+                <Button type="submit">Confirm 2FA</Button>
+              </form>
+            </div>
+          ) : null}
+
+          {twoFactorEnabled ? (
+            <form onSubmit={handleDisableTwoFactor} className="flex flex-col gap-3 sm:flex-row">
+              <Input
+                type="password"
+                required
+                placeholder="Confirm password to disable 2FA"
+                value={twoFactorPassword}
+                onChange={(e) => setTwoFactorPassword(e.target.value)}
+                className="flex-1"
+              />
+              <Button type="submit" variant="destructive">
+                Disable 2FA
+              </Button>
+            </form>
+          ) : null}
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { LoadingScreen } from "@/components/loading-screen";
 import { SecuritySettings } from "@/components/security-settings";
 import { requireAdminSession } from "@/lib/auth-dal";
 
@@ -9,11 +10,7 @@ async function SecurityContent() {
 
 export default function SecurityPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="p-8 text-center text-xs text-zinc-500">Loading security settings...</div>
-      }
-    >
+    <Suspense fallback={<LoadingScreen label="Loading security settings..." />}>
       <SecurityContent />
     </Suspense>
   );

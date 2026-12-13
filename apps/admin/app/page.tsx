@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { LoadingScreen } from "@/components/loading-screen";
 import { getAuthBootstrapStatus, getCurrentAdminSession } from "@/lib/auth-dal";
 
 async function RootEntryRedirect() {
@@ -15,13 +16,7 @@ async function RootEntryRedirect() {
 
 export default function Home() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-zinc-950 text-xs text-zinc-400">
-          Redirecting...
-        </div>
-      }
-    >
+    <Suspense fallback={<LoadingScreen fullScreen label="Redirecting..." />}>
       <RootEntryRedirect />
     </Suspense>
   );

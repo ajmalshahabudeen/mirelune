@@ -2,6 +2,42 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import {
+  ArrowsClockwiseIcon,
+  HardDrivesIcon,
+  InfoIcon,
+  MagnifyingGlassIcon,
+  MusicNotesIcon,
+  PlayIcon,
+  WarningIcon,
+} from "@phosphor-icons/react";
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
+import { Badge } from "@workspace/ui/components/badge";
+import { Button } from "@workspace/ui/components/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card";
+import { Checkbox } from "@workspace/ui/components/checkbox";
+import { Input } from "@workspace/ui/components/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@workspace/ui/components/native-select";
+import { Progress } from "@workspace/ui/components/progress";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/table";
+import { cn } from "@workspace/ui/lib/utils";
 
 interface ServiceHealth {
   ok: boolean;
@@ -187,49 +223,50 @@ export function AdminDashboard() {
   const activeTrack = tracks.find((t) => t.id === activeTrackId) ?? null;
 
   return (
-    <div className="bg-zinc-950 text-zinc-100">
+    <div className="bg-background text-foreground">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
-        <header className="flex flex-col gap-2 border-b border-zinc-800 pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <header className="flex flex-col gap-2 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-400">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
               Mirelune &middot; Kiri Stack
             </p>
-            <h1 className="mt-1 text-3xl font-semibold tracking-tight text-white">
+            <h1 className="mt-1 text-3xl font-semibold tracking-tight">
               Mirelune Admin Server
             </h1>
-            <p className="mt-1 text-sm text-zinc-400">
+            <p className="mt-1 text-sm text-muted-foreground">
               Multi-drive music indexing and streaming console (Admin :38466 &middot; FastAPI :38468)
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span
-              className={`rounded-full border px-3 py-1 font-medium ${
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant={
                 backendOffline
-                  ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                  ? "secondary"
                   : health?.ok
-                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                    : "border-rose-500/40 bg-rose-500/10 text-rose-300"
-              }`}
+                    ? "default"
+                    : "destructive"
+              }
             >
               {backendOffline
                 ? "FastAPI Offline"
                 : health?.ok
                   ? "All Services Healthy"
                   : "Service Degraded"}
-            </span>
+            </Badge>
           </div>
         </header>
 
         {backendOffline ? (
-          <section className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-5 text-sm text-amber-200">
-            <p className="font-medium">FastAPI backend (:38468) is not reachable yet.</p>
-            <p className="mt-1 text-amber-300/80">
-              Run <code className="rounded bg-black/40 px-1.5 py-0.5">mirelune-server-start.bat</code>{" "}
-              or <code className="rounded bg-black/40 px-1.5 py-0.5">./mirelune-server-start.sh</code>{" "}
+          <Alert>
+            <WarningIcon className="text-primary" />
+            <AlertTitle>FastAPI backend (:38468) is not reachable yet.</AlertTitle>
+            <AlertDescription>
+              Run <code className="rounded bg-muted px-1.5 py-0.5">mirelune-server-start.bat</code>{" "}
+              or <code className="rounded bg-muted px-1.5 py-0.5">./mirelune-server-start.sh</code>{" "}
               to boot Kiri, mount all connected physical drives, and start Postgres (:5067), Redis
               (:6367), Dramatiq, FastAPI (:38468), and Admin (:38466).
-            </p>
-          </section>
+            </AlertDescription>
+          </Alert>
         ) : null}
 
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -240,235 +277,269 @@ export function AdminDashboard() {
             { name: "Redis", endpoint: "Internal :6367", ok: Boolean(health?.redis?.ok) },
             { name: "Dramatiq", endpoint: "Internal Worker", ok: Boolean(health?.dramatiq?.ready) },
           ].map((svc) => (
-            <div
-              key={svc.name}
-              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-zinc-200">{svc.name}</span>
-                <span
-                  className={`h-2.5 w-2.5 rounded-full ${
-                    svc.ok ? "bg-emerald-400" : "bg-zinc-600"
-                  }`}
-                />
-              </div>
-              <p className="mt-2 font-mono text-xs text-zinc-400">{svc.endpoint}</p>
-            </div>
+            <Card key={svc.name} size="sm">
+              <CardHeader>
+                <CardTitle className="text-sm">{svc.name}</CardTitle>
+                <CardAction>
+                  <span
+                    aria-label={svc.ok ? "Online" : "Offline"}
+                    className={cn(
+                      "inline-block size-2.5 rounded-full",
+                      svc.ok ? "bg-primary" : "bg-muted-foreground/40",
+                    )}
+                  />
+                </CardAction>
+                <CardDescription className="font-mono text-xs">
+                  {svc.endpoint}
+                </CardDescription>
+              </CardHeader>
+            </Card>
           ))}
         </section>
 
-        <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <Card>
+          <CardHeader className="gap-4 sm:flex sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-white">Connected Drives &amp; Storage</h2>
-              <p className="text-sm text-zinc-400">
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <HardDrivesIcon className="text-primary" />
+                Connected Drives &amp; Storage
+              </CardTitle>
+              <CardDescription className="mt-1">
                 Select specific drives or leave all unchecked to scan every readable mount.
-              </p>
+              </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-xs text-zinc-300">
-                <input
-                  type="checkbox"
-                  checked={includeSystem}
-                  onChange={(e) => setIncludeSystem(e.target.checked)}
-                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950"
-                />
-                Include OS/System dirs
-              </label>
-              <button
+              <Checkbox isSelected={includeSystem} onChange={setIncludeSystem}>
+                <span className="text-xs text-muted-foreground">Include OS/System dirs</span>
+              </Checkbox>
+              <Button
                 type="button"
-                disabled={scanning || backendOffline}
-                onClick={handleTriggerScan}
-                className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+                isDisabled={scanning || backendOffline}
+                onPress={handleTriggerScan}
               >
+                <ArrowsClockwiseIcon className={scanning ? "animate-spin" : undefined} />
                 {scanning ? "Queueing Scan..." : "Scan Drives for Music"}
-              </button>
+              </Button>
             </div>
-          </div>
+          </CardHeader>
 
-          {statusNote ? (
-            <p className="mt-3 text-xs font-medium text-emerald-300">{statusNote}</p>
-          ) : null}
+          <CardContent className="flex flex-col gap-5">
+            {statusNote ? (
+              <Alert>
+                <InfoIcon className="text-primary" />
+                <AlertDescription>{statusNote}</AlertDescription>
+              </Alert>
+            ) : null}
 
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {drives.length === 0 ? (
-              <p className="text-sm text-zinc-500">No mounted drives detected yet.</p>
-            ) : (
-              drives.map((drive) => {
-                const checked = selectedDrives.includes(drive.mount_path);
-                return (
-                  <label
-                    key={drive.mount_path}
-                    className={`flex cursor-pointer flex-col gap-2 rounded-lg border p-4 transition ${
-                      checked
-                        ? "border-emerald-500/60 bg-emerald-950/20"
-                        : "border-zinc-800 bg-zinc-950/60 hover:border-zinc-700"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={checked}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {drives.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No mounted drives detected yet.
+                </p>
+              ) : (
+                drives.map((drive) => {
+                  const checked = selectedDrives.includes(drive.mount_path);
+                  const usedPct =
+                    drive.total_bytes > 0
+                      ? Math.min(100, Math.round((drive.used_bytes / drive.total_bytes) * 100))
+                      : 0;
+                  return (
+                    <Card
+                      key={drive.mount_path}
+                      size="sm"
+                      className={cn(
+                        "transition-colors",
+                        checked ? "ring-1 ring-primary bg-primary/5" : "hover:bg-muted/40",
+                      )}
+                    >
+                      <CardHeader>
+                        <Checkbox
+                          isSelected={checked}
                           onChange={() => toggleDriveSelection(drive.mount_path)}
-                          className="h-4 w-4 rounded border-zinc-700 bg-zinc-900"
+                        >
+                          <span className="font-mono text-sm font-semibold">
+                            {drive.label}
+                          </span>
+                        </Checkbox>
+                        <CardAction>
+                          <Badge variant="outline" className="font-mono text-[11px]">
+                            {drive.writable ? "RW" : drive.readable ? "RO" : "NO ACCESS"}
+                          </Badge>
+                        </CardAction>
+                        <CardDescription className="truncate font-mono text-xs">
+                          {drive.mount_path}
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent className="flex flex-col gap-2">
+                        <Progress
+                          value={usedPct}
+                          aria-label={`${drive.label} storage usage`}
+                          className="gap-1.5"
                         />
-                        <span className="font-mono text-sm font-semibold text-white">
-                          {drive.label}
-                        </span>
-                      </div>
-                      <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
-                        {drive.writable ? "RW" : drive.readable ? "RO" : "NO ACCESS"}
-                      </span>
-                    </div>
-                    <p className="truncate font-mono text-xs text-zinc-400">{drive.mount_path}</p>
-                    <p className="text-xs text-zinc-500">
-                      {formatBytes(drive.free_bytes)} free / {formatBytes(drive.total_bytes)} total
-                    </p>
-                  </label>
-                );
-              })
-            )}
-          </div>
-        </section>
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                          {formatBytes(drive.free_bytes)} free / {formatBytes(drive.total_bytes)} total
+                        </p>
+                      </CardContent>
+                    </Card>
+                  );
+                })
+              )}
+            </div>
+          </CardContent>
+        </Card>
 
         <section className="grid gap-6 lg:grid-cols-3">
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-            <h2 className="text-lg font-semibold text-white">Recent Scan Jobs</h2>
-            <div className="mt-4 flex flex-col gap-3">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Recent Scan Jobs</CardTitle>
+              <CardDescription>Last 5 Dramatiq indexing runs</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
               {jobs.length === 0 ? (
-                <p className="text-sm text-zinc-500">No scan jobs queued yet.</p>
+                <p className="text-sm text-muted-foreground">No scan jobs queued yet.</p>
               ) : (
                 jobs.map((job) => (
                   <div
                     key={job.id}
-                    className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 text-xs"
+                    className="rounded-xl border border-border bg-muted/40 p-3 text-xs"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-zinc-400">{job.id.slice(0, 8)}</span>
-                      <span
-                        className={`rounded px-2 py-0.5 font-semibold uppercase ${
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-muted-foreground">
+                        {job.id.slice(0, 8)}
+                      </span>
+                      <Badge
+                        variant={
                           job.status === "completed"
-                            ? "bg-emerald-500/15 text-emerald-300"
+                            ? "default"
                             : job.status === "failed"
-                              ? "bg-rose-500/15 text-rose-300"
-                              : "bg-sky-500/15 text-sky-300"
-                        }`}
+                              ? "destructive"
+                              : "secondary"
+                        }
+                        className="uppercase"
                       >
                         {job.status}
-                      </span>
+                      </Badge>
                     </div>
-                    <p className="mt-2 text-zinc-300">
+                    <p className="mt-2 text-foreground tabular-nums">
                       Found {job.files_found} &middot; Indexed {job.tracks_indexed} &middot; Skipped{" "}
                       {job.errors_skipped}
                     </p>
                     {job.error_message ? (
-                      <p className="mt-1 text-rose-400">{job.error_message}</p>
+                      <p className="mt-1 text-destructive">{job.error_message}</p>
                     ) : null}
                   </div>
                 ))
               )}
-            </div>
-          </div>
+            </CardContent>
+          </Card>
 
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6 lg:col-span-2">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <Card className="lg:col-span-2">
+            <CardHeader className="gap-3 sm:flex sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-white">
+                <CardTitle className="text-lg">
                   Indexed Music ({trackTotal})
-                </h2>
+                </CardTitle>
+                <CardDescription>Search and stream tracks across connected drives</CardDescription>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search title, artist, album..."
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500"
-                />
-                <select
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search title, artist, album..."
+                    className="w-56 pl-8"
+                  />
+                </div>
+                <NativeSelect
+                  aria-label="Filter tracks by drive"
                   value={driveFilter}
                   onChange={(e) => setDriveFilter(e.target.value)}
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-100"
                 >
-                  <option value="">All Drives</option>
+                  <NativeSelectOption value="">All Drives</NativeSelectOption>
                   {drives.map((d) => (
-                    <option key={d.key} value={d.key}>
+                    <NativeSelectOption key={d.key} value={d.key}>
                       {d.label}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
-            </div>
+            </CardHeader>
 
-            {activeTrack ? (
-              <div className="mt-4 flex flex-col gap-2 rounded-lg border border-emerald-500/30 bg-zinc-950 p-3">
-                <div className="flex items-center justify-between text-xs text-zinc-300">
-                  <span className="font-medium text-emerald-300">
-                    Playing: {activeTrack.title}
-                    {activeTrack.artist ? ` — ${activeTrack.artist}` : ""}
-                  </span>
-                  <span className="font-mono text-zinc-500">{activeTrack.drive_key.toUpperCase()}</span>
+            <CardContent className="flex flex-col gap-4">
+              {activeTrack ? (
+                <div className="flex flex-col gap-2.5 rounded-xl border border-primary/35 bg-primary/5 p-3.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-1.5 font-medium text-foreground">
+                      <MusicNotesIcon className="size-4 text-primary" />
+                      Playing: {activeTrack.title}
+                      {activeTrack.artist ? ` — ${activeTrack.artist}` : ""}
+                    </span>
+                    <Badge variant="outline" className="font-mono">
+                      {activeTrack.drive_key.toUpperCase()}
+                    </Badge>
+                  </div>
+                  <audio
+                    key={activeTrack.id}
+                    controls
+                    autoPlay
+                    src={`/api/backend/api/tracks/${activeTrack.id}/stream`}
+                    className="w-full"
+                  />
                 </div>
-                <audio
-                  key={activeTrack.id}
-                  controls
-                  autoPlay
-                  src={`/api/backend/api/tracks/${activeTrack.id}/stream`}
-                  className="w-full"
-                />
-              </div>
-            ) : null}
+              ) : null}
 
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-zinc-800 text-xs uppercase text-zinc-500">
-                    <th className="py-2 pr-3">Title</th>
-                    <th className="py-2 pr-3">Artist</th>
-                    <th className="py-2 pr-3">Drive</th>
-                    <th className="py-2 pr-3">Time</th>
-                    <th className="py-2 text-right">Play</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-800/70">
-                  {tracks.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-6 text-center text-zinc-500">
-                        No indexed tracks match this filter yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    tracks.map((track) => (
-                      <tr key={track.id} className="hover:bg-zinc-950/50">
-                        <td className="max-w-[220px] truncate py-2.5 pr-3 font-medium text-zinc-100">
-                          {track.title}
-                        </td>
-                        <td className="max-w-[160px] truncate py-2.5 pr-3 text-zinc-400">
-                          {track.artist ?? "Unknown"}
-                        </td>
-                        <td className="py-2.5 pr-3 font-mono text-xs text-zinc-400">
-                          {track.drive_key.toUpperCase()}
-                        </td>
-                        <td className="py-2.5 pr-3 font-mono text-xs text-zinc-400">
-                          {formatDuration(track.duration_seconds)}
-                        </td>
-                        <td className="py-2.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setActiveTrackId(track.id)}
-                            className="rounded border border-zinc-700 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:border-emerald-500 hover:text-emerald-300"
-                          >
-                            {activeTrackId === track.id ? "Playing" : "Stream"}
-                          </button>
-                        </td>
-                      </tr>
-                    ))
+              <Table aria-label="Indexed music tracks">
+                <TableHeader>
+                  <TableHead id="title" isRowHeader>
+                    Title
+                  </TableHead>
+                  <TableHead id="artist">Artist</TableHead>
+                  <TableHead id="drive">Drive</TableHead>
+                  <TableHead id="time">Time</TableHead>
+                  <TableHead id="play" className="text-right">
+                    Play
+                  </TableHead>
+                </TableHeader>
+                <TableBody
+                  renderEmptyState={() => (
+                    <span className="text-sm text-muted-foreground">
+                      No indexed tracks match this filter yet.
+                    </span>
                   )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                >
+                  {tracks.map((track) => (
+                    <TableRow key={track.id} id={String(track.id)}>
+                      <TableCell className="max-w-[220px] truncate font-medium">
+                        {track.title}
+                      </TableCell>
+                      <TableCell className="max-w-[160px] truncate text-muted-foreground">
+                        {track.artist ?? "Unknown"}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {track.drive_key.toUpperCase()}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
+                        {formatDuration(track.duration_seconds)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          type="button"
+                          variant={activeTrackId === track.id ? "default" : "outline"}
+                          size="xs"
+                          onPress={() => setActiveTrackId(track.id)}
+                        >
+                          <PlayIcon />
+                          {activeTrackId === track.id ? "Playing" : "Stream"}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
         </section>
       </div>
     </div>

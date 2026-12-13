@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { LoginForm } from "@/components/auth/login-form";
+import { LoadingScreen } from "@/components/loading-screen";
 import { getAuthBootstrapStatus, getCurrentAdminSession } from "@/lib/auth-dal";
 
 async function LoginContent({
@@ -43,7 +44,7 @@ export default function LoginPage({
       title="Sign in to Mirelune"
       subtitle="Administrator access required for drive scanning and server controls."
     >
-      <Suspense fallback={<div className="py-8 text-center text-xs text-zinc-500">Loading...</div>}>
+      <Suspense fallback={<LoadingScreen />}>
         <LoginContent searchParams={searchParams} />
       </Suspense>
     </AuthShell>

@@ -3,7 +3,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { CheckCircleIcon, XCircleIcon } from "@phosphor-icons/react";
 import { authClient } from "@workspace/auth/client";
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
+import { Button, buttonVariants } from "@workspace/ui/components/button";
+import { Field, FieldLabel } from "@workspace/ui/components/field";
+import { Input } from "@workspace/ui/components/input";
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSeparator,
+  InputOTPSlot,
+} from "@workspace/ui/components/input-otp";
 
 export function ResetPasswordForm({ initialEmail }: { initialEmail: string }) {
   const router = useRouter();
@@ -18,6 +29,11 @@ export function ResetPasswordForm({ initialEmail }: { initialEmail: string }) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (otp.trim().length !== 6) {
+      setErrorMsg("Enter the 6-digit OTP code from your email.");
+      return;
+    }
 
     if (password !== confirmPassword) {
       setErrorMsg("Passwords do not match.");
@@ -53,16 +69,14 @@ export function ResetPasswordForm({ initialEmail }: { initialEmail: string }) {
   if (done) {
     return (
       <div className="flex flex-col gap-4">
-        <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4 text-sm text-emerald-200">
-          <p className="font-semibold">Password updated</p>
-          <p className="mt-1 text-xs text-emerald-200/85">
+        <Alert>
+          <CheckCircleIcon className="text-primary" />
+          <AlertTitle>Password updated</AlertTitle>
+          <AlertDescription>
             Your password has been reset. Redirecting you to Sign In...
-          </p>
-        </div>
-        <Link
-          href="/login"
-          className="w-full rounded-lg bg-emerald-500 px-4 py-2.5 text-center text-sm font-semibold text-zinc-950 hover:bg-emerald-400"
-        >
+          </AlertDescription>
+        </Alert>
+        <Link href="/login" className={buttonVariants({ className: "w-full" })}>
           Go to Sign In
         </Link>
       </div>
@@ -72,48 +86,53 @@ export function ResetPasswordForm({ initialEmail }: { initialEmail: string }) {
   return (
     <div className="flex flex-col gap-5">
       {errorMsg ? (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
-          {errorMsg}
-        </div>
+        <Alert variant="destructive">
+          <XCircleIcon />
+          <AlertTitle>Reset Failed</AlertTitle>
+          <AlertDescription>{errorMsg}</AlertDescription>
+        </Alert>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Email Address
-          </label>
-          <input
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <Field>
+          <FieldLabel htmlFor="reset-email">Email Address</FieldLabel>
+          <Input
+            id="reset-email"
             type="email"
             required
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="admin@example.com"
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            6-Digit Email OTP Code
-          </label>
-          <input
-            type="text"
-            required
-            inputMode="numeric"
+        <Field>
+          <FieldLabel htmlFor="reset-otp">6-Digit Email OTP Code</FieldLabel>
+          <InputOTP
+            id="reset-otp"
             maxLength={6}
             value={otp}
-            onChange={(e) => setOtp(e.target.value)}
-            placeholder="123456"
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2 font-mono text-sm tracking-widest text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
-          />
-        </div>
+            onChange={(val) => setOtp(val.replace(/\D/g, ""))}
+          >
+            <InputOTPGroup>
+              <InputOTPSlot index={0} />
+              <InputOTPSlot index={1} />
+              <InputOTPSlot index={2} />
+            </InputOTPGroup>
+            <InputOTPSeparator />
+            <InputOTPGroup>
+              <InputOTPSlot index={3} />
+              <InputOTPSlot index={4} />
+              <InputOTPSlot index={5} />
+            </InputOTPGroup>
+          </InputOTP>
+        </Field>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            New Password
-          </label>
-          <input
+        <Field>
+          <FieldLabel htmlFor="reset-password">New Password</FieldLabel>
+          <Input
+            id="reset-password"
             type="password"
             required
             minLength={8}
@@ -121,15 +140,13 @@ export function ResetPasswordForm({ initialEmail }: { initialEmail: string }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="At least 8 characters"
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Confirm New Password
-          </label>
-          <input
+        <Field>
+          <FieldLabel htmlFor="reset-confirm-password">Confirm New Password</FieldLabel>
+          <Input
+            id="reset-confirm-password"
             type="password"
             required
             minLength={8}
@@ -137,24 +154,19 @@ export function ResetPasswordForm({ initialEmail }: { initialEmail: string }) {
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Repeat password"
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
           />
-        </div>
+        </Field>
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="mt-1 w-full rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
-        >
+        <Button type="submit" isDisabled={submitting} className="mt-1 w-full">
           {submitting ? "Updating Password..." : "Reset Password"}
-        </button>
+        </Button>
       </form>
 
-      <div className="flex items-center justify-between text-xs text-zinc-400">
-        <Link href="/forgot-password" className="hover:text-zinc-200">
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <Link href="/forgot-password" className="hover:text-foreground">
           Resend OTP
         </Link>
-        <Link href="/login" className="text-emerald-400 hover:underline">
+        <Link href="/login" className="font-medium text-primary hover:underline">
           Back to Sign In
         </Link>
       </div>

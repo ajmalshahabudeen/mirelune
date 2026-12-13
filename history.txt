@@ -47,3 +47,13 @@
   - `mirelune-server-start.bat --no-pause` rebuilt and started all 5 healthy services and synchronized Prisma schema (`11` tables in `mirelune`).
   - Verified live HTTP checks: unauthenticated `/` & `/dashboard` redirect to `/login`, `/api/backend/*` & `/api/admin/users` return `401`, first sign-up gets `admin` + accesses `/dashboard*`, second sign-up gets `banned: true` (`403` before approval), admin approval unbans & grants `admin`, then cleaned up test users (`remaining_users = 0`).
   - `bash -n` passed on both `.sh` launcher scripts.
+
+## 2026-12-13 (@workspace/ui Theme & Component Standardization)
+- Wired `@workspace/ui` (`packages/ui`) into `apps/admin` (`package.json`, `next.config.ts` `transpilePackages`, `app/globals.css` importing `@workspace/ui/globals.css`, `app/layout.tsx` with `Manrope`/`Geist_Mono`, `ThemeProvider`, and `<Toaster />`).
+- Added `apps/admin/components/theme-provider.tsx`, `components/theme-toggle.tsx`, and `components/loading-screen.tsx`.
+- Replaced all hardcoded Tailwind palette classes (`zinc-*`, `emerald-*`, `rose-*`, `amber-*`, `sky-*`, `#ffffff`, `#0a0a0a`) and raw HTML controls (`<button>`, `<input>`, `<select>`, `<table>`, `<label>`) across `components/auth/*`, `components/dashboard-nav.tsx`, `components/admin-dashboard.tsx`, `components/users-manager.tsx`, `components/security-settings.tsx`, and all route `<Suspense>` fallbacks with `@workspace/ui/components/*` (`Card`, `Button`, `Input`, `Field`, `InputOTP`, `Alert`, `Badge`, `Checkbox`, `NativeSelect`, `Progress`, `Separator`, `Spinner`, `Table`) and `@phosphor-icons/react` icons using semantic OKLCH theme tokens.
+- Updated `apps/admin/docs.md`.
+- Verified:
+  - `rg` checks across `apps/admin/app` and `apps/admin/components` found zero custom color classes and zero raw HTML form/table controls.
+  - `bun run lint --filter=admin` (`@workspace/ui:lint` + `admin:lint`, `2/2`) and `bun run build --filter=admin` (`13/13` routes, TypeScript check) passed.
+  - `mirelune-server-start.bat --no-pause` rebuilt `mirelune-admin-web:local` in Kiri and booted all 5 healthy containers; HTTP checks verified HTTP `200` on `/api/health`, `/login`, `/register`, `/forgot-password`, `/reset-password`, compiled OKLCH CSS bundle (`/_next/static/chunks/1hcqy79zaryga.css`, `210112` bytes), and HTTP `307` unauthenticated redirect on `/dashboard`.

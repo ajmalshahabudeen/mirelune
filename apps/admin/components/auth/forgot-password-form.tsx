@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { XCircleIcon } from "@phosphor-icons/react";
 import { authClient } from "@workspace/auth/client";
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
+import { Button } from "@workspace/ui/components/button";
+import { Field, FieldLabel } from "@workspace/ui/components/field";
+import { Input } from "@workspace/ui/components/input";
 
 export function ForgotPasswordForm() {
   const router = useRouter();
@@ -37,41 +42,37 @@ export function ForgotPasswordForm() {
   return (
     <div className="flex flex-col gap-5">
       {errorMsg ? (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
-          {errorMsg}
-        </div>
+        <Alert variant="destructive">
+          <XCircleIcon />
+          <AlertTitle>Reset Request Failed</AlertTitle>
+          <AlertDescription>{errorMsg}</AlertDescription>
+        </Alert>
       ) : null}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Account Email Address
-          </label>
-          <input
+        <Field>
+          <FieldLabel htmlFor="forgot-email">Account Email Address</FieldLabel>
+          <Input
+            id="forgot-email"
             type="email"
             required
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="admin@example.com"
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
           />
-        </div>
+        </Field>
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
-        >
+        <Button type="submit" isDisabled={submitting} className="w-full">
           {submitting ? "Sending 6-Digit OTP..." : "Send Reset OTP via Email"}
-        </button>
+        </Button>
       </form>
 
-      <div className="flex items-center justify-between text-xs text-zinc-400">
-        <Link href="/login" className="hover:text-zinc-200">
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <Link href="/login" className="hover:text-foreground">
           Back to Sign In
         </Link>
-        <Link href="/reset-password" className="text-emerald-400 hover:underline">
+        <Link href="/reset-password" className="font-medium text-primary hover:underline">
           Already have an OTP?
         </Link>
       </div>

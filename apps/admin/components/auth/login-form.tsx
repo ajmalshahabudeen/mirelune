@@ -3,7 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { InfoIcon, KeyIcon, WarningIcon, XCircleIcon } from "@phosphor-icons/react";
 import { authClient } from "@workspace/auth/client";
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
+import { Button, buttonVariants } from "@workspace/ui/components/button";
+import { Field, FieldLabel } from "@workspace/ui/components/field";
+import { Input } from "@workspace/ui/components/input";
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSeparator,
+  InputOTPSlot,
+} from "@workspace/ui/components/input-otp";
+import { Separator } from "@workspace/ui/components/separator";
 
 export function LoginForm({
   isFirstUser,
@@ -62,12 +74,13 @@ export function LoginForm({
     setSubmitting(true);
     setErrorMsg(null);
     try {
+      const cleanCode = twoFactorCode.trim();
       const res = await authClient.twoFactor.verifyTotp({
-        code: twoFactorCode.trim(),
+        code: cleanCode,
       });
       if (res.error) {
         const otpFallback = await authClient.twoFactor.verifyOtp({
-          code: twoFactorCode.trim(),
+          code: cleanCode,
         });
         if (otpFallback.error) {
           setErrorMsg(
@@ -137,137 +150,152 @@ export function LoginForm({
   return (
     <div className="flex flex-col gap-5">
       {isFirstUser ? (
-        <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4 text-xs text-emerald-200">
-          <p className="font-semibold">Initial setup required</p>
-          <p className="mt-1 text-emerald-300/85">
-            No users exist yet. Register the first account to become the Mirelune Administrator.
-          </p>
-          <Link
-            href="/register"
-            className="mt-3 inline-block rounded-lg bg-emerald-500 px-3 py-1.5 font-semibold text-zinc-950 hover:bg-emerald-400"
-          >
-            Create First Admin Account
-          </Link>
-        </div>
+        <Alert className="border-primary/35 bg-primary/5">
+          <WarningIcon className="text-primary" />
+          <AlertTitle>Initial setup required</AlertTitle>
+          <AlertDescription className="gap-3">
+            <span>
+              No users exist yet. Register the first account to become the Mirelune Administrator.
+            </span>
+            <Link
+              href="/register"
+              className={buttonVariants({ size: "sm", className: "w-fit" })}
+            >
+              Create First Admin Account
+            </Link>
+          </AlertDescription>
+        </Alert>
       ) : null}
 
       {errorMsg ? (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
-          {errorMsg}
-        </div>
+        <Alert variant="destructive">
+          <XCircleIcon />
+          <AlertTitle>Authentication Error</AlertTitle>
+          <AlertDescription>{errorMsg}</AlertDescription>
+        </Alert>
       ) : null}
 
       {infoMsg ? (
-        <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3.5 py-2.5 text-xs text-sky-200">
-          {infoMsg}
-        </div>
+        <Alert>
+          <InfoIcon className="text-primary" />
+          <AlertTitle>Verification Required</AlertTitle>
+          <AlertDescription>{infoMsg}</AlertDescription>
+        </Alert>
       ) : null}
 
       {twoFactorRequired ? (
         <form onSubmit={handleVerifyTwoFactor} className="flex flex-col gap-4">
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+          <Field>
+            <FieldLabel htmlFor="login-2fa">
               6-Digit Authenticator or Email Code
-            </label>
-            <input
-              type="text"
-              required
+            </FieldLabel>
+            <InputOTP
+              id="login-2fa"
+              maxLength={6}
               value={twoFactorCode}
-              onChange={(e) => setTwoFactorCode(e.target.value)}
-              placeholder="123456"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 font-mono text-sm tracking-widest text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
-          >
+              onChange={(val) => setTwoFactorCode(val.replace(/\D/g, ""))}
+            >
+              <InputOTPGroup>
+                <InputOTPSlot index={0} />
+                <InputOTPSlot index={1} />
+                <InputOTPSlot index={2} />
+              </InputOTPGroup>
+              <InputOTPSeparator />
+              <InputOTPGroup>
+                <InputOTPSlot index={3} />
+                <InputOTPSlot index={4} />
+                <InputOTPSlot index={5} />
+              </InputOTPGroup>
+            </InputOTP>
+          </Field>
+
+          <Button type="submit" isDisabled={submitting} className="w-full">
             {submitting ? "Verifying..." : "Verify & Enter Dashboard"}
-          </button>
-          <button
+          </Button>
+
+          <Button
             type="button"
-            onClick={handleSendEmailTwoFactorOtp}
-            className="text-xs font-medium text-emerald-400 hover:underline"
+            variant="link"
+            size="sm"
+            onPress={handleSendEmailTwoFactorOtp}
+            className="mx-auto"
           >
             Send 2FA code to email instead
-          </button>
+          </Button>
         </form>
       ) : (
         <form onSubmit={handlePasswordSignIn} className="flex flex-col gap-4">
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-              Email or Username
-            </label>
-            <input
+          <Field>
+            <FieldLabel htmlFor="login-identifier">Email or Username</FieldLabel>
+            <Input
+              id="login-identifier"
               type="text"
               required
               autoComplete="username"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               placeholder="admin@example.com or username"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
             />
-          </div>
+          </Field>
 
-          <div>
-            <div className="mb-1.5 flex items-center justify-between">
-              <label className="text-xs font-medium text-zinc-300">Password</label>
+          <Field>
+            <div className="flex items-center justify-between">
+              <FieldLabel htmlFor="login-password">Password</FieldLabel>
               <Link
                 href="/forgot-password"
-                className="text-xs text-emerald-400 hover:underline"
+                className="text-xs font-medium text-primary hover:underline"
               >
                 Forgot password?
               </Link>
             </div>
-            <input
+            <Input
+              id="login-password"
               type="password"
               required
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
             />
-          </div>
+          </Field>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
-          >
+          <Button type="submit" isDisabled={submitting} className="w-full">
             {submitting ? "Signing in..." : "Sign In"}
-          </button>
+          </Button>
         </form>
       )}
 
       {!twoFactorRequired ? (
-        <div className="flex flex-col gap-2.5 border-t border-zinc-800 pt-4">
-          <button
+        <div className="flex flex-col gap-3">
+          <Separator />
+          <Button
             type="button"
-            disabled={submitting}
-            onClick={handlePasskeySignIn}
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-200 transition hover:border-zinc-500 disabled:opacity-50"
+            variant="outline"
+            isDisabled={submitting}
+            onPress={handlePasskeySignIn}
+            className="w-full"
           >
+            <KeyIcon />
             Sign in with Passkey
-          </button>
+          </Button>
 
           {hasGoogleOAuth ? (
-            <button
+            <Button
               type="button"
-              disabled={submitting}
-              onClick={handleGoogleSignIn}
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-200 transition hover:border-zinc-500 disabled:opacity-50"
+              variant="outline"
+              isDisabled={submitting}
+              onPress={handleGoogleSignIn}
+              className="w-full"
             >
               Continue with Google
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
 
-      <p className="text-center text-xs text-zinc-400">
+      <p className="text-center text-xs text-muted-foreground">
         {isFirstUser ? "Setting up for the first time? " : "Need admin access? "}
-        <Link href="/register" className="font-medium text-emerald-400 hover:underline">
+        <Link href="/register" className="font-medium text-primary hover:underline">
           {isFirstUser ? "Register first admin" : "Request an account"}
         </Link>
       </p>

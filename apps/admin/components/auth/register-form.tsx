@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { InfoIcon, WarningIcon, XCircleIcon } from "@phosphor-icons/react";
 import { authClient } from "@workspace/auth/client";
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
+import { Button, buttonVariants } from "@workspace/ui/components/button";
+import { Field, FieldLabel } from "@workspace/ui/components/field";
+import { Input } from "@workspace/ui/components/input";
 
 export function RegisterForm({ isFirstUser }: { isFirstUser: boolean }) {
   const router = useRouter();
@@ -74,18 +79,18 @@ export function RegisterForm({ isFirstUser }: { isFirstUser: boolean }) {
   if (pendingApproval) {
     return (
       <div className="flex flex-col gap-4">
-        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-sm text-amber-200">
-          <p className="font-semibold">Account pending administrator approval</p>
-          <p className="mt-1.5 text-xs leading-relaxed text-amber-200/85">
+        <Alert>
+          <WarningIcon className="text-primary" />
+          <AlertTitle>Account pending administrator approval</AlertTitle>
+          <AlertDescription>
             Your registration has been saved, but an existing Mirelune administrator must approve
-            your account and grant the <code className="rounded bg-black/30 px-1">admin</code> role
-            in <code className="rounded bg-black/30 px-1">/dashboard/users</code> before you can
-            sign in.
-          </p>
-        </div>
+            your account and grant the <code className="rounded bg-muted px-1">admin</code> role in{" "}
+            <code className="rounded bg-muted px-1">/dashboard/users</code> before you can sign in.
+          </AlertDescription>
+        </Alert>
         <Link
           href="/login"
-          className="w-full rounded-lg bg-zinc-800 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-zinc-700"
+          className={buttonVariants({ variant: "secondary", className: "w-full" })}
         >
           Back to Sign In
         </Link>
@@ -95,86 +100,69 @@ export function RegisterForm({ isFirstUser }: { isFirstUser: boolean }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <div
-        className={`rounded-xl border p-3.5 text-xs ${
-          isFirstUser
-            ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
-            : "border-amber-500/35 bg-amber-500/10 text-amber-200"
-        }`}
-      >
-        {isFirstUser ? (
-          <>
-            <p className="font-semibold">First-Time Setup</p>
-            <p className="mt-1 opacity-90">
-              This first account automatically receives the <strong>admin</strong> role and full
-              dashboard access.
-            </p>
-          </>
-        ) : (
-          <>
-            <p className="font-semibold">Admin Approval Required</p>
-            <p className="mt-1 opacity-90">
-              An administrator already exists. New sign-ups stay locked until an admin approves and
-              promotes your account.
-            </p>
-          </>
-        )}
-      </div>
+      <Alert className={isFirstUser ? "border-primary/35 bg-primary/5" : undefined}>
+        {isFirstUser ? <InfoIcon className="text-primary" /> : <WarningIcon className="text-primary" />}
+        <AlertTitle>
+          {isFirstUser ? "First-Time Setup" : "Admin Approval Required"}
+        </AlertTitle>
+        <AlertDescription>
+          {isFirstUser
+            ? "This first account automatically receives the admin role and full dashboard access."
+            : "An administrator already exists. New sign-ups stay locked until an admin approves and promotes your account."}
+        </AlertDescription>
+      </Alert>
 
       {errorMsg ? (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
-          {errorMsg}
-        </div>
+        <Alert variant="destructive">
+          <XCircleIcon />
+          <AlertTitle>Registration Failed</AlertTitle>
+          <AlertDescription>{errorMsg}</AlertDescription>
+        </Alert>
       ) : null}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Full Name
-          </label>
-          <input
+        <Field>
+          <FieldLabel htmlFor="register-name">Full Name</FieldLabel>
+          <Input
+            id="register-name"
             type="text"
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Ajmal"
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Username <span className="text-zinc-500">(optional)</span>
-          </label>
-          <input
+        <Field>
+          <FieldLabel htmlFor="register-username">
+            Username <span className="text-muted-foreground font-normal">(optional)</span>
+          </FieldLabel>
+          <Input
+            id="register-username"
             type="text"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="ajmal"
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Email Address
-          </label>
-          <input
+        <Field>
+          <FieldLabel htmlFor="register-email">Email Address</FieldLabel>
+          <Input
+            id="register-email"
             type="email"
             required
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Password
-          </label>
-          <input
+        <Field>
+          <FieldLabel htmlFor="register-password">Password</FieldLabel>
+          <Input
+            id="register-password"
             type="password"
             required
             minLength={8}
@@ -182,15 +170,13 @@ export function RegisterForm({ isFirstUser }: { isFirstUser: boolean }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="At least 8 characters"
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Confirm Password
-          </label>
-          <input
+        <Field>
+          <FieldLabel htmlFor="register-confirm-password">Confirm Password</FieldLabel>
+          <Input
+            id="register-confirm-password"
             type="password"
             required
             minLength={8}
@@ -198,26 +184,21 @@ export function RegisterForm({ isFirstUser }: { isFirstUser: boolean }) {
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Repeat password"
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
           />
-        </div>
+        </Field>
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="mt-1 w-full rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
-        >
+        <Button type="submit" isDisabled={submitting} className="mt-1 w-full">
           {submitting
             ? "Creating account..."
             : isFirstUser
               ? "Create Administrator Account"
               : "Submit Access Request"}
-        </button>
+        </Button>
       </form>
 
-      <p className="text-center text-xs text-zinc-400">
+      <p className="text-center text-xs text-muted-foreground">
         Already have an approved account?{" "}
-        <Link href="/login" className="font-medium text-emerald-400 hover:underline">
+        <Link href="/login" className="font-medium text-primary hover:underline">
           Sign in
         </Link>
       </p>

@@ -1,6 +1,33 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import {
+  CheckCircleIcon,
+  TrashIcon,
+  UserPlusIcon,
+  UsersIcon,
+  XCircleIcon,
+} from "@phosphor-icons/react";
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
+import { Badge } from "@workspace/ui/components/badge";
+import { Button } from "@workspace/ui/components/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card";
+import { Input } from "@workspace/ui/components/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/table";
+import { LoadingScreen } from "@/components/loading-screen";
 
 interface UserRecord {
   id: string;
@@ -130,192 +157,187 @@ export function UsersManager() {
   const pendingCount = users.filter((u) => u.banned || u.role !== "admin").length;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
-      <header className="flex flex-col gap-2 border-b border-zinc-800 pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10 text-foreground">
+      <header className="flex flex-col gap-2 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-400">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
             Access Control
           </p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-white">
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight">
             Users &amp; Admin Approvals
           </h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-muted-foreground">
             Approve pending sign-ups into the admin role or directly create administrator accounts.
           </p>
         </div>
-        <div className="text-xs">
-          <span
-            className={`rounded-full border px-3 py-1 font-medium ${
-              pendingCount > 0
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
-                : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-            }`}
-          >
-            {pendingCount} Pending Approval
-          </span>
-        </div>
+        <Badge variant={pendingCount > 0 ? "secondary" : "default"}>
+          {pendingCount} Pending Approval
+        </Badge>
       </header>
 
       {errorMsg ? (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
-          {errorMsg}
-        </div>
+        <Alert variant="destructive">
+          <XCircleIcon />
+          <AlertTitle>Action Failed</AlertTitle>
+          <AlertDescription>{errorMsg}</AlertDescription>
+        </Alert>
       ) : null}
 
       {feedback ? (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
-          {feedback}
-        </div>
+        <Alert>
+          <CheckCircleIcon className="text-primary" />
+          <AlertTitle>Updated</AlertTitle>
+          <AlertDescription>{feedback}</AlertDescription>
+        </Alert>
       ) : null}
 
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-        <h2 className="text-lg font-semibold text-white">Create Administrator</h2>
-        <p className="mt-1 text-xs text-zinc-400">
-          Add an already-approved admin directly without waiting for a self-registration request.
-        </p>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <UserPlusIcon className="text-primary" />
+            Create Administrator
+          </CardTitle>
+          <CardDescription>
+            Add an already-approved admin directly without waiting for a self-registration request.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleCreateAdmin} className="grid gap-3 sm:grid-cols-5">
+            <Input
+              type="text"
+              required
+              placeholder="Full Name"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+            />
+            <Input
+              type="text"
+              placeholder="Username (optional)"
+              value={newUsername}
+              onChange={(e) => setNewUsername(e.target.value)}
+            />
+            <Input
+              type="email"
+              required
+              placeholder="Email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+            />
+            <Input
+              type="password"
+              required
+              minLength={8}
+              placeholder="Password (8+ chars)"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+            <Button type="submit" isDisabled={creating}>
+              <UserPlusIcon />
+              {creating ? "Adding..." : "Add Admin"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
 
-        <form onSubmit={handleCreateAdmin} className="mt-4 grid gap-3 sm:grid-cols-5">
-          <input
-            type="text"
-            required
-            placeholder="Full Name"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white placeholder:text-zinc-500"
-          />
-          <input
-            type="text"
-            placeholder="Username (optional)"
-            value={newUsername}
-            onChange={(e) => setNewUsername(e.target.value)}
-            className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white placeholder:text-zinc-500"
-          />
-          <input
-            type="email"
-            required
-            placeholder="Email"
-            value={newEmail}
-            onChange={(e) => setNewEmail(e.target.value)}
-            className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white placeholder:text-zinc-500"
-          />
-          <input
-            type="password"
-            required
-            minLength={8}
-            placeholder="Password (8+ chars)"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white placeholder:text-zinc-500"
-          />
-          <button
-            type="submit"
-            disabled={creating}
-            className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
-          >
-            {creating ? "Adding..." : "Add Admin"}
-          </button>
-        </form>
-      </section>
-
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-        <h2 className="text-lg font-semibold text-white">Accounts ({users.length})</h2>
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-zinc-800 text-xs uppercase text-zinc-500">
-                <th className="py-2.5 pr-4">User</th>
-                <th className="py-2.5 pr-4">Username</th>
-                <th className="py-2.5 pr-4">Role</th>
-                <th className="py-2.5 pr-4">Status</th>
-                <th className="py-2.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-800/70">
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="py-6 text-center text-zinc-500">
-                    Loading accounts...
-                  </td>
-                </tr>
-              ) : users.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-6 text-center text-zinc-500">
-                    No users found.
-                  </td>
-                </tr>
-              ) : (
-                users.map((u) => {
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <UsersIcon className="text-primary" />
+            Accounts ({users.length})
+          </CardTitle>
+          <CardDescription>Manage admin privileges and account approvals</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <LoadingScreen label="Loading accounts..." />
+          ) : (
+            <Table aria-label="Registered accounts">
+              <TableHeader>
+                <TableHead id="user" isRowHeader>
+                  User
+                </TableHead>
+                <TableHead id="username">Username</TableHead>
+                <TableHead id="role">Role</TableHead>
+                <TableHead id="status">Status</TableHead>
+                <TableHead id="actions" className="text-right">
+                  Actions
+                </TableHead>
+              </TableHeader>
+              <TableBody
+                renderEmptyState={() => (
+                  <span className="text-sm text-muted-foreground">No users found.</span>
+                )}
+              >
+                {users.map((u) => {
                   const isSelf = u.id === currentUserId;
                   const isPending = u.banned || u.role !== "admin";
                   return (
-                    <tr key={u.id} className="hover:bg-zinc-950/50">
-                      <td className="py-3 pr-4">
-                        <p className="font-medium text-white">
-                          {u.name} {isSelf ? <span className="text-xs text-emerald-400">(You)</span> : null}
-                        </p>
-                        <p className="text-xs text-zinc-400">{u.email}</p>
-                      </td>
-                      <td className="py-3 pr-4 font-mono text-xs text-zinc-400">
+                    <TableRow key={u.id} id={u.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-2 font-medium">
+                          <span>{u.name}</span>
+                          {isSelf ? <Badge variant="secondary">You</Badge> : null}
+                        </div>
+                        <p className="text-xs text-muted-foreground">{u.email}</p>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
                         {u.username || "—"}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-xs text-zinc-200">
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="font-mono">
                           {u.role || "user"}
-                        </span>
-                      </td>
-                      <td className="py-3 pr-4">
-                        {isPending ? (
-                          <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-300">
-                            {u.banReason || "Pending Approval"}
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
-                            Approved Admin
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 text-right">
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={isPending ? "secondary" : "default"}>
+                          {isPending ? u.banReason || "Pending Approval" : "Approved Admin"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
                         <div className="inline-flex items-center gap-2">
                           {isPending ? (
-                            <button
+                            <Button
                               type="button"
-                              disabled={busyId === u.id}
-                              onClick={() => runUserAction("approve", u.id)}
-                              className="rounded-lg bg-emerald-500 px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+                              size="xs"
+                              isDisabled={busyId === u.id}
+                              onPress={() => runUserAction("approve", u.id)}
                             >
                               Approve &amp; Grant Admin
-                            </button>
+                            </Button>
                           ) : !isSelf ? (
-                            <button
+                            <Button
                               type="button"
-                              disabled={busyId === u.id}
-                              onClick={() => runUserAction("revoke", u.id)}
-                              className="rounded-lg border border-amber-500/40 px-3 py-1 text-xs font-medium text-amber-300 hover:bg-amber-500/10 disabled:opacity-50"
+                              variant="outline"
+                              size="xs"
+                              isDisabled={busyId === u.id}
+                              onPress={() => runUserAction("revoke", u.id)}
                             >
                               Revoke
-                            </button>
+                            </Button>
                           ) : null}
 
                           {!isSelf ? (
-                            <button
+                            <Button
                               type="button"
-                              disabled={busyId === u.id}
-                              onClick={() => runUserAction("delete", u.id)}
-                              className="rounded-lg border border-rose-500/40 px-3 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/10 disabled:opacity-50"
+                              variant="destructive"
+                              size="xs"
+                              isDisabled={busyId === u.id}
+                              onPress={() => runUserAction("delete", u.id)}
                             >
+                              <TrashIcon />
                               Delete
-                            </button>
+                            </Button>
                           ) : null}
                         </div>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

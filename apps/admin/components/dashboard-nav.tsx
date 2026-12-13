@@ -3,8 +3,12 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
+import { DiscIcon, SignOutIcon } from "@phosphor-icons/react";
 import { authClient } from "@workspace/auth/client";
+import { Badge } from "@workspace/ui/components/badge";
+import { Button, buttonVariants } from "@workspace/ui/components/button";
 import type { AdminUserSummary } from "@/lib/auth-dal";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Scanner & Drives" },
@@ -29,12 +33,12 @@ export function DashboardNav({ user }: { user: AdminUserSummary }) {
   }
 
   return (
-    <nav className="border-b border-zinc-800 bg-zinc-950/90 backdrop-blur">
+    <nav className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-3.5">
         <div className="flex flex-wrap items-center gap-6">
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-            <span className="text-sm font-semibold tracking-wide text-white">
+          <Link href="/dashboard" className="flex items-center gap-2 text-foreground">
+            <DiscIcon className="size-5 text-primary" />
+            <span className="text-sm font-semibold tracking-wide">
               Mirelune Admin
             </span>
           </Link>
@@ -49,11 +53,10 @@ export function DashboardNav({ user }: { user: AdminUserSummary }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                    active
-                      ? "bg-zinc-800 text-white"
-                      : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
-                  }`}
+                  className={buttonVariants({
+                    variant: active ? "secondary" : "ghost",
+                    size: "sm",
+                  })}
                 >
                   {item.label}
                 </Link>
@@ -62,22 +65,25 @@ export function DashboardNav({ user }: { user: AdminUserSummary }) {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <div className="hidden text-right sm:block">
-            <p className="text-xs font-medium text-zinc-200">{user.name}</p>
-            <p className="text-[11px] text-zinc-500">{user.email}</p>
+            <p className="text-xs font-medium text-foreground">{user.name}</p>
+            <p className="text-[11px] text-muted-foreground">{user.email}</p>
           </div>
-          <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-emerald-300">
+          <Badge variant="outline" className="uppercase">
             {user.role}
-          </span>
-          <button
+          </Badge>
+          <ThemeToggle />
+          <Button
             type="button"
-            disabled={signingOut}
-            onClick={handleSignOut}
-            className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-white disabled:opacity-50"
+            variant="outline"
+            size="sm"
+            isDisabled={signingOut}
+            onPress={handleSignOut}
           >
+            <SignOutIcon />
             {signingOut ? "Signing out..." : "Sign Out"}
-          </button>
+          </Button>
         </div>
       </div>
     </nav>

@@ -1,4 +1,11 @@
 import type { ReactNode } from "react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card";
 
 export function AuthShell({
   title,
@@ -10,19 +17,19 @@ export function AuthShell({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4 py-12 text-zinc-100">
-      <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900/75 p-7 shadow-2xl">
-        <div className="mb-6">
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-400">
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12 text-foreground">
+      <Card className="w-full max-w-md shadow-xl">
+        <CardHeader className="gap-1.5 pb-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">
             Mirelune Admin
           </p>
-          <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-white">
+          <CardTitle className="text-2xl font-semibold tracking-tight">
             {title}
-          </h1>
-          <p className="mt-1 text-sm text-zinc-400">{subtitle}</p>
-        </div>
-        {children}
-      </div>
+          </CardTitle>
+          <CardDescription>{subtitle}</CardDescription>
+        </CardHeader>
+        <CardContent className="pt-2">{children}</CardContent>
+      </Card>
     </div>
   );
 }
