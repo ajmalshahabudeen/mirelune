@@ -146,6 +146,7 @@ services:
       - mirelune_storage:/storage
     networks:
       - mirelune_internal
+      - mirelune_edge
     depends_on:
       postgres:
         condition: service_healthy

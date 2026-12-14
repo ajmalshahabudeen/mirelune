@@ -1,4 +1,7 @@
+FROM node:22-bookworm-slim AS js-runtime
 FROM python:3.12-slim
+
+COPY --from=js-runtime /usr/local/bin/node /usr/local/bin/node
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -9,6 +12,7 @@ WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
+    ffmpeg \
     libpq5 \
     procps \
     && rm -rf /var/lib/apt/lists/*

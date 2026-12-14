@@ -16,6 +16,8 @@ from sqlalchemy import (
     String,
     Text,
     create_engine,
+    func,
+    select,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -50,6 +52,35 @@ class ScanJob(Base):
     )
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class DownloadSetting(Base):
+    """Only the authenticated dashboard writes the selected drive key."""
+
+    __tablename__ = "download_settings"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    destination: Mapped[str] = mapped_column(String(32))
+
+
+class MusicDownload(Base):
+    """One independently recoverable worker task per selected song."""
+
+    __tablename__ = "music_downloads"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    video_id: Mapped[str] = mapped_column(String(11))
+    title: Mapped[str] = mapped_column(Text)
+    artist: Mapped[str | None] = mapped_column(Text)
+    destination: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16), default="queued")
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+    track_id: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True,
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class Track(Base):
@@ -99,6 +130,12 @@ class DisabledTrackFolder(Base):
     __tablename__ = "disabled_track_folders"
 
     path: Mapped[str] = mapped_column(Text, primary_key=True)
+
+
+def hidden_track():
+    """Match only the exact parent of a mounted file or S3 key."""
+    parent = func.regexp_replace(Track.file_path, "/[^/]*$", "")
+    return parent.in_(select(DisabledTrackFolder.path))
 
 
 class StorageSetting(Base):

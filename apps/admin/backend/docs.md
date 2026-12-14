@@ -10,6 +10,21 @@ Like the existing mobile upload endpoint, drive uploads are accessible to client
 
 Run the isolated upload tests from the admin directory with `Get-Content -Raw backend/tests/test_uploads.py | docker compose run --rm --no-deps -T api python - -v`.
 
+## Music downloader
+
+On mobile, open **Settings → Download music online**. Paste a YouTube, YouTube Music or youtu.be link, review the preview and confirm the selection. A link containing a playlist ID opens the playlist. Remove the `list` parameter to review just the video. Downloads continue on the server when the app closes. Download history is shared by clients connected to that server.
+
+In **Admin → Settings → Music downloader**, choose a writable drive, the persistent server volume, or the active S3/R2 bucket. The default folder is `C:\merlune\downalods` on Windows or `/merlune/downalods` on Linux. The startup scripts map those roots to `/drives/c` and `/drives/root`. With neither mount present, Compose uses `/storage/merlune/downalods`. A configured drive must be available at confirmation and save time. S3 uses the existing upload prefix. Changing the destination leaves earlier files in place.
+
+Rebuild the API, worker and dashboard images after upgrading. FastAPI creates the two downloader tables on startup. The Python image includes `yt-dlp[default]`, Node and FFmpeg. For native development install `requirements.txt` and put Node 22+, FFmpeg and ffprobe on the PATH. Both the API and worker need internet access.
+
+- `POST /api/downloads/analyze` takes `{"url":"…"}`. It stores the available, unique song choices in Redis for 30 minutes. The limit is 500 playlist entries and 20 analyses per client IP per minute.
+- `POST /api/downloads` takes `{"preview_id":"…","video_ids":["…"]}`. Each preview can be confirmed once. Up to 500 songs may be pending at a time. Each Dramatiq job extracts one M4A in its own temporary directory, applies the upload size limit, and commits its history entry with the library track.
+- `GET /api/downloads?limit=50&offset=0` returns the active queue on the first page and paginated history. The existing `/ws` connection carries `download.progress`, `downloads.updated` and `tracks.updated` events.
+- `GET /api/settings/downloads` lists available targets. Only the signed-in dashboard can change the drive key through `PUT /api/admin/downloads`. Like uploads, the mobile endpoints use the trusted server network. Restrict access before exposing FastAPI to the internet.
+
+Run `Get-Content -Raw backend/tests/test_downloads.py | docker compose run --rm --no-deps -T api python - -v` from the admin directory in PowerShell. Tests use temporary PostgreSQL tables, generated audio and a simulated S3 client.
+
 ## Folder visibility
 
 `disabled_track_folders` holds exact parent paths for local files and S3 keys. The scanner keeps indexing all folders. PostgreSQL notifies connected clients when the set changes. Track queries apply visibility before searching, sorting and pagination. Stream requests for hidden tracks return 404. Clients that cache playlists can request `include_hidden_ids=true` on the first page to filter saved entries without deleting them.

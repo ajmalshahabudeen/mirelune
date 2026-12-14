@@ -21,6 +21,15 @@ const MAX_RETRY_DELAY_MS = 15000;
 const CONNECT_TIMEOUT_MS = 5000;
 
 class MobileRealtimeSync {
+  private downloadListeners = new Set<(event: RealtimeServerEvent) => void>();
+
+  subscribeDownloads(listener: (event: RealtimeServerEvent) => void) {
+    this.downloadListeners.add(listener);
+    return () => {
+      this.downloadListeners.delete(listener);
+    };
+  }
+
   private socket: WebSocket | null = null;
   private currentBaseUrl: string | null = null;
   private intentionalClose = false;
@@ -202,6 +211,9 @@ class MobileRealtimeSync {
   }
 
   private handleEvent(ev: RealtimeServerEvent): void {
+    if (ev.type === 'download.progress' || ev.type === 'downloads.updated' || ev.type === 'hello') {
+      for (const listener of this.downloadListeners) listener(ev);
+    }
     if (ev.type === 'heartbeat' || ev.type === 'pong') {
       return;
     }

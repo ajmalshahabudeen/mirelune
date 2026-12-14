@@ -208,6 +208,7 @@ export default function RootLayout() {
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="upload" options={{ headerShown: false }} />
+          <Stack.Screen name="download" options={{ headerShown: false }} />
           <Stack.Screen
             name="player"
             options={{

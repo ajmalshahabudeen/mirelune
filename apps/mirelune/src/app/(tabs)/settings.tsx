@@ -153,12 +153,18 @@ export default function SettingsScreen() {
     <SafeAreaView edges={['top']} style={styles.container}>
       <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomPad }]}>
         <View style={styles.pageHeader}>
-          <View style={styles.cardTitleRow}>
-            <Text style={styles.pageTitle}>Settings</Text>
+          <Text style={styles.pageTitle}>Settings</Text>
+          <View style={styles.musicActions}>
             <Link href="/upload" asChild>
               <Pressable accessibilityLabel="Upload songs" style={styles.uploadButton}>
                 <Ionicons name="cloud-upload-outline" size={18} color={Palette.primary} />
                 <Text style={styles.uploadLabel}>Upload songs</Text>
+              </Pressable>
+            </Link>
+            <Link href="/download" asChild>
+              <Pressable accessibilityLabel="Download music online" style={styles.uploadButton}>
+                <Ionicons name="cloud-download-outline" size={18} color={Palette.primary} />
+                <Text style={styles.uploadLabel}>Download music online</Text>
               </Pressable>
             </Link>
           </View>
@@ -595,6 +601,7 @@ const styles = StyleSheet.create({
     gap: 4,
     marginBottom: 4,
   },
+  musicActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 8 },
   uploadButton: {
     flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 13,
     minHeight: 42, borderRadius: 22, backgroundColor: Palette.primarySoft,

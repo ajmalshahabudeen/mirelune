@@ -186,6 +186,31 @@ model ScanJob {
   @@map("scan_jobs")
 }
 
+model DownloadSetting {
+  id          String @id @db.VarChar(32)
+  destination String @db.VarChar(32)
+
+  @@map("download_settings")
+}
+
+model MusicDownload {
+  id          String    @id @db.VarChar(32)
+  video_id    String    @db.VarChar(11)
+  title       String    @db.Text
+  artist      String?   @db.Text
+  destination String    @db.VarChar(32)
+  status      String    @db.VarChar(16)
+  progress    Int
+  error       String?   @db.Text
+  track_id    Int?
+  created_at  DateTime  @db.Timestamptz(6)
+  finished_at DateTime? @db.Timestamptz(6)
+
+  @@index([created_at], map: "ix_music_downloads_created_at")
+  @@index([finished_at], map: "ix_music_downloads_finished_at")
+  @@map("music_downloads")
+}
+
 model Track {
   id               Int      @id @default(autoincrement())
   file_path        String   @unique(map: "ix_tracks_file_path") @db.Text

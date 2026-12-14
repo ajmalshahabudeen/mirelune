@@ -104,8 +104,8 @@ class UploadTests(unittest.TestCase):
                 upload_tracks([sample()], "s3", self.db)
             cfg.is_active = True
             with patch("app.main.create_s3_client"), patch(
-                "app.main.build_unique_s3_key", return_value="music/intro.wav"
-            ), patch("app.main.upload_file_to_s3") as send:
+                "app.uploads.build_unique_s3_key", return_value="music/intro.wav"
+            ), patch("app.uploads.upload_file_to_s3") as send:
                 result = upload_tracks([sample()], "s3", self.db)
                 send.assert_called_once()
                 self.assertEqual(result["uploaded"][0]["file_path"], "s3://demo/music/intro.wav")

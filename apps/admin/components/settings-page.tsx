@@ -9,6 +9,7 @@ import {
   CloudArrowUpIcon,
   CloudCheckIcon,
   DatabaseIcon,
+  DownloadSimpleIcon,
   FolderOpenIcon,
   HardDrivesIcon,
   InfoIcon,
@@ -93,6 +94,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import { toast } from "sonner";
 import { LoadingScreen } from "@/components/loading-screen";
 import { IndexedFolders } from "@/components/indexed-folders";
+import { DownloadSettingsCard } from "@/components/download-settings";
 import { MireluneLogo } from "@/components/mirelune-logo";
 import { useRealtime } from "@/components/realtime-provider";
 
@@ -136,7 +138,7 @@ interface TestResultDto {
   error?: string;
 }
 
-type SettingsTabKey = "indexing" | "folders" | "s3" | "realtime";
+type SettingsTabKey = "indexing" | "folders" | "s3" | "downloads" | "realtime";
 
 const PROVIDER_PRESETS = [
   {
@@ -170,7 +172,7 @@ const PROVIDER_PRESETS = [
 ] as const;
 
 function normalizeTab(value?: string | null): SettingsTabKey {
-  if (value === "folders" || value === "s3" || value === "realtime") return value;
+  if (value === "folders" || value === "s3" || value === "downloads" || value === "realtime") return value;
   return "indexing";
 }
 
@@ -501,11 +503,19 @@ export function SettingsPage({ initialTab = "indexing" }: { initialTab?: string 
             <CloudArrowUpIcon />
             S3 / R2 Storage
           </TabsTrigger>
+          <TabsTrigger id="downloads">
+            <DownloadSimpleIcon />
+            Music downloader
+          </TabsTrigger>
           <TabsTrigger id="realtime">
             <PlugsConnectedIcon />
             Realtime WebSocket
           </TabsTrigger>
         </TabsList>
+
+        <TabsContent id="downloads">
+          <DownloadSettingsCard />
+        </TabsContent>
 
         <TabsContent id="folders">
           <IndexedFolders />

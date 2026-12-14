@@ -6,7 +6,6 @@ import logging
 import mimetypes
 import shutil
 import tempfile
-import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -32,19 +31,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, desc, func, or_, select, text
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .db import (
-    DisabledTrackFolder, ScanJob, SessionLocal, StorageSetting, Track, get_db, init_db_with_retry,
+    ScanJob, SessionLocal, StorageSetting, Track, get_db, hidden_track as _hidden_track, init_db_with_retry,
 )
+from .download_routes import router as download_router
 from .drives import append_s3_drive_info, discover_mounted_drives
 from .realtime import publish_event, realtime_hub
 from .s3_storage import (
     AUDIO_MIME_FALLBACKS,
     EffectiveS3Config,
-    build_unique_s3_key,
     create_s3_client,
     delete_s3_object,
     encrypt_secret,
@@ -56,11 +54,9 @@ from .s3_storage import (
     sanitize_filename,
     serialize_s3_config,
     test_s3_connection,
-    upload_file_to_s3,
 )
-from .scanner import extract_audio_tags
 from .tasks import clear_scan_snapshots, scan_drives_task
-from .uploads import local_upload_directory, save_local_audio
+from .uploads import local_upload_directory, store_audio
 
 logging.basicConfig(
     level=logging.INFO,
@@ -141,6 +137,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.include_router(download_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -217,13 +214,6 @@ def _parse_byte_range(range_header: str | None, file_size: int) -> tuple[int, in
     if start < 0 or start >= file_size or end < start:
         raise HTTPException(status_code=416, detail="Requested range not satisfiable")
     return start, min(end, file_size - 1)
-
-
-def _hidden_track():
-    # Scanner paths use '/' for mounted drives, local storage and s3://bucket/key.
-    # Match the exact parent, so child folders and similarly named folders are independent.
-    parent = func.regexp_replace(Track.file_path, "/[^/]*$", "")
-    return parent.in_(select(DisabledTrackFolder.path))
 
 
 def _build_hello_snapshot() -> dict[str, object]:
@@ -599,7 +589,6 @@ def upload_tracks(
             continue
 
         tmp_path: Path | None = None
-        local_path: Path | None = None
         try:
             fd, tmp_name = tempfile.mkstemp(prefix="mirelune-upload-", suffix=ext)
             tmp_path = Path(tmp_name)
@@ -630,63 +619,13 @@ def upload_tracks(
                 },
             )
 
-            parsed = extract_audio_tags(tmp_path, fallback_title=Path(original_name).stem)
-            content_type = resolve_audio_mime(original_name, upload.content_type)
-            s3_key = None
-            if cfg and s3_client:
-                s3_key = build_unique_s3_key(s3_client, cfg, original_name)
-                upload_file_to_s3(cfg, tmp_path, s3_key, content_type)
-                file_uri = f"s3://{cfg.bucket}/{s3_key}"
-                modified_ns = time.time_ns()
-            else:
-                if parsed.duration_seconds is None and parsed.sample_rate is None:
-                    raise ValueError("Could not read audio data in this file")
-                local_path = save_local_audio(directory, tmp_path, original_name, written)
-                file_uri = str(local_path)
-                modified_ns = local_path.stat().st_mtime_ns
-
-            now = datetime.now(timezone.utc)
-            row = {
-                "file_path": file_uri,
-                "storage_backend": "s3" if cfg else "local",
-                "drive_key": destination,
-                "s3_bucket": cfg.bucket if cfg else None,
-                "s3_key": s3_key,
-                "content_type": content_type,
-                "file_name": original_name,
-                "extension": ext,
-                "size_bytes": written,
-                "mtime_ns": modified_ns,
-                "title": parsed.title,
-                "artist": parsed.artist,
-                "album": parsed.album,
-                "album_artist": parsed.album_artist,
-                "genre": parsed.genre,
-                "track_number": parsed.track_number,
-                "duration_seconds": parsed.duration_seconds,
-                "bitrate": parsed.bitrate,
-                "sample_rate": parsed.sample_rate,
-                "discovered_at": now,
-                "updated_at": now,
-            }
-            stmt = insert(Track).values([row])
-            upsert_stmt = stmt.on_conflict_do_update(
-                index_elements=[Track.file_path],
-                set_={
-                    k: getattr(stmt.excluded, k)
-                    for k in row
-                    if k not in ("file_path", "discovered_at")
-                },
-            ).returning(Track)
-
-            saved_track = db.scalars(upsert_stmt).one()
-            serialized = _serialize_track(saved_track)
-            db.commit()
+            with store_audio(
+                db, tmp_path, original_name, destination, directory, cfg,
+                content_type=upload.content_type, s3_client=s3_client,
+            ) as track:
+                serialized = _serialize_track(track)
             uploaded_tracks.append(serialized)
         except Exception as exc:
-            db.rollback()
-            if local_path is not None:
-                local_path.unlink(missing_ok=True)
             logger.warning("Upload failed for %s: %s", original_name, exc)
             errors.append({"file_name": original_name, "error": str(exc)})
         finally:

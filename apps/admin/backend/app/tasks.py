@@ -23,6 +23,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from .config import get_settings
 from .db import ScanJob, SessionLocal, Track, init_db_with_retry
+from .downloads import run_download
 from .drives import discover_mounted_drives
 from .realtime import publish_event
 from .s3_storage import (
@@ -52,6 +53,11 @@ redis_broker = RedisBroker(
     ],
 )
 dramatiq.set_broker(redis_broker)
+
+
+@dramatiq.actor(queue_name="downloads", time_limit=30 * 60 * 1000, max_retries=2)
+def download_song_task(job_id: str) -> None:
+    run_download(job_id)
 
 
 def _get_redis_client() -> redis.Redis:
