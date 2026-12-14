@@ -186,6 +186,7 @@ export function MusicLibrary() {
   const loadLibrary = useCallback(async () => {
     try {
       const params = new URLSearchParams({
+        include_hidden_ids: "true",
         limit: String(pageSize),
         offset: String(pageIndex * pageSize),
         sort: sortBy,
@@ -227,7 +228,11 @@ export function MusicLibrary() {
         total?: number;
         formats?: string[];
         tracks?: TrackItem[];
+        hidden_ids?: number[];
       };
+      setActiveTrack((track) => (track && data.hidden_ids?.includes(track.id) ? null : track));
+      const lastPage = Math.max(0, Math.ceil((data.total ?? 0) / pageSize) - 1);
+      if (pageIndex > lastPage) setPageIndex(lastPage);
       setTotal(data.total ?? 0);
       setFormats(data.formats ?? []);
       setTracks(data.tracks ?? []);

@@ -2,6 +2,12 @@
 
 This folder houses the **Mirelune Admin** control plane (Next.js 16.5.1), its Kiri/Docker container orchestration files, Better Auth authentication & user approval portal, and the Python FastAPI + Dramatiq music-indexing backend.
 
+## Indexed folders and playback
+
+Open **Settings → Folders** to search the complete index and switch individual directories on or off. Each directory counts its direct songs. Subfolders, drives and S3 prefixes have separate switches. The authenticated `/api/admin/folders` route saves disabled paths in PostgreSQL, so new songs in a disabled folder stay hidden after rescans. Switching a folder back on restores access without rebuilding the index.
+
+On Windows, connect removable music drives before starting the server. If a drive was connected after Kiri started and its songs return HTTP 404, run `mirelune-server-start.bat --no-build`. The launcher mounts the drives in WSL, compares their filesystem IDs with the API and worker containers, and restarts a service if its drive bindings are stale. There is no need to purge the index.
+
 ## Ports & Network Isolation
 
 | Service | Host Exposure | Container / Internal Port | Network(s) | Purpose |

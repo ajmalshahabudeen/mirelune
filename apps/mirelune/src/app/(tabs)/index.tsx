@@ -40,6 +40,7 @@ const FILTER_CHIPS: { key: SourceFilter; label: string; icon: keyof typeof Ionic
 export default function HomeScreen() {
   const router = useRouter();
   const serverTracks = useLibraryStore((s) => s.serverTracks);
+  const hiddenServerIds = useLibraryStore((s) => s.hiddenServerIds);
   const localTracks = useLibraryStore((s) => s.localTracks);
   const favoriteIds = useLibraryStore((s) => s.favoriteIds);
   const favoriteTracks = useLibraryStore((s) => s.favoriteTracks);
@@ -72,8 +73,8 @@ export default function HomeScreen() {
   }, [allTracks]);
 
   const likedTracks = useMemo(
-    () => resolveLikedTracks(favoriteIds, favoriteTracks, allTracks, activeUrl),
-    [activeUrl, allTracks, favoriteIds, favoriteTracks],
+    () => resolveLikedTracks(favoriteIds, favoriteTracks, allTracks, activeUrl, hiddenServerIds),
+    [activeUrl, allTracks, favoriteIds, favoriteTracks, hiddenServerIds],
   );
 
   const filteredTracks = useMemo(() => {

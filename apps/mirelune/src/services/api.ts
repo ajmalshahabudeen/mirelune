@@ -10,6 +10,7 @@ import type {
 } from '@/types/music';
 
 export interface TracksResponse {
+  hidden_ids?: number[];
   total: number;
   limit: number;
   offset: number;
@@ -114,11 +115,13 @@ export async function fetchServerTracksPage(
     order?: 'asc' | 'desc';
     limit?: number;
     offset?: number;
+    include_hidden_ids?: boolean;
   } = {},
 ): Promise<TracksResponse> {
   const client = createApiClient(baseUrl, 12000);
   const { data } = await client.get<TracksResponse>('/api/tracks', { params });
   return {
+    hidden_ids: data.hidden_ids,
     total: data.total ?? 0,
     limit: data.limit ?? 200,
     offset: data.offset ?? 0,
@@ -130,9 +133,10 @@ export async function fetchServerTracksPage(
 export async function fetchAllServerTracks(
   baseUrl: string,
   maxTracks = 2000,
-): Promise<{ total: number; formats: string[]; tracks: Track[] }> {
+): Promise<{ total: number; formats: string[]; tracks: Track[]; hiddenIds: number[] }> {
   const pageSize = 200;
   const first = await fetchServerTracksPage(baseUrl, {
+    include_hidden_ids: true,
     limit: pageSize,
     offset: 0,
     sort: 'title',
@@ -155,6 +159,7 @@ export async function fetchAllServerTracks(
 
   return {
     total: first.total,
+    hiddenIds: first.hidden_ids ?? [],
     formats: first.formats,
     tracks: collected.map((item) => mapServerTrack(item, baseUrl)),
   };

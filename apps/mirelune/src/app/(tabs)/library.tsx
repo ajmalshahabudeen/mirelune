@@ -47,6 +47,7 @@ const SORT_OPTIONS: { key: SortField; label: string }[] = [
 export default function LibraryScreen() {
   const localTracks = useLibraryStore((s) => s.localTracks);
   const serverTracks = useLibraryStore((s) => s.serverTracks);
+  const hiddenServerIds = useLibraryStore((s) => s.hiddenServerIds);
   const favoriteIds = useLibraryStore((s) => s.favoriteIds);
   const favoriteTracks = useLibraryStore((s) => s.favoriteTracks);
   const playlists = useVisiblePlaylists();
@@ -88,8 +89,8 @@ export default function LibraryScreen() {
   );
 
   const likedTracks = useMemo(
-    () => resolveLikedTracks(favoriteIds, favoriteTracks, allTracks, activeUrl),
-    [activeUrl, allTracks, favoriteIds, favoriteTracks],
+    () => resolveLikedTracks(favoriteIds, favoriteTracks, allTracks, activeUrl, hiddenServerIds),
+    [activeUrl, allTracks, favoriteIds, favoriteTracks, hiddenServerIds],
   );
 
   const trackById = useMemo(() => {

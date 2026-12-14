@@ -62,9 +62,20 @@ export function indexDeviceTracks(deviceTracks: Track[], disabledDeviceFolders: 
   return { deviceTracks, disabledDeviceFolders, localTracks, visibleDeviceIds, deviceFolders };
 }
 
-export function visiblePlaylists(playlists: UserPlaylist[], visibleDeviceIds: Set<string>) {
+export interface TrackVisibility {
+  visibleDeviceIds: Set<string>;
+  hiddenServerIds: Record<string, boolean>;
+}
+
+export function isTrackVisible(id: string, visibility: TrackVisibility) {
+  return id.startsWith('dev:')
+    ? visibility.visibleDeviceIds.has(id)
+    : !visibility.hiddenServerIds[id];
+}
+
+export function visiblePlaylists(playlists: UserPlaylist[], visibility: TrackVisibility) {
   return playlists.map((playlist) => ({
     ...playlist,
-    trackIds: playlist.trackIds.filter((id) => !id.startsWith('dev:') || visibleDeviceIds.has(id)),
+    trackIds: playlist.trackIds.filter((id) => isTrackVisible(id, visibility)),
   }));
 }

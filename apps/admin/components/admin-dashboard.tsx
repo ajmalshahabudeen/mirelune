@@ -527,7 +527,7 @@ export function AdminDashboard() {
           <CardContent className="flex flex-col gap-4">
             <Item variant="muted">
               <ItemContent>
-                <ItemDescription>Total Indexed Tracks</ItemDescription>
+                <ItemDescription>Visible Tracks</ItemDescription>
                 <p className="text-3xl font-semibold tracking-tight tabular-nums">
                   {trackTotal.toLocaleString()}
                 </p>

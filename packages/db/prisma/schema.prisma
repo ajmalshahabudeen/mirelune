@@ -219,6 +219,12 @@ model Track {
   @@map("tracks")
 }
 
+model DisabledTrackFolder {
+  path String @id @db.Text
+
+  @@map("disabled_track_folders")
+}
+
 model StorageSetting {
   id                String   @id @default("default") @db.VarChar(32)
   enabled           Boolean  @default(false)

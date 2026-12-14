@@ -52,8 +52,11 @@ export default function RootLayout() {
   useEffect(
     () =>
       useLibraryStore.subscribe((library, previous) => {
-        if (library.visibleDeviceIds !== previous.visibleDeviceIds) {
-          audioEngine.filterDeviceQueue(library.visibleDeviceIds);
+        if (
+          library.visibleDeviceIds !== previous.visibleDeviceIds ||
+          library.hiddenServerIds !== previous.hiddenServerIds
+        ) {
+          audioEngine.filterQueue(library);
         }
       }),
     [],

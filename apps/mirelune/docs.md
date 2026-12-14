@@ -16,6 +16,8 @@ Settings → Device Folders lists each directory discovered by the device scanne
 
 The scanner converts SDK 58 device durations from milliseconds to seconds. The library upgrades previously cached device durations once. The player starts with at most 20 native sources and loads more as playback advances. Up Next still displays the complete queue.
 
+Server folders are managed separately in **Admin → Settings → Folders**. The mobile app refreshes visibility when the server sends an update or reconnects. It hides disabled server songs from cached likes, search, playlists and the playback queue while retaining their saved memberships.
+
 ## Playlists and shuffle
 
 In Library → Playlists, create a list or expand a saved list to rename it, remove songs, or confirm deletion. Hold a song in a list or tap the plus icon in either player to choose playlists. Each checkmark saves immediately. Playlist membership and song information stay on the device. Streaming still requires the server.

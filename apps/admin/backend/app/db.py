@@ -93,6 +93,14 @@ class Track(Base):
     )
 
 
+class DisabledTrackFolder(Base):
+    """Exact parent paths, independent of track IDs and scan lifetimes."""
+
+    __tablename__ = "disabled_track_folders"
+
+    path: Mapped[str] = mapped_column(Text, primary_key=True)
+
+
 class StorageSetting(Base):
     """Persists S3 / Cloudflare R2 secondary storage settings in PostgreSQL."""
 
@@ -204,6 +212,18 @@ def ensure_realtime_triggers(conn: Connection) -> None:
             """
             CREATE TRIGGER trg_mirelune_tracks_notify
             AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON tracks
+            FOR EACH STATEMENT EXECUTE FUNCTION mirelune_notify_db_change();
+            """
+        )
+    )
+
+    # Do not broadcast actual folder names to unauthenticated subscribers.
+    conn.execute(text("DROP TRIGGER IF EXISTS trg_folder_visibility ON disabled_track_folders;"))
+    conn.execute(
+        text(
+            """
+            CREATE TRIGGER trg_folder_visibility
+            AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON disabled_track_folders
             FOR EACH STATEMENT EXECUTE FUNCTION mirelune_notify_db_change();
             """
         )

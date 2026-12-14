@@ -10,6 +10,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
+import { isTrackVisible, type TrackVisibility } from '@/services/device-library';
 import { PlaybackWindow } from '@/services/playback-window';
 import { shuffledTracks, uniqueTracks } from '@/services/shuffle';
 import { useLibraryStore } from '@/store/useLibraryStore';
@@ -355,10 +356,8 @@ class MireluneAudioEngine {
     await this.init();
     if (seq !== this.playSeq) return;
 
-    const { visibleDeviceIds } = useLibraryStore.getState();
-    const validTracks = tracks.filter(
-      (track) => track.uri && (track.source !== 'device' || visibleDeviceIds.has(track.id)),
-    );
+    const visibility = useLibraryStore.getState();
+    const validTracks = tracks.filter((track) => track.uri && isTrackVisible(track.id, visibility));
     if (!validTracks.length) return;
     this.triggerHaptic('medium');
 
@@ -445,7 +444,7 @@ class MireluneAudioEngine {
   }
 
   private isVisible(track: Track): boolean {
-    return track.source !== 'device' || useLibraryStore.getState().visibleDeviceIds.has(track.id);
+    return isTrackVisible(track.id, useLibraryStore.getState());
   }
 
   async playTrack(track: Track, contextTracks?: Track[]): Promise<void> {
@@ -683,9 +682,9 @@ class MireluneAudioEngine {
     this.updateQueue(nextQueue, store.originalQueue, nextCurrentIndex);
   }
 
-  filterDeviceQueue(visibleIds: Set<string>): void {
+  filterQueue(visibility: TrackVisibility): void {
     const store = usePlayerStore.getState();
-    const keep = (track: Track) => track.source !== 'device' || visibleIds.has(track.id);
+    const keep = (track: Track) => isTrackVisible(track.id, visibility);
     const queue = store.queue.filter(keep);
     if (queue.length === store.queue.length) return;
     if (!queue.length) return this.clearQueue();

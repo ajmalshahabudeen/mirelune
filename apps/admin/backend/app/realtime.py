@@ -260,6 +260,8 @@ class RealtimeHub:
                             event_type = "users.updated"
                         elif table == "storage_settings":
                             event_type = "s3.updated"
+                        elif table == "disabled_track_folders":
+                            event_type = "tracks.updated"
                         elif table == "tracks":
                             event_type = "tracks.purged" if op == "TRUNCATE" else "tracks.db_changed"
                         elif table == "scan_jobs":

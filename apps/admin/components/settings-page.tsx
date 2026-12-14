@@ -9,6 +9,7 @@ import {
   CloudArrowUpIcon,
   CloudCheckIcon,
   DatabaseIcon,
+  FolderOpenIcon,
   HardDrivesIcon,
   InfoIcon,
   PlugsConnectedIcon,
@@ -91,6 +92,7 @@ import {
 import { cn } from "@workspace/ui/lib/utils";
 import { toast } from "sonner";
 import { LoadingScreen } from "@/components/loading-screen";
+import { IndexedFolders } from "@/components/indexed-folders";
 import { MireluneLogo } from "@/components/mirelune-logo";
 import { useRealtime } from "@/components/realtime-provider";
 
@@ -134,7 +136,7 @@ interface TestResultDto {
   error?: string;
 }
 
-type SettingsTabKey = "indexing" | "s3" | "realtime";
+type SettingsTabKey = "indexing" | "folders" | "s3" | "realtime";
 
 const PROVIDER_PRESETS = [
   {
@@ -168,7 +170,7 @@ const PROVIDER_PRESETS = [
 ] as const;
 
 function normalizeTab(value?: string | null): SettingsTabKey {
-  if (value === "s3" || value === "realtime") return value;
+  if (value === "folders" || value === "s3" || value === "realtime") return value;
   return "indexing";
 }
 
@@ -457,8 +459,7 @@ export function SettingsPage({ initialTab = "indexing" }: { initialTab?: string 
               Server, S3 Storage &amp; Sync Settings
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Purge &amp; re-index the library, connect Cloudflare R2 or S3 buckets, and monitor
-              realtime WebSocket synchronization.
+              Manage indexed folders, rebuild the library, connect cloud storage, and monitor sync.
             </p>
           </div>
         </div>
@@ -483,10 +484,14 @@ export function SettingsPage({ initialTab = "indexing" }: { initialTab?: string 
         }}
         className="gap-5"
       >
-        <TabsList>
+        <TabsList className="justify-start">
           <TabsTrigger id="indexing">
             <DatabaseIcon />
             Purge &amp; Re-Index
+          </TabsTrigger>
+          <TabsTrigger id="folders">
+            <FolderOpenIcon />
+            Folders
           </TabsTrigger>
           <TabsTrigger id="s3">
             <CloudArrowUpIcon />
@@ -498,12 +503,16 @@ export function SettingsPage({ initialTab = "indexing" }: { initialTab?: string 
           </TabsTrigger>
         </TabsList>
 
+        <TabsContent id="folders">
+          <IndexedFolders />
+        </TabsContent>
+
         <TabsContent id="indexing" className="flex flex-col gap-6">
           <section className="grid gap-4 sm:grid-cols-3">
             <Card size="sm">
               <CardHeader>
                 <CardTitle className="text-sm text-muted-foreground">
-                  Total Indexed Tracks
+                  Visible Tracks
                 </CardTitle>
                 <CardAction>
                   <DatabaseIcon className="size-4 text-primary" />
@@ -519,7 +528,7 @@ export function SettingsPage({ initialTab = "indexing" }: { initialTab?: string 
             <Card size="sm">
               <CardHeader>
                 <CardTitle className="text-sm text-muted-foreground">
-                  Local Drive Tracks
+                  Visible Local Tracks
                 </CardTitle>
                 <CardAction>
                   <HardDrivesIcon className="size-4 text-muted-foreground" />
@@ -535,7 +544,7 @@ export function SettingsPage({ initialTab = "indexing" }: { initialTab?: string 
             <Card size="sm">
               <CardHeader>
                 <CardTitle className="text-sm text-muted-foreground">
-                  S3 / R2 Cloud Tracks
+                  Visible S3 / R2 Tracks
                 </CardTitle>
                 <CardAction>
                   <CloudCheckIcon className="size-4 text-primary" />

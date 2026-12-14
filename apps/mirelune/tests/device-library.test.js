@@ -43,11 +43,14 @@ test('disabled folders survive a rescan, while membership is restored when re-en
   expect(hidden.deviceFolders.find((folder) => !folder.enabled)?.count).toBe(3);
   expect(hidden.localTracks).toEqual(tracks.slice(2));
   const playlists = [{ trackIds: ['dev:1', 'srv:1', 'dev:3', 'dev:2'] }];
-  expect(visiblePlaylists(playlists, hidden.visibleDeviceIds)[0].trackIds).toEqual([
+  expect(visiblePlaylists(playlists, { ...hidden, hiddenServerIds: {} })[0].trackIds).toEqual([
     'srv:1',
     'dev:3',
   ]);
-  expect(visiblePlaylists(playlists, indexDeviceTracks(updated, []).visibleDeviceIds)).toEqual(
-    playlists,
-  );
+  const restored = indexDeviceTracks(updated, []);
+  expect(visiblePlaylists(playlists, { ...restored, hiddenServerIds: {} })).toEqual(playlists);
+  expect(visiblePlaylists(playlists, { ...restored, hiddenServerIds: { 'srv:1': true } })).toEqual([
+    { trackIds: ['dev:1', 'dev:3', 'dev:2'] },
+  ]);
+  expect(visiblePlaylists(playlists, { ...restored, hiddenServerIds: {} })).toEqual(playlists);
 });

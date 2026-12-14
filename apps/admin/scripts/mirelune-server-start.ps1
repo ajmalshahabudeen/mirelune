@@ -324,11 +324,11 @@ function Sync-PhysicalDrives {
 
         if ($hasWsl) {
             $checkCmd = "mountpoint -q /mnt/$lower && ls /mnt/$lower >/dev/null 2>&1"
-            $checkRes = Invoke-External -FilePath "wsl.exe" -Arguments @("-d", $distro, "-u", "root", "--", "sh", "-c", $checkCmd) -IgnoreStderrNoise
+            $checkRes = Invoke-External -FilePath "wsl.exe" -Arguments @("-d", $distro, "-u", "root", "--exec", "sh", "-c", $checkCmd) -IgnoreStderrNoise
             if ($checkRes.ExitCode -ne 0) {
                 Write-Log "FIX" "Mounting $root into Kiri WSL2 ($distro) at /mnt/$lower..."
                 $mountCmd = "umount -l /mnt/$lower 2>/dev/null || true; mkdir -p /mnt/$lower && mount -t drvfs ${letter}: /mnt/$lower -o uid=1000,gid=1000"
-                $mountRes = Invoke-External -FilePath "wsl.exe" -Arguments @("-d", $distro, "-u", "root", "--", "sh", "-c", $mountCmd) -IgnoreStderrNoise
+                $mountRes = Invoke-External -FilePath "wsl.exe" -Arguments @("-d", $distro, "-u", "root", "--exec", "sh", "-c", $mountCmd) -IgnoreStderrNoise
                 if ($mountRes.ExitCode -ne 0) {
                     Write-Log "WARN" "Could not mount $root in WSL2 ($($mountRes.Output -join ' ')). Skipping mount."
                     continue
@@ -371,6 +371,39 @@ function Sync-PhysicalDrives {
     [System.IO.File]::WriteAllLines($overridePath, $lines, $utf8NoBom)
     Write-Log "OK" "Updated compose.override.yaml with $($readyDrives.Count) physical drive(s): $(($readyDrives.Letter -join ':, ')):"
     return $readyDrives
+}
+
+function Sync-ContainerDriveMounts {
+    param([Parameter(Mandatory = $true)][object[]]$Drives)
+    if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return }
+
+    # After a reboot Kiri can restart the services before removable drives
+    # are mounted. Compose can then reuse healthy containers bound to empty dirs.
+    $hostPaths = @($Drives | ForEach-Object { "/mnt/$($_.Lower)" })
+    $paths = @($Drives | ForEach-Object { "/drives/$($_.Lower)" })
+    $hostIds = Invoke-External -FilePath "wsl.exe" -Arguments (@("-d", (Get-KiriWslDistro), "--exec", "stat", "-c", "%d") + $hostPaths) -IgnoreStderrNoise
+    $expected = @($hostIds.Output | Where-Object { $_ -match '^\d+$' })
+    if ($hostIds.ExitCode -ne 0 -or $expected.Count -ne $paths.Count) {
+        throw "Could not verify the physical drive IDs in WSL."
+    }
+
+    $compose = @("--context", "kiri", "compose", "-f", "compose.yaml", "-f", "compose.override.yaml")
+    foreach ($service in @("api", "worker")) {
+        $check = $compose + @("exec", "-T", $service, "stat", "-c", "%d") + $paths
+        $actual = Invoke-External -FilePath "docker" -Arguments $check
+        if ($actual.ExitCode -eq 0 -and ($actual.Output -join ",") -eq ($expected -join ",")) { continue }
+
+        Write-Log "FIX" "Refreshing stale physical drive bindings in $service..."
+        $restart = Invoke-External -FilePath "docker" -Arguments ($compose + @("restart", $service))
+        if ($restart.ExitCode -ne 0) { throw "Could not restart $service to refresh its drive bindings." }
+        Invoke-WithRetry -Label "$service drive verification" -MaxAttempts 3 -Action {
+            $verified = Invoke-External -FilePath "docker" -Arguments $check
+            if ($verified.ExitCode -ne 0 -or ($verified.Output -join ",") -ne ($expected -join ",")) {
+                throw "Drive bindings in $service still differ from WSL. Reconnect the drives and run the launcher again."
+            }
+        }
+    }
+    Write-Log "OK" "Verified physical drive bindings inside the API and scanner."
 }
 
 function Assert-PortsAvailable {
@@ -624,6 +657,7 @@ try {
         AutoFix-ComposeFailure -Attempt $attempt -ErrorMsg $errMsg
     }
 
+    Sync-ContainerDriveMounts -Drives $drives
     Wait-StackHealthy -PortCfg $portCfg
 
     if (Get-Command bun -ErrorAction SilentlyContinue) {

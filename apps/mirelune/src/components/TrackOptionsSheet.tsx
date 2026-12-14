@@ -15,6 +15,7 @@ import { MotionView } from '@/components/Motion';
 import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
 import { Palette, formatBytes, formatDuration } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
+import { isTrackVisible } from '@/services/device-library';
 import { usePlaylistStore } from '@/store/playlist-store';
 import { useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
 import type { Track } from '@/types/music';
@@ -36,9 +37,7 @@ export function TrackOptionsSheet({
 }: TrackOptionsSheetProps) {
   const playlists = useVisiblePlaylists();
   const { status, saving, addTrackToPlaylist, removeTrackFromPlaylist } = usePlaylistStore();
-  const hidden = useLibraryStore(
-    (s) => track?.source === 'device' && !s.visibleDeviceIds.has(track.id),
-  );
+  const hidden = useLibraryStore((s) => track && !isTrackVisible(track.id, s));
   const favoriteIds = useLibraryStore((s) => s.favoriteIds);
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
 

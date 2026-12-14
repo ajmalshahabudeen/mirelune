@@ -2,6 +2,12 @@
 
 This folder contains the Python **FastAPI** and **Dramatiq** backend for **Mirelune Admin**, responsible for inspecting mounted host drives, scanning audio files in background worker processes, indexing metadata into PostgreSQL (`5067`), caching live progress in Redis (`6367`), and streaming tracks with HTTP byte-range support.
 
+## Folder visibility
+
+`disabled_track_folders` holds exact parent paths for local files and S3 keys. The scanner keeps indexing all folders. PostgreSQL notifies connected clients when the set changes. Track queries apply visibility before searching, sorting and pagination. Stream requests for hidden tracks return 404. Clients that cache playlists can request `include_hidden_ids=true` on the first page to filter saved entries without deleting them.
+
+To run the PostgreSQL integration tests from the admin directory in PowerShell, use `Get-Content -Raw backend/tests/test_folders.py | docker compose run --rm --no-deps -T api python - -v` with the current backend image. Tests create session-local tables and use temporary audio data.
+
 ## Files & Purposes
 
 - `Dockerfile`: Builds a `python:3.12-slim` image with `curl`, `libpq5`, `procps`, and `requirements.txt` (using temporary OpenSSL `Groups = X25519:P-256` during `pip install` to avoid TLS 1.3 handshake timeouts on PPPoE/middlebox networks), exposing port `38468` and creating `/drives` and `/storage`.

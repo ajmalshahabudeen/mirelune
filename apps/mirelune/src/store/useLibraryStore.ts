@@ -26,6 +26,7 @@ import type { LocalPermissionState, Track, UserPlaylist } from '@/types/music';
 
 export interface LibraryState extends ReturnType<typeof indexDeviceTracks> {
   serverTracks: Track[];
+  hiddenServerIds: Record<string, boolean>;
   serverTotal: number;
   serverFormats: string[];
   serverLoading: boolean;
@@ -59,6 +60,7 @@ export interface LibraryState extends ReturnType<typeof indexDeviceTracks> {
 
 let inFlightLocalScan: Promise<void> | null = null;
 let inFlightServerSync: Promise<void> | null = null;
+let refreshRequested = false;
 
 type SavedLibrary = Pick<
   LibraryState,
@@ -70,12 +72,14 @@ type SavedLibrary = Pick<
   | 'recentSearches'
   | 'playlists'
   | 'disabledDeviceFolders'
+  | 'hiddenServerIds'
 >;
 
 export const useLibraryStore = create<LibraryState>()(
   persist(
     (set, get) => ({
       serverTracks: [],
+      hiddenServerIds: {},
       serverTotal: 0,
       serverFormats: [],
       serverLoading: false,
@@ -159,12 +163,21 @@ export const useLibraryStore = create<LibraryState>()(
       syncServerTracks: async () => {
         const activeUrl = useConnectionStore.getState().activeUrl;
         if (!activeUrl) return;
-        if (inFlightServerSync) return inFlightServerSync;
+        if (inFlightServerSync) {
+          // A folder change may have arrived while another page was loading.
+          refreshRequested = true;
+          return inFlightServerSync;
+        }
 
         const runner = (async () => {
           set({ serverLoading: true, serverError: null });
           try {
             const result = await fetchAllServerTracks(activeUrl, 2000);
+            if (useConnectionStore.getState().activeUrl !== activeUrl) {
+              set({ serverLoading: false });
+              return;
+            }
+            const hiddenServerIds = Object.fromEntries(result.hiddenIds.map((id) => [`srv:${id}`, true]));
             const liveById = new Map(result.tracks.map((t) => [t.id, t]));
             set((state) => {
               const refreshedFavs: Record<string, Track> = { ...state.favoriteTracks };
@@ -176,6 +189,7 @@ export const useLibraryStore = create<LibraryState>()(
               }
               return {
                 serverTracks: result.tracks,
+                hiddenServerIds,
                 serverTotal: result.total,
                 serverFormats: result.formats,
                 favoriteTracks: refreshedFavs,
@@ -197,6 +211,10 @@ export const useLibraryStore = create<LibraryState>()(
         } finally {
           if (inFlightServerSync === runner) {
             inFlightServerSync = null;
+            if (refreshRequested) {
+              refreshRequested = false;
+              await get().syncServerTracks();
+            }
           }
         }
       },
@@ -299,6 +317,7 @@ export const useLibraryStore = create<LibraryState>()(
         };
       },
       partialize: (state) => ({
+        hiddenServerIds: state.hiddenServerIds,
         localTracks: state.deviceTracks,
         disabledDeviceFolders: state.disabledDeviceFolders,
         lastLocalScanAt: state.lastLocalScanAt,
@@ -317,8 +336,12 @@ export const useLibraryStore = create<LibraryState>()(
 
 export function useVisiblePlaylists() {
   const playlists = usePlaylistStore((s) => s.playlists);
-  const visibleIds = useLibraryStore((s) => s.visibleDeviceIds);
-  return useMemo(() => visiblePlaylists(playlists, visibleIds), [playlists, visibleIds]);
+  const visibleDeviceIds = useLibraryStore((s) => s.visibleDeviceIds);
+  const hiddenServerIds = useLibraryStore((s) => s.hiddenServerIds);
+  return useMemo(
+    () => visiblePlaylists(playlists, { visibleDeviceIds, hiddenServerIds }),
+    [playlists, visibleDeviceIds, hiddenServerIds],
+  );
 }
 
 export function mergeUnifiedTracks(localTracks: Track[], serverTracks: Track[]): Track[] {
@@ -344,13 +367,14 @@ export function resolveLikedTracks(
   favoriteTracks: Record<string, Track>,
   allTracks: Track[],
   activeUrl: string | null,
+  hiddenServerIds: Record<string, boolean>,
 ): Track[] {
   const liveById = new Map(allTracks.map((t) => [t.id, t]));
   const result: Track[] = [];
   const seen = new Set<string>();
 
   for (const id of favoriteIds) {
-    if (seen.has(id)) continue;
+    if (seen.has(id) || hiddenServerIds[id]) continue;
     const live = liveById.get(id);
     if (live) {
       seen.add(id);

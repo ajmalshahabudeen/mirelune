@@ -3,6 +3,8 @@ import { beforeEach, expect, mock, test } from 'bun:test';
 // Drive the real audio engine and player store with native-style track transitions.
 let native;
 let visibleDeviceIds = new Set();
+let hiddenServerIds = {};
+const visibility = () => ({ visibleDeviceIds, hiddenServerIds });
 const writes = [];
 mock.module('expo', () => ({ isRunningInExpoGo: () => true }));
 mock.module('expo-haptics', () => ({}));
@@ -11,7 +13,7 @@ mock.module('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async (key, value) => writes.push([key, value]) },
 }));
 mock.module('../src/store/useLibraryStore', () => ({
-  useLibraryStore: { getState: () => ({ visibleDeviceIds, recordPlay() {} }) },
+  useLibraryStore: { getState: () => ({ ...visibility(), recordPlay() {} }) },
 }));
 mock.module('../src/store/useSystemStore', () => ({
   useSystemStore: { getState: () => ({ lowPowerMode: false }) },
@@ -94,6 +96,7 @@ beforeEach(() => {
   engine.clearQueue();
   usePlayerStore.setState(usePlayerStore.getInitialState(), true);
   visibleDeviceIds = new Set();
+  hiddenServerIds = {};
   writes.length = 0;
 });
 
@@ -226,22 +229,39 @@ test('folder filters prune both queues, keep the current position and skip hidde
   await engine.playTrack(list[28], list);
   await engine.seekTo(32);
   visibleDeviceIds = new Set(ids(list.filter((_, i) => i % 2 === 0)));
-  engine.filterDeviceQueue(visibleDeviceIds);
+  engine.filterQueue(visibility());
   expect(state().positionSeconds).toBe(32);
   expect(state().currentTrack).toEqual(list[28]);
   expect(state().queue.length).toBe(30);
   expect(state().originalQueue).toEqual(state().queue);
   visibleDeviceIds.delete(list[28].id);
-  engine.filterDeviceQueue(visibleDeviceIds);
+  engine.filterQueue(visibility());
   expect(state().currentTrack).toEqual(list[30]);
   expect(state().positionSeconds).toBe(0);
   engine.appendToQueue(list[29]);
   await engine.playTrack(list[29], list);
   expect(state().queue).toHaveLength(29);
   expect(native.sources[native.currentIndex].uri).toBe(list[30].uri);
-  engine.filterDeviceQueue(new Set());
+  engine.filterQueue({ visibleDeviceIds: new Set(), hiddenServerIds: {} });
   expect(state().queue).toEqual([]);
   expect(native.playing).toBe(false);
+});
+
+test('disabled server folders also leave mixed queues and cannot play from stale shortcuts', async () => {
+  const remote = { id: 'srv:7', source: 'server', uri: 'http://server/api/tracks/7/stream' };
+  visibleDeviceIds.add(large[0].id);
+  const list = [remote, large[0]];
+  await engine.playInOrder(list);
+  hiddenServerIds = { [remote.id]: true };
+  engine.filterQueue(visibility());
+  expect(state().currentTrack).toEqual(large[0]);
+  await engine.playTrack(remote, list);
+  engine.addNext(remote);
+  expect(state().originalQueue).toEqual([large[0]]);
+  expect(native.sources.map((item) => item.uri)).toEqual([large[0].uri]);
+  hiddenServerIds = {};
+  await engine.playTrack(remote, list);
+  expect(state().currentTrack).toEqual(remote);
 });
 
 test('rapid taps leave only the last selected song active', async () => {

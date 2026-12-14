@@ -35,7 +35,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from .config import get_settings
-from .db import ScanJob, SessionLocal, StorageSetting, Track, get_db, init_db_with_retry
+from .db import (
+    DisabledTrackFolder, ScanJob, SessionLocal, StorageSetting, Track, get_db, init_db_with_retry,
+)
 from .drives import append_s3_drive_info, discover_mounted_drives
 from .realtime import publish_event, realtime_hub
 from .s3_storage import (
@@ -215,13 +217,21 @@ def _parse_byte_range(range_header: str | None, file_size: int) -> tuple[int, in
     return start, min(end, file_size - 1)
 
 
+def _hidden_track():
+    # Scanner paths use '/' for mounted drives, local storage and s3://bucket/key.
+    # Match the exact parent, so child folders and similarly named folders are independent.
+    parent = func.regexp_replace(Track.file_path, "/[^/]*$", "")
+    return parent.in_(select(DisabledTrackFolder.path))
+
+
 def _build_hello_snapshot() -> dict[str, object]:
     """Build initial realtime snapshot pushed immediately after WebSocket connect."""
     with SessionLocal() as db:
-        total_tracks = int(db.scalar(select(func.count(Track.id))) or 0)
+        visible = select(func.count(Track.id)).where(~_hidden_track())
+        total_tracks = int(db.scalar(visible) or 0)
         s3_tracks = int(
             db.scalar(
-                select(func.count(Track.id)).where(Track.storage_backend == "s3")
+                visible.where(Track.storage_backend == "s3")
             )
             or 0
         )
@@ -751,13 +761,14 @@ def list_tracks(
     order: str = Query(default="asc"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    include_hidden_ids: bool = False,
     db: Session = Depends(get_db),
 ) -> dict[str, object]:
     """Query indexed audio tracks across connected drives and S3 secondary storage."""
     stmt = select(Track)
     count_stmt = select(func.count(Track.id))
 
-    filters = []
+    filters = [~_hidden_track()]
     if drive:
         filters.append(Track.drive_key == drive.lower())
     if backend:
@@ -802,18 +813,22 @@ def list_tracks(
     formats = [
         row[0]
         for row in db.execute(
-            select(Track.extension).distinct().order_by(Track.extension)
+            select(Track.extension).where(~_hidden_track()).distinct().order_by(Track.extension)
         ).all()
         if row[0]
     ]
 
-    return {
+    result = {
         "total": total,
         "limit": limit,
         "offset": offset,
         "formats": formats,
         "tracks": [_serialize_track(t) for t in tracks],
     }
+    if include_hidden_ids:
+        # Mobile retains playlist entries and likes beyond the first page of results.
+        result["hidden_ids"] = db.scalars(select(Track.id).where(_hidden_track())).all()
+    return result
 
 
 def _iter_file_range(file_path: Path, start: int, end: int, chunk_size: int = 64 * 1024):
@@ -895,7 +910,7 @@ def _stream_s3_track(track: Track, request: Request, db: Session) -> StreamingRe
 @app.get("/api/tracks/{track_id}/stream")
 def stream_track(track_id: int, request: Request, db: Session = Depends(get_db)) -> StreamingResponse:
     """Stream an indexed track (local disk or S3/R2 bucket) with HTTP Range support."""
-    track = db.get(Track, track_id)
+    track = db.scalar(select(Track).where(Track.id == track_id, ~_hidden_track()))
     if track is None:
         raise HTTPException(status_code=404, detail="Track not found")
 

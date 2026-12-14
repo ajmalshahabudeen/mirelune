@@ -207,6 +207,8 @@ class MobileRealtimeSync {
     }
 
     if (ev.type === 'hello') {
+      // A folder may have changed while the app was backgrounded or disconnected.
+      if (!useLibraryStore.getState().serverLoading) this.scheduleLibraryRefresh();
       const latestScan = ev.data?.latest_scan as (Partial<ServerScanJob> & { id?: string }) | null;
       if (latestScan?.id) {
         useConnectionStore.getState().applyRealtimeScanUpdate(latestScan);

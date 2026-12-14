@@ -34,6 +34,7 @@ const CATEGORY_CARDS = [
 export default function SearchScreen() {
   const localTracks = useLibraryStore((s) => s.localTracks);
   const serverTracks = useLibraryStore((s) => s.serverTracks);
+  const hiddenServerIds = useLibraryStore((s) => s.hiddenServerIds);
   const recentSearches = useLibraryStore((s) => s.recentSearches);
   const addSearchHistory = useLibraryStore((s) => s.addSearchHistory);
   const clearSearchHistory = useLibraryStore((s) => s.clearSearchHistory);
@@ -95,7 +96,7 @@ export default function SearchScreen() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [activeSearchKey, driveFilter, query, searchServerTracks]);
+  }, [activeSearchKey, driveFilter, query, searchServerTracks, hiddenServerIds]);
 
   const searchingServer = Boolean(activeSearchKey) && loadingKey === activeSearchKey;
   const remoteMatches = useMemo(
@@ -125,13 +126,15 @@ export default function SearchScreen() {
   const mergedResults = useMemo(() => {
     const map = new Map<string, Track>();
     if (scope !== 'device') {
-      remoteMatches.forEach((t) => map.set(t.id, t));
+      remoteMatches.forEach((t) => {
+        if (!hiddenServerIds[t.id]) map.set(t.id, t);
+      });
     }
     localAndCachedResults.forEach((t) => {
       if (!map.has(t.id)) map.set(t.id, t);
     });
     return Array.from(map.values());
-  }, [localAndCachedResults, remoteMatches, scope]);
+  }, [localAndCachedResults, remoteMatches, scope, hiddenServerIds]);
 
   const hasQuery = Boolean(query.trim()) || Boolean(driveFilter) || scope !== 'all';
   const bottomPad = BottomTabInset + (currentTrack ? MiniPlayerHeight + 20 : 18);
