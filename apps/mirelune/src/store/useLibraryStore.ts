@@ -13,6 +13,7 @@ import {
   requestLocalAudioPermission,
   scanDeviceAudioInBackground,
 } from '@/services/localScanner';
+import { usePlaylistStore } from '@/store/playlist-store';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { useSystemStore } from '@/store/useSystemStore';
 import type { LocalPermissionState, Track, UserPlaylist } from '@/types/music';
@@ -35,7 +36,8 @@ export interface LibraryState {
   favoriteIds: string[];
   favoriteTracks: Record<string, Track>;
   recentTrackIds: string[];
-  playlists: UserPlaylist[];
+  /** Only retained until the old library snapshot has been imported into SQLite. */
+  playlists?: UserPlaylist[];
   recentSearches: string[];
 
   checkLocalPermissionAndScan: (opts?: { force?: boolean }) => Promise<void>;
@@ -47,11 +49,6 @@ export interface LibraryState {
   recordPlay: (trackId: string) => void;
   addSearchHistory: (query: string) => void;
   clearSearchHistory: () => void;
-
-  createPlaylist: (name: string, initialTrackId?: string) => UserPlaylist;
-  addTrackToPlaylist: (playlistId: string, trackId: string) => void;
-  removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
-  deletePlaylist: (playlistId: string) => void;
 }
 
 let inFlightLocalScan: Promise<void> | null = null;
@@ -81,7 +78,6 @@ export const useLibraryStore = create<LibraryState>()(
       favoriteIds: [],
       favoriteTracks: {},
       recentTrackIds: [],
-      playlists: [],
       recentSearches: [],
 
       checkLocalPermissionAndScan: async (opts) => {
@@ -241,49 +237,6 @@ export const useLibraryStore = create<LibraryState>()(
       },
 
       clearSearchHistory: () => set({ recentSearches: [] }),
-
-      createPlaylist: (name, initialTrackId) => {
-        const cleanName = name.trim() || 'Untitled Mix';
-        const now = Date.now();
-        const playlist: UserPlaylist = {
-          id: `pl-${now}-${Math.random().toString(36).slice(2, 7)}`,
-          name: cleanName,
-          trackIds: initialTrackId ? [initialTrackId] : [],
-          createdAt: now,
-          updatedAt: now,
-        };
-        set((state) => ({ playlists: [playlist, ...state.playlists] }));
-        return playlist;
-      },
-
-      addTrackToPlaylist: (playlistId, trackId) =>
-        set((state) => ({
-          playlists: state.playlists.map((pl) => {
-            if (pl.id !== playlistId || pl.trackIds.includes(trackId)) return pl;
-            return {
-              ...pl,
-              trackIds: [...pl.trackIds, trackId],
-              updatedAt: Date.now(),
-            };
-          }),
-        })),
-
-      removeTrackFromPlaylist: (playlistId, trackId) =>
-        set((state) => ({
-          playlists: state.playlists.map((pl) => {
-            if (pl.id !== playlistId) return pl;
-            return {
-              ...pl,
-              trackIds: pl.trackIds.filter((id) => id !== trackId),
-              updatedAt: Date.now(),
-            };
-          }),
-        })),
-
-      deletePlaylist: (playlistId) =>
-        set((state) => ({
-          playlists: state.playlists.filter((pl) => pl.id !== playlistId),
-        })),
     }),
     {
       name: 'mirelune-library-v1',
@@ -294,9 +247,12 @@ export const useLibraryStore = create<LibraryState>()(
         favoriteIds: state.favoriteIds,
         favoriteTracks: state.favoriteTracks,
         recentTrackIds: state.recentTrackIds,
-        playlists: state.playlists,
+        playlists: usePlaylistStore.getState().status === 'ready' ? undefined : state.playlists,
         recentSearches: state.recentSearches,
       }),
+      onRehydrateStorage: () => (state) => {
+        void usePlaylistStore.getState().load(state?.playlists);
+      },
     },
   ),
 );

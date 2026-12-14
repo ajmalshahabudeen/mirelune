@@ -1,19 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { MotionView } from '@/components/Motion';
+import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
 import { Palette, formatBytes, formatDuration } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
+import { usePlaylistStore } from '@/store/playlist-store';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import type { Track } from '@/types/music';
 
@@ -22,6 +24,7 @@ interface TrackOptionsSheetProps {
   visible: boolean;
   onClose: () => void;
   contextTracks?: Track[];
+  playlistOnly?: boolean;
 }
 
 export function TrackOptionsSheet({
@@ -29,28 +32,30 @@ export function TrackOptionsSheet({
   visible,
   onClose,
   contextTracks,
+  playlistOnly = false,
 }: TrackOptionsSheetProps) {
-  const playlists = useLibraryStore((s) => s.playlists);
+  const { playlists, status, saving, addTrackToPlaylist, removeTrackFromPlaylist } =
+    usePlaylistStore();
   const favoriteIds = useLibraryStore((s) => s.favoriteIds);
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
-  const createPlaylist = useLibraryStore((s) => s.createPlaylist);
-  const addTrackToPlaylist = useLibraryStore((s) => s.addTrackToPlaylist);
 
   const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
-  const [newPlaylistName, setNewPlaylistName] = useState('');
 
   if (!track) return null;
   const isFav = favoriteIds.includes(track.id);
 
   function closeAll() {
+    if (usePlaylistStore.getState().saving) return;
     setShowPlaylistPicker(false);
-    setNewPlaylistName('');
     onClose();
   }
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={closeAll}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}
+        style={styles.backdrop}
+      >
         <Pressable style={StyleSheet.absoluteFill} onPress={closeAll} />
         <MotionView
           from={{ opacity: 0, translateY: 36 }}
@@ -76,7 +81,9 @@ export function TrackOptionsSheet({
                 {track.artist} · {track.album}
               </Text>
               <Text numberOfLines={1} style={styles.techLine}>
-                {track.source === 'device' ? 'Device Storage' : `Server (${track.driveKey ?? 'LAN'})`}
+                {track.source === 'device'
+                  ? 'Device Storage'
+                  : `Server (${track.driveKey ?? 'LAN'})`}
                 {track.extension ? ` · ${track.extension.replace('.', '').toUpperCase()}` : ''}
                 {track.bitrate ? ` · ${Math.round(track.bitrate / 1000)} kbps` : ''}
                 {track.sizeBytes ? ` · ${formatBytes(track.sizeBytes)}` : ''}
@@ -85,8 +92,8 @@ export function TrackOptionsSheet({
             </View>
           </View>
 
-          {!showPlaylistPicker ? (
-            <View style={styles.actionList}>
+          {!playlistOnly && !showPlaylistPicker ? (
+            <ScrollView contentContainerStyle={styles.actionList}>
               <ActionItem
                 icon="play"
                 label="Play Now"
@@ -125,71 +132,76 @@ export function TrackOptionsSheet({
                 label="Add to Playlist"
                 onPress={() => setShowPlaylistPicker(true)}
               />
-            </View>
+            </ScrollView>
           ) : (
             <View style={styles.playlistPicker}>
               <View style={styles.pickerHeader}>
-                <Pressable onPress={() => setShowPlaylistPicker(false)} style={styles.backBtn}>
-                  <Ionicons name="arrow-back" size={18} color={Palette.text} />
-                  <Text style={styles.pickerTitle}>Add to Playlist</Text>
+                {!playlistOnly ? (
+                  <Pressable
+                    accessibilityLabel="Back to song options"
+                    hitSlop={10}
+                    onPress={() => setShowPlaylistPicker(false)}
+                  >
+                    <Ionicons name="arrow-back" size={20} color={Palette.text} />
+                  </Pressable>
+                ) : null}
+                <Text style={styles.pickerTitle}>Add to Playlist</Text>
+                <Pressable onPress={closeAll} hitSlop={10} disabled={saving}>
+                  <Text style={[styles.pickerTitle, { color: Palette.primary }]}>Done</Text>
                 </Pressable>
               </View>
-
-              <View style={styles.createRow}>
-                <TextInput
-                  value={newPlaylistName}
-                  onChangeText={setNewPlaylistName}
-                  placeholder="New playlist name..."
-                  placeholderTextColor={Palette.textMuted}
-                  style={styles.input}
-                />
-                <Pressable
-                  onPress={() => {
-                    createPlaylist(newPlaylistName, track.id);
-                    closeAll();
-                  }}
-                  style={styles.createBtn}
-                >
-                  <Text style={styles.createBtnText}>Create</Text>
-                </Pressable>
-              </View>
-
-              <ScrollView style={styles.playlistScroll}>
-                {playlists.length === 0 ? (
-                  <Text style={styles.emptyText}>No playlists yet. Create one above.</Text>
-                ) : (
-                  playlists.map((pl) => {
-                    const alreadyIn = pl.trackIds.includes(track.id);
-                    return (
-                      <Pressable
-                        key={pl.id}
-                        onPress={() => {
-                          addTrackToPlaylist(pl.id, track.id);
-                          closeAll();
-                        }}
-                        style={({ pressed }) => [
-                          styles.playlistItem,
-                          pressed && styles.itemPressed,
-                        ]}
-                      >
-                        <Ionicons
-                          name={alreadyIn ? 'checkmark-circle' : 'musical-notes-outline'}
-                          size={19}
-                          color={alreadyIn ? Palette.emerald : Palette.textSecondary}
-                        />
-                        <View style={styles.playlistMeta}>
-                          <Text style={styles.playlistName}>{pl.name}</Text>
-                          <Text style={styles.playlistCount}>{pl.trackIds.length} songs</Text>
-                        </View>
-                      </Pressable>
-                    );
-                  })
-                )}
-              </ScrollView>
+              <PlaylistStatus />
+              {status === 'ready' ? (
+                <>
+                  <PlaylistForm track={track} onClose={closeAll} />
+                  <ScrollView style={styles.playlistScroll} keyboardShouldPersistTaps="handled">
+                    {playlists.length === 0 ? (
+                      <Text style={styles.emptyText}>
+                        Create your first playlist with this song.
+                      </Text>
+                    ) : (
+                      playlists.map((pl) => {
+                        const included = pl.trackIds.includes(track.id);
+                        return (
+                          <Pressable
+                            key={pl.id}
+                            accessibilityRole="checkbox"
+                            aria-checked={included}
+                            disabled={saving}
+                            onPress={() =>
+                              void (included
+                                ? removeTrackFromPlaylist(pl.id, track.id)
+                                : addTrackToPlaylist(pl.id, track))
+                            }
+                            style={({ pressed }) => [
+                              styles.playlistItem,
+                              pressed && styles.itemPressed,
+                            ]}
+                          >
+                            <Ionicons
+                              name={included ? 'checkmark-circle' : 'ellipse-outline'}
+                              size={22}
+                              color={included ? Palette.emerald : Palette.textSecondary}
+                            />
+                            <View style={styles.playlistMeta}>
+                              <Text numberOfLines={1} style={styles.playlistName}>
+                                {pl.name}
+                              </Text>
+                              <Text style={styles.playlistCount}>
+                                {pl.trackIds.length} {pl.trackIds.length === 1 ? 'song' : 'songs'}
+                              </Text>
+                            </View>
+                          </Pressable>
+                        );
+                      })
+                    )}
+                  </ScrollView>
+                </>
+              ) : null}
             </View>
           )}
         </MotionView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -223,6 +235,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.68)',
   },
   sheet: {
+    maxHeight: '95%',
     backgroundColor: Palette.surfaceElevated,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
@@ -286,48 +299,21 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   playlistPicker: {
+    flexShrink: 1,
     paddingTop: 12,
     gap: 12,
   },
   pickerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    gap: 12,
+    minHeight: 36,
   },
   pickerTitle: {
+    flexGrow: 1,
     color: Palette.text,
     fontSize: 15,
     fontWeight: '700',
-  },
-  createRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  input: {
-    flex: 1,
-    backgroundColor: Palette.surface,
-    borderWidth: 1,
-    borderColor: Palette.borderStrong,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: Palette.text,
-    fontSize: 14,
-  },
-  createBtn: {
-    backgroundColor: Palette.primary,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    justifyContent: 'center',
-  },
-  createBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 13.5,
   },
   playlistScroll: {
     maxHeight: 220,

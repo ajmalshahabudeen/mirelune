@@ -9,7 +9,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,17 +16,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { MireluneHeader } from '@/components/MireluneHeader';
 import { PermissionBanner } from '@/components/PermissionBanner';
+import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette, formatBytes } from '@/constants/theme';
-import { uploadTracksToServer } from '@/services/api';
+import { buildStreamUrl, uploadTracksToServer } from '@/services/api';
 import { audioEngine } from '@/services/audioEngine';
+import { usePlaylistStore } from '@/store/playlist-store';
 import { useConnectionStore } from '@/store/useConnectionStore';
-import {
-  mergeUnifiedTracks,
-  resolveLikedTracks,
-  useLibraryStore,
-} from '@/store/useLibraryStore';
+import { mergeUnifiedTracks, resolveLikedTracks, useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { LibraryTab, SortField, SourceFilter, Track } from '@/types/music';
 
@@ -52,14 +49,18 @@ export default function LibraryScreen() {
   const serverTracks = useLibraryStore((s) => s.serverTracks);
   const favoriteIds = useLibraryStore((s) => s.favoriteIds);
   const favoriteTracks = useLibraryStore((s) => s.favoriteTracks);
-  const playlists = useLibraryStore((s) => s.playlists);
+  const {
+    playlists,
+    tracks: savedTracks,
+    status,
+    saving,
+    removeTrackFromPlaylist,
+    deletePlaylist,
+  } = usePlaylistStore();
   const localScanning = useLibraryStore((s) => s.localScanning);
   const serverLoading = useLibraryStore((s) => s.serverLoading);
   const checkLocalPermissionAndScan = useLibraryStore((s) => s.checkLocalPermissionAndScan);
   const syncServerTracks = useLibraryStore((s) => s.syncServerTracks);
-  const createPlaylist = useLibraryStore((s) => s.createPlaylist);
-  const removeTrackFromPlaylist = useLibraryStore((s) => s.removeTrackFromPlaylist);
-  const deletePlaylist = useLibraryStore((s) => s.deletePlaylist);
 
   const activeUrl = useConnectionStore((s) => s.activeUrl);
   const health = useConnectionStore((s) => s.health);
@@ -75,7 +76,8 @@ export default function LibraryScreen() {
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   const [sortBy, setSortBy] = useState<SortField>('title');
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
-  const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [renaming, setRenaming] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [expandedPlaylistId, setExpandedPlaylistId] = useState<string | null>(null);
   const [uploadingS3, setUploadingS3] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
@@ -92,10 +94,26 @@ export default function LibraryScreen() {
 
   const trackById = useMemo(() => {
     const map = new Map<string, Track>();
+    for (const t of Object.values(savedTracks)) {
+      if (t.source === 'server' && activeUrl && t.serverTrackId) {
+        map.set(t.id, { ...t, uri: buildStreamUrl(activeUrl, t.serverTrackId) });
+      }
+    }
     likedTracks.forEach((t) => map.set(t.id, t));
     allTracks.forEach((t) => map.set(t.id, t));
     return map;
-  }, [allTracks, likedTracks]);
+  }, [activeUrl, allTracks, likedTracks, savedTracks]);
+
+  function availableTrack(id: string) {
+    const track = trackById.get(id);
+    return track?.uri && (track.source === 'device' || activeUrl) ? track : undefined;
+  }
+
+  function playlistTracks(ids: string[]) {
+    return ids.map(availableTrack).filter((t): t is Track => !!t);
+  }
+
+  const expandedPlaylist = playlists.find((pl) => pl.id === expandedPlaylistId);
 
   const sortedTracks = useMemo(() => {
     const filtered =
@@ -198,7 +216,8 @@ export default function LibraryScreen() {
       } else {
         Alert.alert(
           'Upload failed',
-          res.errors.map((e) => `${e.file_name}: ${e.error}`).join('\n') || 'Unable to upload audio.',
+          res.errors.map((e) => `${e.file_name}: ${e.error}`).join('\n') ||
+            'Unable to upload audio.',
         );
       }
     } catch (error) {
@@ -281,6 +300,16 @@ export default function LibraryScreen() {
                   </Text>
                 </Pressable>
 
+                {sortedTracks.length > 0 ? (
+                  <Pressable
+                    accessibilityLabel="Shuffle songs"
+                    onPress={() => void audioEngine.playShuffled(sortedTracks)}
+                    style={styles.utilityBtn}
+                  >
+                    <Ionicons name="shuffle" size={17} color={Palette.primary} />
+                    <Text style={styles.utilityBtnText}>Shuffle</Text>
+                  </Pressable>
+                ) : null}
                 <View style={styles.rescanGroup}>
                   <Pressable
                     onPress={() => void checkLocalPermissionAndScan({ force: true })}
@@ -346,123 +375,168 @@ export default function LibraryScreen() {
       ) : null}
 
       {tab === 'playlists' ? (
-        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad }]}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad }]}
+        >
           <View style={styles.createPlaylistCard}>
-            <Text style={styles.cardHeading}>Create Mixed Playlist</Text>
+            <Text style={styles.cardHeading}>Your playlists</Text>
             <Text style={styles.cardSub}>
-              Combine online server tracks and offline device songs in one queue.
+              Saved on this device. Hold any song to add it to a playlist.
             </Text>
-            <View style={styles.createRow}>
-              <TextInput
-                value={newPlaylistName}
-                onChangeText={setNewPlaylistName}
-                placeholder="Night Drive, Focus Mix..."
-                placeholderTextColor={Palette.textMuted}
-                style={styles.input}
-              />
-              <Pressable
-                onPress={() => {
-                  if (!newPlaylistName.trim()) return;
-                  createPlaylist(newPlaylistName);
-                  setNewPlaylistName('');
-                }}
-                style={styles.primaryBtn}
-              >
-                <Text style={styles.primaryBtnText}>Create</Text>
-              </Pressable>
-            </View>
+            <PlaylistStatus />
+            {status === 'ready' ? <PlaylistForm /> : null}
           </View>
 
-          {playlists.length === 0 ? (
+          {status === 'ready' && playlists.length === 0 ? (
             <View style={styles.emptyBox}>
               <Ionicons name="albums-outline" size={40} color={Palette.textMuted} />
               <Text style={styles.emptyTitle}>No playlists yet</Text>
-              <Text style={styles.emptySub}>
-                Create a playlist above or tap the menu icon on any song.
-              </Text>
             </View>
-          ) : (
+          ) : null}
+          {status === 'ready' &&
             playlists.map((pl) => {
-              const resolvedTracks = pl.trackIds
-                .map((id) => trackById.get(id))
-                .filter((t): t is Track => Boolean(t));
+              const tracks = playlistTracks(pl.trackIds);
+              const unavailable = pl.trackIds.length - tracks.length;
               const expanded = expandedPlaylistId === pl.id;
 
               return (
                 <View key={pl.id} style={styles.groupCard}>
-                  <Pressable
-                    onPress={() => setExpandedPlaylistId(expanded ? null : pl.id)}
-                    style={styles.groupHeader}
-                  >
-                    <ArtworkTile seed={pl.id} size={48} borderRadius={10} />
-                    <View style={styles.groupMeta}>
-                      <Text style={styles.groupTitle}>{pl.name}</Text>
-                      <Text style={styles.groupSub}>{resolvedTracks.length} songs</Text>
-                    </View>
-                    {resolvedTracks.length > 0 ? (
-                      <Pressable
-                        onPress={() => void audioEngine.playQueue(resolvedTracks, 0)}
-                        style={styles.playMiniBtn}
-                      >
-                        <Ionicons name="play" size={16} color="#FFFFFF" />
-                      </Pressable>
-                    ) : null}
+                  <View style={styles.groupHeader}>
                     <Pressable
-                      onPress={() =>
-                        Alert.alert('Delete playlist?', `Remove "${pl.name}"?`, [
-                          { text: 'Cancel', style: 'cancel' },
-                          {
-                            text: 'Delete',
-                            style: 'destructive',
-                            onPress: () => deletePlaylist(pl.id),
-                          },
-                        ])
-                      }
-                      style={styles.iconPad}
+                      accessibilityRole="button"
+                      aria-expanded={expanded}
+                      onPress={() => {
+                        setRenaming(false);
+                        setConfirmDelete(false);
+                        setExpandedPlaylistId(expanded ? null : pl.id);
+                      }}
+                      style={[styles.groupHeader, { flex: 1 }]}
                     >
-                      <Ionicons name="trash-outline" size={17} color={Palette.textMuted} />
+                      <ArtworkTile seed={pl.id} size={44} borderRadius={10} />
+                      <View style={styles.groupMeta}>
+                        <Text numberOfLines={2} style={styles.groupTitle}>
+                          {pl.name}
+                        </Text>
+                        <Text style={styles.groupSub}>
+                          {pl.trackIds.length} {pl.trackIds.length === 1 ? 'song' : 'songs'}
+                          {unavailable ? ` · ${unavailable} unavailable` : ''}
+                        </Text>
+                      </View>
+                      <Ionicons
+                        name={expanded ? 'chevron-up' : 'chevron-down'}
+                        size={16}
+                        color={Palette.textSecondary}
+                      />
                     </Pressable>
-                  </Pressable>
+                    {tracks.length > 0 ? (
+                      <>
+                        <Pressable
+                          accessibilityLabel={`Shuffle ${pl.name}`}
+                          onPress={() => void audioEngine.playShuffled(tracks)}
+                          style={styles.iconPad}
+                        >
+                          <Ionicons name="shuffle" size={21} color={Palette.text} />
+                        </Pressable>
+                        <Pressable
+                          accessibilityLabel={`Play ${pl.name} in order`}
+                          onPress={() => void audioEngine.playInOrder(tracks)}
+                          style={styles.playMiniBtn}
+                        >
+                          <Ionicons name="play" size={16} color="#FFFFFF" />
+                        </Pressable>
+                      </>
+                    ) : null}
+                  </View>
 
                   {expanded ? (
                     <View style={styles.playlistTracksWrap}>
-                      {resolvedTracks.length === 0 ? (
-                        <Text style={styles.emptySub}>
-                          No available tracks in this playlist yet.
-                        </Text>
+                      {renaming ? (
+                        <PlaylistForm playlist={pl} onClose={() => setRenaming(false)} />
                       ) : (
-                        resolvedTracks.map((t) => (
-                          <View key={t.id} style={styles.playlistTrackRow}>
+                        <View style={styles.groupHeader}>
+                          {confirmDelete ? (
+                            <Text style={[styles.groupSub, { flex: 1 }]}>
+                              Delete this playlist?
+                            </Text>
+                          ) : null}
+                          <Pressable
+                            disabled={saving}
+                            style={styles.utilityBtn}
+                            onPress={() =>
+                              confirmDelete ? setConfirmDelete(false) : setRenaming(true)
+                            }
+                          >
+                            <Ionicons
+                              name={confirmDelete ? 'close' : 'pencil-outline'}
+                              size={16}
+                              color={Palette.text}
+                            />
+                            <Text style={styles.utilityBtnText}>
+                              {confirmDelete ? 'Cancel' : 'Rename'}
+                            </Text>
+                          </Pressable>
+                          <Pressable
+                            disabled={saving}
+                            style={styles.utilityBtn}
+                            onPress={() => {
+                              if (confirmDelete) void deletePlaylist(pl.id);
+                              else setConfirmDelete(true);
+                            }}
+                          >
+                            <Ionicons name="trash-outline" size={16} color={Palette.danger} />
+                            <Text style={[styles.utilityBtnText, { color: Palette.danger }]}>
+                              Delete
+                            </Text>
+                          </Pressable>
+                        </View>
+                      )}
+                      {pl.trackIds.map((id) => {
+                        const playable = availableTrack(id);
+                        const track = playable ?? savedTracks[id] ?? trackById.get(id);
+                        return (
+                          <View key={id} style={styles.playlistTrackRow}>
                             <Pressable
-                              onPress={() => void audioEngine.playTrack(t, resolvedTracks)}
+                              onPress={() =>
+                                playable && void audioEngine.playTrack(playable, tracks)
+                              }
+                              onLongPress={() => track && setSelectedTrack(track)}
                               style={styles.playlistTrackMain}
                             >
-                              <Text numberOfLines={1} style={styles.playlistTrackTitle}>
-                                {t.title}
+                              <Text
+                                numberOfLines={1}
+                                style={[
+                                  styles.playlistTrackTitle,
+                                  currentTrack?.id === id && { color: Palette.primary },
+                                ]}
+                              >
+                                {track?.title ?? 'Unavailable song'}
                               </Text>
                               <Text numberOfLines={1} style={styles.playlistTrackArtist}>
-                                {t.artist}
+                                {playable ? playable.artist : 'Unavailable'}
                               </Text>
                             </Pressable>
                             <Pressable
-                              onPress={() => removeTrackFromPlaylist(pl.id, t.id)}
-                              hitSlop={8}
+                              accessibilityLabel={`Remove ${track?.title ?? 'song'} from playlist`}
+                              disabled={saving}
+                              onPress={() => void removeTrackFromPlaylist(pl.id, id)}
+                              style={styles.iconPad}
                             >
                               <Ionicons
                                 name="remove-circle-outline"
-                                size={18}
-                                color={Palette.textMuted}
+                                size={19}
+                                color={Palette.textSecondary}
                               />
                             </Pressable>
                           </View>
-                        ))
-                      )}
+                        );
+                      })}
                     </View>
                   ) : null}
                 </View>
               );
-            })
-          )}
+            })}
         </ScrollView>
       ) : null}
 
@@ -631,7 +705,12 @@ export default function LibraryScreen() {
         track={selectedTrack}
         visible={Boolean(selectedTrack)}
         onClose={() => setSelectedTrack(null)}
-        contextTracks={sortedTracks}
+        playlistOnly={tab === 'playlists' && !!selectedTrack && !availableTrack(selectedTrack.id)}
+        contextTracks={
+          tab === 'playlists' && expandedPlaylist
+            ? playlistTracks(expandedPlaylist.trackIds)
+            : sortedTracks
+        }
       />
     </SafeAreaView>
   );
@@ -699,6 +778,7 @@ const styles = StyleSheet.create({
     color: Palette.bg,
   },
   utilityRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -706,6 +786,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   rescanGroup: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -747,22 +828,6 @@ const styles = StyleSheet.create({
     color: Palette.textSecondary,
     fontSize: 12.5,
     lineHeight: 18,
-  },
-  createRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 4,
-  },
-  input: {
-    flex: 1,
-    backgroundColor: Palette.surface,
-    borderWidth: 1,
-    borderColor: Palette.borderStrong,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: Palette.text,
-    fontSize: 14,
   },
   primaryBtn: {
     backgroundColor: Palette.primary,
@@ -815,7 +880,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconPad: {
-    padding: 6,
+    minHeight: 40,
+    minWidth: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   playlistTracksWrap: {
     paddingTop: 8,
@@ -830,6 +898,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   playlistTrackMain: {
+    minHeight: 44,
+    justifyContent: 'center',
     flex: 1,
   },
   playlistTrackTitle: {

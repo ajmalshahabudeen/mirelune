@@ -109,12 +109,6 @@ export default function HomeScreen() {
     }
   }
 
-  function handleShufflePlay() {
-    if (filteredTracks.length === 0) return;
-    const randomIndex = Math.floor(Math.random() * filteredTracks.length);
-    void audioEngine.playQueue(filteredTracks, randomIndex);
-  }
-
   const listBottomPadding = BottomTabInset + (currentTrack ? MiniPlayerHeight + 22 : 18);
 
   const headerElement = (
@@ -158,14 +152,15 @@ export default function HomeScreen() {
             </View>
             <View style={styles.quickBtns}>
               <Pressable
-                onPress={() => void audioEngine.playQueue(filteredTracks, 0)}
+                onPress={() => void audioEngine.playInOrder(filteredTracks)}
                 style={({ pressed }) => [styles.playAllBtn, pressed && styles.pressed]}
               >
                 <Ionicons name="play" size={14} color="#FFFFFF" />
                 <Text style={styles.playAllText}>Play All</Text>
               </Pressable>
               <Pressable
-                onPress={handleShufflePlay}
+                accessibilityLabel="Shuffle songs"
+                onPress={() => void audioEngine.playShuffled(filteredTracks)}
                 style={({ pressed }) => [styles.shuffleBtn, pressed && styles.pressed]}
               >
                 <Ionicons name="shuffle" size={16} color={Palette.text} />

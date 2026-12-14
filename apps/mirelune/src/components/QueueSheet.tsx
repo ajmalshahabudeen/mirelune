@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { MotionView } from '@/components/Motion';
+import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { Palette, formatDuration } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
 import { usePlayerStore } from '@/store/usePlayerStore';
+import type { Track } from '@/types/music';
 
 interface QueueSheetProps {
   visible: boolean;
@@ -17,6 +19,7 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
   const queue = usePlayerStore((s) => s.queue);
   const currentIndex = usePlayerStore((s) => s.currentIndex);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -34,7 +37,7 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
             <View>
               <Text style={styles.title}>Up Next Queue</Text>
               <Text style={styles.subtitle}>
-                {queue.length} track{queue.length === 1 ? '' : 's'} · Background playback ready
+                {queue.length} track{queue.length === 1 ? '' : 's'} · Hold for options
               </Text>
             </View>
             <View style={styles.headerActions}>
@@ -68,6 +71,7 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
               return (
                 <Pressable
                   onPress={() => audioEngine.skipTo(index)}
+                  onLongPress={() => setSelectedTrack(item)}
                   style={({ pressed }) => [
                     styles.itemRow,
                     isCurrent && styles.currentRow,
@@ -127,6 +131,12 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
             }}
           />
         </MotionView>
+        <TrackOptionsSheet
+          track={selectedTrack}
+          visible={!!selectedTrack}
+          onClose={() => setSelectedTrack(null)}
+          contextTracks={queue}
+        />
       </View>
     </Modal>
   );

@@ -21,6 +21,7 @@ import { Palette, formatDuration, getArtworkGradient } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
+import type { Track } from '@/types/music';
 
 const ART_SIZE = Math.min(310, Math.round(Dimensions.get('window').width * 0.76));
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5];
@@ -44,7 +45,7 @@ export default function PlayerScreen() {
 
   const [seekingValue, setSeekingValue] = useState<number | null>(null);
   const [queueVisible, setQueueVisible] = useState(false);
-  const [optionsVisible, setOptionsVisible] = useState(false);
+  const [options, setOptions] = useState<{ track: Track; playlistOnly: boolean } | null>(null);
 
   if (!currentTrack) {
     return (
@@ -109,7 +110,7 @@ export default function PlayerScreen() {
 
           <Pressable
             accessibilityLabel="Track options"
-            onPress={() => setOptionsVisible(true)}
+            onPress={() => setOptions({ track: currentTrack, playlistOnly: false })}
             style={({ pressed }) => [styles.topBtn, pressed && styles.pressed]}
           >
             <Ionicons name="ellipsis-horizontal" size={22} color={Palette.text} />
@@ -145,6 +146,13 @@ export default function PlayerScreen() {
               </Text>
             </View>
 
+            <Pressable
+              accessibilityLabel="Add to playlist"
+              onPress={() => setOptions({ track: currentTrack, playlistOnly: true })}
+              style={({ pressed }) => [styles.favBtn, pressed && styles.pressed]}
+            >
+              <Ionicons name="add-circle-outline" size={27} color={Palette.text} />
+            </Pressable>
             <Pressable
               accessibilityLabel="Toggle favorite"
               onPress={() => toggleFavorite(currentTrack)}
@@ -202,7 +210,9 @@ export default function PlayerScreen() {
 
         <View style={styles.transportRow}>
           <Pressable
-            accessibilityLabel="Shuffle"
+            accessibilityLabel="Shuffle without repeats"
+            accessibilityRole="switch"
+            aria-checked={shuffle}
             onPress={() => audioEngine.toggleShuffle()}
             style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
           >
@@ -286,9 +296,10 @@ export default function PlayerScreen() {
 
       <QueueSheet visible={queueVisible} onClose={() => setQueueVisible(false)} />
       <TrackOptionsSheet
-        track={currentTrack}
-        visible={optionsVisible}
-        onClose={() => setOptionsVisible(false)}
+        track={options?.track ?? null}
+        visible={!!options}
+        playlistOnly={options?.playlistOnly}
+        onClose={() => setOptions(null)}
         contextTracks={queue}
       />
     </View>
@@ -359,7 +370,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 14,
+    gap: 6,
   },
   titleWrap: {
     flex: 1,
@@ -377,7 +388,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   favBtn: {
-    padding: 6,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   specRow: {
     flexDirection: 'row',

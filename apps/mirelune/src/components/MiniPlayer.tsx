@@ -1,14 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { MotionView } from '@/components/Motion';
+import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { Palette } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
 import { usePlayerStore } from '@/store/usePlayerStore';
+import type { Track } from '@/types/music';
 
 export function MiniPlayer() {
   const router = useRouter();
@@ -17,6 +19,7 @@ export function MiniPlayer() {
   const isBuffering = usePlayerStore((s) => s.isBuffering);
   const positionSeconds = usePlayerStore((s) => s.positionSeconds);
   const durationSeconds = usePlayerStore((s) => s.durationSeconds);
+  const [playlistTrack, setPlaylistTrack] = useState<Track | null>(null);
 
   if (!currentTrack) {
     return null;
@@ -74,6 +77,16 @@ export function MiniPlayer() {
 
           <View style={styles.controls}>
             <Pressable
+              accessibilityLabel="Add to playlist"
+              onPress={(event) => {
+                event.stopPropagation();
+                setPlaylistTrack(currentTrack);
+              }}
+              style={({ pressed }) => [styles.controlBtn, pressed && styles.controlPressed]}
+            >
+              <Ionicons name="add-circle-outline" size={22} color={Palette.text} />
+            </Pressable>
+            <Pressable
               accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
               onPress={(e) => {
                 e.stopPropagation();
@@ -105,6 +118,12 @@ export function MiniPlayer() {
           </View>
         </View>
       </Pressable>
+      <TrackOptionsSheet
+        playlistOnly
+        track={playlistTrack}
+        visible={!!playlistTrack}
+        onClose={() => setPlaylistTrack(null)}
+      />
     </MotionView>
   );
 }

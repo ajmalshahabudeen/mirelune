@@ -89,7 +89,8 @@
             "extraProguardRules": "# Room creates the WorkManager database by reflection before React Native starts.\n-keep class androidx.work.impl.WorkDatabase_Impl { void <init>(); }"
           }
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,

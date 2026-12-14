@@ -11,6 +11,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
+import { shuffledTracks, uniqueTracks } from '@/services/shuffle';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -53,22 +54,12 @@ function toLockScreenMetadata(track: Track): AudioMetadata {
   return metadata;
 }
 
-function shuffleWithAnchor(tracks: Track[], anchorIndex: number): Track[] {
-  const anchor = tracks[anchorIndex];
-  if (!anchor) return [...tracks];
-  const rest = tracks.filter((_, idx) => idx !== anchorIndex);
-  for (let i = rest.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [rest[i], rest[j]] = [rest[j], rest[i]];
-  }
-  return [anchor, ...rest];
-}
-
 class MireluneAudioEngine {
   private playlist: AudioPlaylist | null = null;
   private subs: EventSub[] = [];
   private initPromise: Promise<void> | null = null;
   private playSeq = 0;
+  private playedIds = new Set<string>();
   private activeTrackId: string | null = null;
   private pendingInitialIndex: number | null = null;
   private pendingInitialUntil = 0;
@@ -221,6 +212,8 @@ class MireluneAudioEngine {
     const statusSub = playlist.addListener('playlistStatusUpdate', (status) => {
       if (this.playlist !== playlist) return;
       const store = usePlayerStore.getState();
+      // Native add/remove operations emit intermediate snapshots during queue edits.
+      if (status.trackCount !== store.queue.length) return;
 
       if (this.pendingInitialIndex !== null) {
         if (status.currentIndex === this.pendingInitialIndex) {
@@ -263,13 +256,14 @@ class MireluneAudioEngine {
 
       if (trackChanged && activeTrack) {
         this.activeTrackId = activeTrack.id;
+        this.playedIds.add(activeTrack.id);
         useLibraryStore.getState().recordPlay(activeTrack.id);
         this.preloadUpcomingTrack(store.queue, clampedIndex);
         this.scheduleLockScreenMetadata(playlist, activeTrack);
       }
     });
 
-    const trackSub = playlist.addListener('trackChanged', ({ currentIndex }) => {
+    const trackSub = playlist.addListener('trackChanged', ({ previousIndex, currentIndex }) => {
       if (this.playlist !== playlist) return;
       if (
         this.pendingInitialIndex !== null &&
@@ -284,9 +278,7 @@ class MireluneAudioEngine {
 
       const store = usePlayerStore.getState();
       const clampedIndex =
-        store.queue.length > 0
-          ? Math.max(0, Math.min(currentIndex, store.queue.length - 1))
-          : 0;
+        store.queue.length > 0 ? Math.max(0, Math.min(currentIndex, store.queue.length - 1)) : 0;
       const nextTrack = store.queue[clampedIndex];
       if (!nextTrack) return;
 
@@ -297,10 +289,23 @@ class MireluneAudioEngine {
         error: null,
       });
 
+      // Let native playback wrap gaplessly, then randomize the rest of the new pass.
+      if (
+        store.repeatMode === 'all' &&
+        currentIndex === 0 &&
+        previousIndex > 0 &&
+        previousIndex === store.queue.length - 1
+      ) {
+        this.playedIds.clear();
+        if (store.shuffle) {
+          this.replaceUpcoming(shuffledTracks(store.queue, nextTrack).slice(1));
+        }
+      }
+      this.playedIds.add(nextTrack.id);
       if (nextTrack.id !== this.activeTrackId) {
         this.activeTrackId = nextTrack.id;
         useLibraryStore.getState().recordPlay(nextTrack.id);
-        this.preloadUpcomingTrack(store.queue, clampedIndex);
+        this.preloadUpcomingTrack(usePlayerStore.getState().queue, clampedIndex);
         this.scheduleLockScreenMetadata(playlist, nextTrack);
       }
     });
@@ -308,45 +313,69 @@ class MireluneAudioEngine {
     this.subs = [statusSub, trackSub];
   }
 
-  async playQueue(tracks: Track[], startIndex = 0): Promise<void> {
+  playInOrder(tracks: Track[]): Promise<void> {
+    return this.playQueue(tracks, 0, 'ordered');
+  }
+
+  playShuffled(tracks: Track[]): Promise<void> {
+    return this.playQueue(tracks, 0, 'shuffle');
+  }
+
+  async playQueue(
+    tracks: Track[],
+    startIndex = 0,
+    mode: 'ordered' | 'shuffle' | 'auto' = 'auto',
+  ): Promise<void> {
+    const validTracks = tracks.filter((track) => track.uri);
+    if (!validTracks.length) return;
+
     const seq = ++this.playSeq;
-    const validTracks = tracks.filter((t) => Boolean(t.uri));
-    if (validTracks.length === 0) return;
-
     this.triggerHaptic('medium');
-    // Actively halt any running player immediately on click before awaiting async init.
     this.teardownPlaylist();
-
     await this.init();
     if (seq !== this.playSeq) return;
 
-    const safeStart = Math.max(0, Math.min(startIndex, validTracks.length - 1));
-    const playerStore = usePlayerStore.getState();
-    const { shuffle, repeatMode, playbackRate } = playerStore;
-    const lowPowerMode = useSystemStore.getState().lowPowerMode;
+    const store = usePlayerStore.getState();
+    const shuffle = mode === 'auto' ? store.shuffle : mode === 'shuffle';
+    if (shuffle !== store.shuffle) store.setShuffle(shuffle);
+    if (shuffle && store.repeatMode === 'one') store.setRepeatMode('none');
 
-    const activeQueue = shuffle ? shuffleWithAnchor(validTracks, safeStart) : [...validTracks];
-    const targetIndex = shuffle ? 0 : safeStart;
+    const selected = tracks[startIndex];
+    const safeStart = selected?.uri ? validTracks.indexOf(selected) : 0;
+    const original = shuffle ? uniqueTracks(validTracks) : validTracks;
+    const queue = shuffle
+      ? shuffledTracks(original, mode === 'shuffle' ? undefined : validTracks[safeStart])
+      : original;
+    const index = shuffle ? 0 : safeStart;
+    this.playedIds.clear();
+    this.playedIds.add(queue[index].id);
+    useLibraryStore.getState().recordPlay(queue[index].id);
+    this.startPlaylist(queue, original, index);
+  }
+
+  private startPlaylist(
+    activeQueue: Track[],
+    originalQueue: Track[],
+    targetIndex: number,
+    positionSeconds = 0,
+    playing = true,
+  ): void {
+    const playerStore = usePlayerStore.getState();
+    const { repeatMode, playbackRate } = playerStore;
+    const lowPowerMode = useSystemStore.getState().lowPowerMode;
     const startTrack = activeQueue[targetIndex];
-    if (!startTrack) return;
 
     this.teardownPlaylist();
-
-    playerStore.setQueueState({
-      queue: activeQueue,
-      originalQueue: [...validTracks],
-      currentIndex: targetIndex,
-    });
+    playerStore.setQueueState({ queue: activeQueue, originalQueue, currentIndex: targetIndex });
     playerStore.setPlaybackStatus({
       currentIndex: targetIndex,
-      isPlaying: true,
-      isBuffering: true,
+      isPlaying: playing,
+      isBuffering: playing,
       isLoaded: false,
-      positionSeconds: 0,
+      positionSeconds,
       durationSeconds: startTrack.durationSeconds ?? 0,
       error: null,
     });
-    useLibraryStore.getState().recordPlay(startTrack.id);
 
     const playlist = createAudioPlaylist({
       sources: activeQueue.map(toAudioSource),
@@ -383,14 +412,26 @@ class MireluneAudioEngine {
       }
     }
 
-    playlist.play();
+    if (positionSeconds > 0) void playlist.seekTo(positionSeconds).catch(() => {});
+    if (playing) playlist.play();
     this.preloadUpcomingTrack(activeQueue, targetIndex);
   }
 
   async playTrack(track: Track, contextTracks?: Track[]): Promise<void> {
     const list = contextTracks && contextTracks.length > 0 ? contextTracks : [track];
     const idx = list.findIndex((item) => item.id === track.id);
-    await this.playQueue(list, idx >= 0 ? idx : 0);
+    if (idx < 0) return this.playQueue([track]);
+    const store = usePlayerStore.getState();
+    if (
+      store.shuffle &&
+      this.playlist &&
+      list.length === store.queue.length &&
+      (list === store.queue || list.every((item, i) => item.id === store.originalQueue[i]?.id))
+    ) {
+      const queued = store.queue.findIndex((item) => item.id === track.id);
+      if (queued >= 0) return this.skipTo(queued);
+    }
+    await this.playQueue(list, idx);
   }
 
   togglePlayPause(): void {
@@ -429,6 +470,7 @@ class MireluneAudioEngine {
     const store = usePlayerStore.getState();
     if (!this.playlist || store.queue.length === 0) return;
     this.triggerHaptic('light');
+    this.pendingInitialIndex = null;
     this.playlist.next();
   }
 
@@ -436,10 +478,11 @@ class MireluneAudioEngine {
     const store = usePlayerStore.getState();
     if (!this.playlist || store.queue.length === 0) return;
     this.triggerHaptic('light');
-    if (store.positionSeconds > 4) {
+    if (store.positionSeconds > 4 || (store.shuffle && store.currentIndex === 0)) {
       void this.seekTo(0);
       return;
     }
+    this.pendingInitialIndex = null;
     this.playlist.previous();
   }
 
@@ -448,10 +491,25 @@ class MireluneAudioEngine {
     if (!this.playlist || index < 0 || index >= store.queue.length) return;
     this.triggerHaptic('light');
     this.pendingInitialIndex = null;
+    if (store.shuffle && index < store.currentIndex) {
+      // An explicit replay shouldn't put the rest of the played history back in Up Next.
+      const reordered = [...store.queue];
+      const [replay] = reordered.splice(index, 1);
+      reordered.splice(store.currentIndex, 0, replay);
+      useLibraryStore.getState().recordPlay(replay.id);
+      this.startPlaylist(reordered, store.originalQueue, store.currentIndex);
+      return;
+    }
+    if (store.shuffle && index > store.currentIndex + 1) {
+      // Promote the chosen song so jumping ahead doesn't discard unplayed songs.
+      this.moveQueueItem(index, store.currentIndex + 1);
+      index = store.currentIndex + 1;
+    }
     this.playlist.skipTo(index);
-    const target = store.queue[index];
+    const target = usePlayerStore.getState().queue[index];
     if (target) {
       this.activeTrackId = target.id;
+      this.playedIds.add(target.id);
       store.setPlaybackStatus({
         currentIndex: index,
         positionSeconds: 0,
@@ -479,6 +537,11 @@ class MireluneAudioEngine {
       return;
     }
     const insertIdx = Math.min(store.currentIndex + 1, store.queue.length);
+    if (store.shuffle) {
+      const existing = store.queue.findIndex((item) => item.id === track.id);
+      if (existing >= insertIdx) this.moveQueueItem(existing, insertIdx);
+      if (existing >= 0 || this.playedIds.has(track.id)) return;
+    }
     const nextQueue = [...store.queue];
     nextQueue.splice(insertIdx, 0, track);
     const nextOriginal = [...store.originalQueue, track];
@@ -498,6 +561,11 @@ class MireluneAudioEngine {
       void this.playQueue([track], 0);
       return;
     }
+    if (
+      store.shuffle &&
+      (this.playedIds.has(track.id) || store.queue.some((item) => item.id === track.id))
+    )
+      return;
     this.playlist.add(toAudioSource(track));
     store.setQueueState({
       queue: [...store.queue, track],
@@ -536,6 +604,7 @@ class MireluneAudioEngine {
     const nextTrack = nextQueue[nextIndex];
     if (index === store.currentIndex && nextTrack) {
       this.activeTrackId = nextTrack.id;
+      this.playedIds.add(nextTrack.id);
       this.scheduleLockScreenMetadata(this.playlist, nextTrack);
     }
   }
@@ -580,49 +649,62 @@ class MireluneAudioEngine {
     });
   }
 
-  toggleShuffle(): void {
-    const store = usePlayerStore.getState();
-    const nextShuffle = !store.shuffle;
-    store.setShuffle(nextShuffle);
-    this.triggerHaptic('light');
-
-    if (!this.playlist || store.queue.length <= 1) return;
-    const current = store.currentTrack;
-    if (!current) return;
-
-    // Shuffle or restore everything after currentIndex seamlessly without interrupting audio
-    for (let i = store.queue.length - 1; i > store.currentIndex; i -= 1) {
+  private replaceUpcoming(
+    tail: Track[],
+    originalQueue = usePlayerStore.getState().originalQueue,
+  ): void {
+    if (!this.playlist) return;
+    const { queue, currentIndex, setQueueState } = usePlayerStore.getState();
+    for (let i = queue.length - 1; i > currentIndex; i -= 1) {
       this.playlist.remove(i);
     }
+    for (const track of tail) this.playlist.add(toAudioSource(track));
+    setQueueState({
+      queue: [...queue.slice(0, currentIndex + 1), ...tail],
+      originalQueue,
+      currentIndex,
+    });
+  }
 
-    const remainingIds = new Set(store.queue.slice(store.currentIndex + 1).map((t) => t.id));
-    let tail: Track[];
-    if (nextShuffle) {
-      tail = store.queue.slice(store.currentIndex + 1);
-      for (let i = tail.length - 1; i > 0; i -= 1) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [tail[i], tail[j]] = [tail[j], tail[i]];
-      }
-    } else {
-      tail = store.originalQueue.filter((t) => remainingIds.has(t.id));
+  toggleShuffle(): void {
+    const store = usePlayerStore.getState();
+    const shuffle = !store.shuffle;
+    store.setShuffle(shuffle);
+    if (shuffle && store.repeatMode === 'one') {
+      store.setRepeatMode('none');
+      if (this.playlist) this.playlist.loop = 'none';
     }
+    this.triggerHaptic('light');
 
-    tail.forEach((track) => {
-      this.playlist?.add(toAudioSource(track));
-    });
+    const { currentTrack, queue, currentIndex } = store;
+    if (!this.playlist || !currentTrack || queue.length <= 1) return;
 
-    const nextQueue = [...store.queue.slice(0, store.currentIndex + 1), ...tail];
-    store.setQueueState({
-      queue: nextQueue,
-      originalQueue: store.originalQueue,
-      currentIndex: store.currentIndex,
-    });
+    const original = uniqueTracks(store.originalQueue);
+    const heard = uniqueTracks(queue).filter(
+      (track) => track.id !== currentTrack.id && this.playedIds.has(track.id),
+    );
+    const upcoming = original.filter((track) => !this.playedIds.has(track.id));
+    const tail = shuffle ? shuffledTracks(upcoming) : upcoming;
+    if (heard.length === currentIndex && heard.every((t, i) => t.id === queue[i].id)) {
+      this.replaceUpcoming(tail, original);
+    } else {
+      // Starting midway through an album leaves unheard songs before the current one.
+      // Only rebuild the native player when those songs need to move into Up Next.
+      this.startPlaylist(
+        [...heard, currentTrack, ...tail],
+        original,
+        heard.length,
+        store.positionSeconds,
+        store.isPlaying,
+      );
+    }
   }
 
   cycleRepeatMode(): void {
     const store = usePlayerStore.getState();
     const order: RepeatMode[] = ['none', 'all', 'one'];
     const nextMode = order[(order.indexOf(store.repeatMode) + 1) % order.length] ?? 'none';
+    if (nextMode === 'one' && store.shuffle) this.toggleShuffle();
     store.setRepeatMode(nextMode);
     this.triggerHaptic('light');
 
@@ -640,6 +722,8 @@ class MireluneAudioEngine {
   }
 
   clearQueue(): void {
+    this.playSeq += 1;
+    this.playedIds.clear();
     this.teardownPlaylist();
     usePlayerStore.getState().clearQueueState();
   }
