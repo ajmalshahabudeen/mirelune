@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
-import { MotionView } from '@/components/Motion';
-
+import { permissionEntrance, scanningEntrance } from '@/components/Motion';
 import { Palette } from '@/constants/theme';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -22,12 +22,7 @@ export function PermissionBanner() {
 
   if (localScanning) {
     return (
-      <MotionView
-        from={{ opacity: 0, translateY: -8 }}
-        animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: 'timing', duration: 220 }}
-        style={styles.scanningBanner}
-      >
+      <Animated.View entering={scanningEntrance} style={styles.scanningBanner}>
         <ActivityIndicator size="small" color={Palette.sky} />
         <View style={styles.textWrap}>
           <Text style={styles.title}>Scanning device music in background...</Text>
@@ -37,7 +32,7 @@ export function PermissionBanner() {
               : 'Reading local audio folders...'}
           </Text>
         </View>
-      </MotionView>
+      </Animated.View>
     );
   }
 
@@ -48,12 +43,7 @@ export function PermissionBanner() {
   const blocked = !localPermission.canAskAgain && localPermission.status === 'denied';
 
   return (
-    <MotionView
-      from={{ opacity: 0, translateY: -10 }}
-      animate={{ opacity: 1, translateY: 0 }}
-      transition={{ type: 'spring', damping: 18, stiffness: 180 }}
-      style={styles.banner}
-    >
+    <Animated.View entering={permissionEntrance} style={styles.banner}>
       <View style={styles.topRow}>
         <View style={styles.iconCircle}>
           <Ionicons name="folder-open-outline" size={20} color={Palette.primary} />
@@ -96,7 +86,7 @@ export function PermissionBanner() {
           </Text>
         </Pressable>
       </View>
-    </MotionView>
+    </Animated.View>
   );
 }
 

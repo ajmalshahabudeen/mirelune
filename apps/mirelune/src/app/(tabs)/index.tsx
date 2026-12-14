@@ -16,7 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { MireluneHeader } from '@/components/MireluneHeader';
-import { MotionView, useHighlightTransition } from '@/components/Motion';
+import { quickPickEntrance, useHighlightTransition } from '@/components/Motion';
 import { PermissionBanner } from '@/components/PermissionBanner';
 import { PlaybackTitle, usePlayingIndex } from '@/components/playback-highlight';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
@@ -183,11 +183,9 @@ export default function HomeScreen() {
             {quickPicks.map((item, idx) => {
               const active = currentTrack?.id === item.id;
               return (
-                <MotionView
+                <Animated.View
                   key={item.id}
-                  from={{ opacity: 0, translateY: 8 }}
-                  animate={{ opacity: 1, translateY: 0 }}
-                  transition={{ type: 'timing', duration: 240, delay: idx * 35 }}
+                  entering={quickPickEntrance(idx)}
                   style={styles.quickTileWrap}
                 >
                   <Pressable
@@ -222,7 +220,7 @@ export default function HomeScreen() {
                       </Text>
                     </View>
                   </Pressable>
-                </MotionView>
+                </Animated.View>
               );
             })}
           </View>

@@ -11,10 +11,10 @@ import {
   Text,
   View,
 } from 'react-native';
+import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
-import { MotionView } from '@/components/Motion';
 import { QueueSheet } from '@/components/QueueSheet';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { Palette, formatDuration, getArtworkGradient } from '@/constants/theme';
@@ -46,6 +46,9 @@ export default function PlayerScreen() {
   const [seekingValue, setSeekingValue] = useState<number | null>(null);
   const [queueVisible, setQueueVisible] = useState(false);
   const [options, setOptions] = useState<{ track: Track; playlistOnly: boolean } | null>(null);
+  const artworkStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: withSpring(isPlaying ? 1 : 0.92, { damping: 16, stiffness: 150 }) }],
+  }));
 
   if (!currentTrack) {
     return (
@@ -118,13 +121,7 @@ export default function PlayerScreen() {
         </View>
 
         <View style={styles.artStage}>
-          <MotionView
-            animate={{
-              scale: isPlaying ? 1 : 0.92,
-            }}
-            transition={{ type: 'spring', damping: 16, stiffness: 150 }}
-            style={styles.artShadow}
-          >
+          <Animated.View style={[styles.artShadow, artworkStyle]}>
             <ArtworkTile
               seed={`${currentTrack.id}-${currentTrack.album}`}
               artworkUrl={currentTrack.artworkUrl}
@@ -132,7 +129,7 @@ export default function PlayerScreen() {
               borderRadius={22}
               source={currentTrack.source}
             />
-          </MotionView>
+          </Animated.View>
         </View>
 
         <View style={styles.metaSection}>

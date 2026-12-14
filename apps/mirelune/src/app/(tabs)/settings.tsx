@@ -15,10 +15,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { MotionView } from '@/components/Motion';
-
+import { scanProgressEntrance } from '@/components/Motion';
 import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
 import {
   openBatteryOptimizationSettings,
@@ -230,12 +230,7 @@ export default function SettingsScreen() {
           ) : null}
 
           {status === 'scanning' && scanProgress ? (
-            <MotionView
-              from={{ opacity: 0.4 }}
-              animate={{ opacity: 1 }}
-              transition={{ type: 'timing', duration: 300 }}
-              style={styles.scanProgressBox}
-            >
+            <Animated.View entering={scanProgressEntrance} style={styles.scanProgressBox}>
               <ActivityIndicator size="small" color={Palette.amber} />
               <View style={styles.flexOne}>
                 <Text style={styles.scanProgressTitle}>{scanProgress.phase}</Text>
@@ -244,7 +239,7 @@ export default function SettingsScreen() {
                   {scanProgress.currentHost ? ` · ${scanProgress.currentHost}` : ''}
                 </Text>
               </View>
-            </MotionView>
+            </Animated.View>
           ) : null}
 
           {feedback ? <Text style={styles.feedbackText}>{feedback}</Text> : null}

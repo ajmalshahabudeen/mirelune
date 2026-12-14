@@ -3,8 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-
-import { MotionView } from '@/components/Motion';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 
 import { Palette, getArtworkGradient } from '@/constants/theme';
 import type { TrackSource } from '@/types/music';
@@ -19,21 +18,28 @@ interface ArtworkTileProps {
   isPlaying?: boolean;
 }
 
+const equalizerPulse = {
+  from: { transform: [{ scaleY: 0.35 }] },
+  to: { transform: [{ scaleY: 1 }] },
+};
+
 function PlayingEqualizer() {
+  const reduceMotion = useReducedMotion();
   return (
     <View style={styles.eqOverlay}>
       {[0, 1, 2].map((bar) => (
-        <MotionView
+        <Animated.View
           key={bar}
-          from={{ scaleY: 0.35 }}
-          animate={{ scaleY: 1 }}
-          transition={{
-            type: 'timing',
-            duration: 380 + bar * 110,
-            loop: true,
-            repeatReverse: true,
-          }}
-          style={styles.eqBar}
+          style={[
+            styles.eqBar,
+            !reduceMotion && {
+              animationName: equalizerPulse,
+              animationDuration: 380 + bar * 110,
+              animationDirection: 'alternate',
+              animationIterationCount: 'infinite',
+              animationTimingFunction: 'ease-in-out',
+            },
+          ]}
         />
       ))}
     </View>

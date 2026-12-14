@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
-import { MotionView } from '@/components/Motion';
+import { queueEntrance } from '@/components/Motion';
 import { PlaybackHighlight, PlaybackTitle } from '@/components/playback-highlight';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { Palette, formatDuration } from '@/constants/theme';
@@ -26,12 +27,7 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <MotionView
-          from={{ opacity: 0, translateY: 40 }}
-          animate={{ opacity: 1, translateY: 0 }}
-          transition={{ type: 'spring', damping: 22, stiffness: 210 }}
-          style={styles.sheet}
-        >
+        <Animated.View entering={queueEntrance} style={styles.sheet}>
           <View style={styles.handle} />
 
           <View style={styles.header}>
@@ -125,7 +121,7 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
               );
             }}
           />
-        </MotionView>
+        </Animated.View>
         <TrackOptionsSheet
           track={selectedTrack}
           visible={!!selectedTrack}

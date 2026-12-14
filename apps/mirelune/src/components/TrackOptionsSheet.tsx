@@ -9,9 +9,10 @@ import {
   Text,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
-import { MotionView } from '@/components/Motion';
+import { trackOptionsEntrance } from '@/components/Motion';
 import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
 import { Palette, formatBytes, formatDuration } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
@@ -59,12 +60,7 @@ export function TrackOptionsSheet({
         style={styles.backdrop}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={closeAll} />
-        <MotionView
-          from={{ opacity: 0, translateY: 36 }}
-          animate={{ opacity: 1, translateY: 0 }}
-          transition={{ type: 'spring', damping: 22, stiffness: 220 }}
-          style={styles.sheet}
-        >
+        <Animated.View entering={trackOptionsEntrance} style={styles.sheet}>
           <View style={styles.handle} />
 
           <View style={styles.header}>
@@ -202,7 +198,7 @@ export function TrackOptionsSheet({
               ) : null}
             </View>
           )}
-        </MotionView>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );

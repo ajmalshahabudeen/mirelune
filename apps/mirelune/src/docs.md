@@ -12,13 +12,13 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 - `app/upload.tsx` and `services/song-uploads.ts` manage the multi-select upload flow and destination picker. `services/combined-tracks.ts` prefers matching device copies in mixed lists.
 - `app/(tabs)/library.tsx`: **Library** screen with `Songs` (`FlashList` with source filters, sorting, and an upload shortcut), `Playlists` (mixed server + device playlists), `Albums`, `Artists`, and `Drives` (mirroring `apps/admin` physical drives + S3 secondary storage, drive and S3 upload, and remote Dramatiq `POST /api/scans` dispatch).
 - `app/(tabs)/settings.tsx`: **Settings** screen for server port (`38468`), LAN radar scan, Private LAN URL, saved Public Server URL, live WebSocket & S3 Cloud status pills, connection priority (`Auto`, `LAN Only`, `Public Only`), local audio permissions, background task status, notifications, cellular streaming, buffer size, and Android battery optimization settings.
-- `app/player.tsx`: Full-screen **Now Playing** modal with artwork gradient backdrop, clean source label (`PLAYING FROM DEVICE STORAGE` / `PLAYING FROM S3 CLOUD` / `PLAYING FROM SERVER`), Moti spring artwork animation, scrubbing slider, shuffle/repeat/playback-rate controls, favorite toggle, direct Add to Playlist button, and Up Next queue drawer.
+- `app/player.tsx`: Full-screen **Now Playing** modal with artwork gradient backdrop, clean source label (`PLAYING FROM DEVICE STORAGE` / `PLAYING FROM S3 CLOUD` / `PLAYING FROM SERVER`), Reanimated spring artwork animation, scrubbing slider, shuffle/repeat/playback-rate controls, favorite toggle, direct Add to Playlist button, and Up Next queue drawer.
 
 ### `components/`
-- `components/Motion.tsx`: Typed wrapper around `moti`'s `MotiView` (`MotionView`) reconciling `MotiTransition` strict TypeScript definitions with Reanimated 4.
+- `components/Motion.tsx` defines shared Reanimated entrance animations and the reduced-motion-aware transitions for tab and playback highlights.
 - `components/MireluneHeader.tsx`: Clean branded header with Mirelune logo, optional subtitle, and search/settings icon buttons (without network indicators).
 - `components/PermissionBanner.tsx`: Top banner displayed when device audio storage permission is missing (or showing live background scan progress).
-- `components/ArtworkTile.tsx`: Deterministic `LinearGradient` / image artwork tile with Moti animated equalizer bars for the active track.
+- `components/ArtworkTile.tsx`: Deterministic `LinearGradient` / image artwork tile with Reanimated equalizer bars for the active track.
 - `components/TrackRow.tsx`: Reusable virtualized song row displaying artwork, title, artist/album, source badge (`Device` vs `Server · Drive`), format, duration, favorite toggle, and menu trigger.
 - `components/TrackOptionsSheet.tsx`: Bottom modal sheet for Play Now, Play Next, Add to Queue, Favorite, Add to Playlist, and track technical info.
 - `components/MiniPlayer.tsx`: Persistent floating glass mini-player above the tab bar with live progress bar, Add to Playlist, Play/Pause, and Next controls.

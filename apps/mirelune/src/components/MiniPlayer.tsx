@@ -3,9 +3,10 @@ import { BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
-import { MotionView } from '@/components/Motion';
+import { miniPlayerEntrance } from '@/components/Motion';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { Palette } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
@@ -29,12 +30,7 @@ export function MiniPlayer() {
     durationSeconds > 0 ? Math.min(100, Math.max(0, (positionSeconds / durationSeconds) * 100)) : 0;
 
   return (
-    <MotionView
-      from={{ opacity: 0, translateY: 20 }}
-      animate={{ opacity: 1, translateY: 0 }}
-      transition={{ type: 'spring', damping: 20, stiffness: 200 }}
-      style={styles.wrapper}
-    >
+    <Animated.View entering={miniPlayerEntrance} style={styles.wrapper}>
       <Pressable
         onPress={() => router.push('/player')}
         style={({ pressed }) => [styles.pressable, pressed && styles.pressed]}
@@ -124,7 +120,7 @@ export function MiniPlayer() {
         visible={!!playlistTrack}
         onClose={() => setPlaylistTrack(null)}
       />
-    </MotionView>
+    </Animated.View>
   );
 }
 
