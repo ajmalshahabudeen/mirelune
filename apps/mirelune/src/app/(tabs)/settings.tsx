@@ -66,6 +66,9 @@ export default function SettingsScreen() {
 
   const localPermission = useLibraryStore((s) => s.localPermission);
   const localTracks = useLibraryStore((s) => s.localTracks);
+  const deviceFolders = useLibraryStore((s) => s.deviceFolders);
+  const localError = useLibraryStore((s) => s.localError);
+  const setDeviceFolderEnabled = useLibraryStore((s) => s.setDeviceFolderEnabled);
   const serverTracks = useLibraryStore((s) => s.serverTracks);
   const localScanning = useLibraryStore((s) => s.localScanning);
   const requestLocalPermissionAndScan = useLibraryStore((s) => s.requestLocalPermissionAndScan);
@@ -342,9 +345,11 @@ export default function SettingsScreen() {
           <View style={styles.cardTitleRow}>
             <View style={styles.titleIconWrap}>
               <Ionicons name="folder-outline" size={18} color={Palette.sky} />
-              <Text style={styles.cardTitle}>Device Songs & Background Scan</Text>
+              <Text style={styles.cardTitle}>Device Songs</Text>
             </View>
-            <Text style={styles.countTag}>{localTracks.length} songs</Text>
+            <Text style={styles.countTag}>
+              {localTracks.length} {localTracks.length === 1 ? 'song' : 'songs'}
+            </Text>
           </View>
 
           <Text style={styles.infoLine}>
@@ -400,6 +405,41 @@ export default function SettingsScreen() {
             value={backgroundSyncEnabled}
             onValueChange={setBackgroundSyncEnabled}
           />
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.cardTitleRow}>
+            <View style={styles.titleIconWrap}>
+              <Ionicons name="folder-open-outline" size={18} color={Palette.sky} />
+              <Text style={styles.cardTitle}>Device Folders</Text>
+            </View>
+            {deviceFolders.length > 0 ? (
+              <Text style={styles.countTag}>
+                {deviceFolders.filter((folder) => folder.enabled).length} of {deviceFolders.length} on
+              </Text>
+            ) : null}
+          </View>
+          {localError ? <Text style={styles.infoLine}>{localError}</Text> : null}
+          <Text style={styles.infoLine}>
+            {deviceFolders.length
+              ? 'Turn off a folder to hide its songs throughout Mirelune. Your files and saved playlists stay intact.'
+              : localScanning
+                ? 'Finding folders…'
+                : Platform.OS === 'web'
+                  ? 'Open the mobile app to manage device folders.'
+                  : !localPermission.granted
+                    ? 'Allow audio access above to see your folders.'
+                    : 'No folders with songs found. Try rescanning above.'}
+          </Text>
+          {deviceFolders.map((folder) => (
+            <ToggleRow
+              key={folder.path}
+              label={folder.name}
+              description={`${folder.count} ${folder.count === 1 ? 'song' : 'songs'}${folder.path === 'other' ? '' : ' · ' + folder.path}`}
+              value={folder.enabled}
+              onValueChange={(enabled) => setDeviceFolderEnabled(folder.path, enabled)}
+            />
+          ))}
         </View>
 
         <View style={styles.card}>
@@ -526,6 +566,8 @@ function ToggleRow({
         <Text style={styles.toggleDesc}>{description}</Text>
       </View>
       <Switch
+        accessibilityLabel={label}
+        accessibilityHint={description}
         value={value}
         onValueChange={onValueChange}
         trackColor={{ false: Palette.card, true: Palette.primary }}

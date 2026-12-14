@@ -10,6 +10,12 @@ This folder contains the **Mirelune** Expo SDK 58 mobile application (`React Nat
 - **Background Audio, Lock Screen & Media Notifications**: Powered by `expo-audio` `AudioPlaylist` (`enableBackgroundPlayback: true`, Android Media3 `MediaSessionService`, iOS `MPRemoteCommandCenter`) with play/pause, next/previous track controls, metadata updates, and gapless queue handling.
 - **Battery Optimization & Background Tasks**: Uses `expo-battery` and `expo-background-task` / `expo-task-manager` to defer periodic background scans on Low Power Mode or low battery, plus an Android battery optimization settings shortcut via `expo-intent-launcher`.
 
+## Device folders and playback
+
+Settings → Device Folders lists each directory discovered by the device scanner. New folders start enabled. Turning a folder off hides its songs in all views and removes them from the active queue. Turning it back on restores the songs to the library, liked songs and saved playlists. Files without a usable directory appear under Other device audio.
+
+The scanner converts SDK 58 device durations from milliseconds to seconds. The library upgrades previously cached device durations once. The player starts with at most 20 native sources and loads more as playback advances. Up Next still displays the complete queue.
+
 ## Playlists and shuffle
 
 In Library → Playlists, create a list or expand a saved list to rename it, remove songs, or confirm deletion. Hold a song in a list or tap the plus icon in either player to choose playlists. Each checkmark saves immediately. Playlist membership and song information stay on the device. Streaming still requires the server.

@@ -2,7 +2,6 @@ import { isRunningInExpoGo } from 'expo';
 import {
   type AudioMetadata,
   type AudioPlaylist,
-  type AudioPlaylistLoopMode,
   type AudioSource,
   createAudioPlaylist,
   preload,
@@ -11,6 +10,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
+import { PlaybackWindow } from '@/services/playback-window';
 import { shuffledTracks, uniqueTracks } from '@/services/shuffle';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
@@ -23,12 +23,6 @@ type EventSub = { remove: () => void };
 const globalAudioHost = globalThis as unknown as {
   __mireluneActivePlaylist?: AudioPlaylist | null;
 };
-
-function toLoopMode(repeat: RepeatMode): AudioPlaylistLoopMode {
-  if (repeat === 'one') return 'single';
-  if (repeat === 'all') return 'all';
-  return 'none';
-}
 
 function toAudioSource(track: Track): AudioSource {
   return {
@@ -56,6 +50,8 @@ function toLockScreenMetadata(track: Track): AudioMetadata {
 
 class MireluneAudioEngine {
   private playlist: AudioPlaylist | null = null;
+  private window!: PlaybackWindow;
+  private editingQueue = false;
   private subs: EventSub[] = [];
   private initPromise: Promise<void> | null = null;
   private playSeq = 0;
@@ -208,15 +204,35 @@ class MireluneAudioEngine {
     }).catch(() => {});
   }
 
+  private extendWindow(index: number): void {
+    const playlist = this.playlist;
+    if (!playlist) return;
+    const { queue, repeatMode } = usePlayerStore.getState();
+    const desired = this.window.desiredCount(queue, index, repeatMode);
+    if (desired <= this.window.count) return;
+    this.editingQueue = true;
+    try {
+      while (this.window.count < desired) {
+        const next = this.window.queueIndex(this.window.count, queue);
+        playlist.add(toAudioSource(queue[next]));
+        this.window.count++;
+      }
+      if (this.window.count === queue.length && repeatMode === 'all') playlist.loop = 'all';
+    } finally {
+      this.editingQueue = false;
+    }
+  }
+
   private attachListeners(playlist: AudioPlaylist): void {
     const statusSub = playlist.addListener('playlistStatusUpdate', (status) => {
       if (this.playlist !== playlist) return;
       const store = usePlayerStore.getState();
       // Native add/remove operations emit intermediate snapshots during queue edits.
-      if (status.trackCount !== store.queue.length) return;
+      if (this.editingQueue || status.trackCount !== this.window.count) return;
+      const index = this.window.queueIndex(status.currentIndex, store.queue);
 
       if (this.pendingInitialIndex !== null) {
-        if (status.currentIndex === this.pendingInitialIndex) {
+        if (index === this.pendingInitialIndex) {
           this.pendingInitialIndex = null;
         } else if (Date.now() < this.pendingInitialUntil) {
           const anchored = store.queue[this.pendingInitialIndex] ?? store.currentTrack;
@@ -234,16 +250,11 @@ class MireluneAudioEngine {
         }
       }
 
-      const clampedIndex =
-        store.queue.length > 0
-          ? Math.max(0, Math.min(status.currentIndex, store.queue.length - 1))
-          : 0;
-
-      const activeTrack = store.queue[clampedIndex] ?? store.currentTrack;
+      const activeTrack = store.queue[index] ?? store.currentTrack;
       const trackChanged = Boolean(activeTrack && activeTrack.id !== this.activeTrackId);
 
       store.setPlaybackStatus({
-        currentIndex: clampedIndex,
+        currentIndex: index,
         isPlaying: status.playing,
         isBuffering: status.isBuffering,
         isLoaded: status.isLoaded,
@@ -258,13 +269,17 @@ class MireluneAudioEngine {
         this.activeTrackId = activeTrack.id;
         this.playedIds.add(activeTrack.id);
         useLibraryStore.getState().recordPlay(activeTrack.id);
-        this.preloadUpcomingTrack(store.queue, clampedIndex);
+        this.extendWindow(index);
+        this.preloadUpcomingTrack(store.queue, index);
         this.scheduleLockScreenMetadata(playlist, activeTrack);
       }
     });
 
-    const trackSub = playlist.addListener('trackChanged', ({ previousIndex, currentIndex }) => {
-      if (this.playlist !== playlist) return;
+    const trackSub = playlist.addListener('trackChanged', (event) => {
+      if (this.playlist !== playlist || this.editingQueue) return;
+      const store = usePlayerStore.getState();
+      const currentIndex = this.window.queueIndex(event.currentIndex, store.queue);
+      const previousIndex = this.window.queueIndex(event.previousIndex, store.queue);
       if (
         this.pendingInitialIndex !== null &&
         currentIndex !== this.pendingInitialIndex &&
@@ -276,19 +291,28 @@ class MireluneAudioEngine {
         this.pendingInitialIndex = null;
       }
 
-      const store = usePlayerStore.getState();
-      const clampedIndex =
-        store.queue.length > 0 ? Math.max(0, Math.min(currentIndex, store.queue.length - 1)) : 0;
-      const nextTrack = store.queue[clampedIndex];
+      const nextTrack = store.queue[currentIndex];
       if (!nextTrack) return;
+      // A lock-screen Previous can reach the beginning of the loaded segment.
+      // Recenter there so another Previous still has a native item to play.
+      if (
+        event.currentIndex === 0 &&
+        event.previousIndex === 1 &&
+        this.window.start > 0 &&
+        this.window.count < store.queue.length
+      ) {
+        this.jumpTo(currentIndex, store.isPlaying);
+        return;
+      }
 
       store.setPlaybackStatus({
-        currentIndex: clampedIndex,
+        currentIndex,
         positionSeconds: 0,
         durationSeconds: nextTrack.durationSeconds ?? 0,
         error: null,
       });
 
+      this.extendWindow(currentIndex);
       // Let native playback wrap gaplessly, then randomize the rest of the new pass.
       if (
         store.repeatMode === 'all' &&
@@ -305,7 +329,7 @@ class MireluneAudioEngine {
       if (nextTrack.id !== this.activeTrackId) {
         this.activeTrackId = nextTrack.id;
         useLibraryStore.getState().recordPlay(nextTrack.id);
-        this.preloadUpcomingTrack(usePlayerStore.getState().queue, clampedIndex);
+        this.preloadUpcomingTrack(usePlayerStore.getState().queue, currentIndex);
         this.scheduleLockScreenMetadata(playlist, nextTrack);
       }
     });
@@ -326,14 +350,17 @@ class MireluneAudioEngine {
     startIndex = 0,
     mode: 'ordered' | 'shuffle' | 'auto' = 'auto',
   ): Promise<void> {
-    const validTracks = tracks.filter((track) => track.uri);
-    if (!validTracks.length) return;
-
+    if (!tracks.length) return;
     const seq = ++this.playSeq;
-    this.triggerHaptic('medium');
-    this.teardownPlaylist();
     await this.init();
     if (seq !== this.playSeq) return;
+
+    const { visibleDeviceIds } = useLibraryStore.getState();
+    const validTracks = tracks.filter(
+      (track) => track.uri && (track.source !== 'device' || visibleDeviceIds.has(track.id)),
+    );
+    if (!validTracks.length) return;
+    this.triggerHaptic('medium');
 
     const store = usePlayerStore.getState();
     const shuffle = mode === 'auto' ? store.shuffle : mode === 'shuffle';
@@ -341,7 +368,7 @@ class MireluneAudioEngine {
     if (shuffle && store.repeatMode === 'one') store.setRepeatMode('none');
 
     const selected = tracks[startIndex];
-    const safeStart = selected?.uri ? validTracks.indexOf(selected) : 0;
+    const safeStart = Math.max(0, validTracks.indexOf(selected));
     const original = shuffle ? uniqueTracks(validTracks) : validTracks;
     const queue = shuffle
       ? shuffledTracks(original, mode === 'shuffle' ? undefined : validTracks[safeStart])
@@ -349,8 +376,8 @@ class MireluneAudioEngine {
     const index = shuffle ? 0 : safeStart;
     this.playedIds.clear();
     this.playedIds.add(queue[index].id);
-    useLibraryStore.getState().recordPlay(queue[index].id);
     this.startPlaylist(queue, original, index);
+    useLibraryStore.getState().recordPlay(queue[index].id);
   }
 
   private startPlaylist(
@@ -377,26 +404,28 @@ class MireluneAudioEngine {
       error: null,
     });
 
+    this.window = new PlaybackWindow(activeQueue, targetIndex, repeatMode);
+    const slot = this.window.nativeIndex(targetIndex, activeQueue);
     const playlist = createAudioPlaylist({
-      sources: activeQueue.map(toAudioSource),
+      sources: this.window.initialTracks(activeQueue).map(toAudioSource),
       updateInterval: lowPowerMode ? 500 : 250,
-      loop: toLoopMode(repeatMode),
+      loop: this.window.loop(activeQueue, repeatMode),
     });
 
     this.playlist = playlist;
     globalAudioHost.__mireluneActivePlaylist = playlist;
     this.activeTrackId = startTrack.id;
-    this.pendingInitialIndex = targetIndex > 0 ? targetIndex : null;
-    this.pendingInitialUntil = targetIndex > 0 ? Date.now() + 1200 : 0;
+    this.pendingInitialIndex = slot > 0 ? targetIndex : null;
+    this.pendingInitialUntil = slot > 0 ? Date.now() + 1200 : 0;
 
-    if (targetIndex > 0) {
-      playlist.skipTo(targetIndex);
-    }
+    if (slot > 0) playlist.skipTo(slot);
     if (playbackRate !== 1) {
       playlist.playbackRate = playbackRate;
     }
 
     this.attachListeners(playlist);
+    if (positionSeconds > 0) void playlist.seekTo(positionSeconds).catch(() => {});
+    if (playing) playlist.play();
 
     if (this.canUseLockScreen()) {
       try {
@@ -412,21 +441,27 @@ class MireluneAudioEngine {
       }
     }
 
-    if (positionSeconds > 0) void playlist.seekTo(positionSeconds).catch(() => {});
-    if (playing) playlist.play();
     this.preloadUpcomingTrack(activeQueue, targetIndex);
   }
 
+  private isVisible(track: Track): boolean {
+    return track.source !== 'device' || useLibraryStore.getState().visibleDeviceIds.has(track.id);
+  }
+
   async playTrack(track: Track, contextTracks?: Track[]): Promise<void> {
+    if (!this.isVisible(track)) return;
     const list = contextTracks && contextTracks.length > 0 ? contextTracks : [track];
     const idx = list.findIndex((item) => item.id === track.id);
     if (idx < 0) return this.playQueue([track]);
     const store = usePlayerStore.getState();
     if (
-      store.shuffle &&
       this.playlist &&
       list.length === store.queue.length &&
-      (list === store.queue || list.every((item, i) => item.id === store.originalQueue[i]?.id))
+      (list === store.queue ||
+        list.every(
+          (item, i) =>
+            item.id === store.originalQueue[i]?.id && item.uri === store.originalQueue[i]?.uri,
+        ))
     ) {
       const queued = store.queue.findIndex((item) => item.id === track.id);
       if (queued >= 0) return this.skipTo(queued);
@@ -483,12 +518,31 @@ class MireluneAudioEngine {
       return;
     }
     this.pendingInitialIndex = null;
+    const slot = this.window.nativeIndex(store.currentIndex, store.queue);
+    if (slot === 0 && this.window.count < store.queue.length) {
+      if (store.currentIndex > 0 || store.repeatMode === 'all') {
+        this.jumpTo(
+          (store.currentIndex + store.queue.length - 1) % store.queue.length,
+          store.isPlaying,
+        );
+      }
+      return;
+    }
     this.playlist.previous();
+  }
+
+  private jumpTo(index: number, playing: boolean): void {
+    const { queue, originalQueue } = usePlayerStore.getState();
+    this.playedIds.add(queue[index].id);
+    this.startPlaylist(queue, originalQueue, index, 0, playing);
+    useLibraryStore.getState().recordPlay(queue[index].id);
   }
 
   skipTo(index: number): void {
     const store = usePlayerStore.getState();
     if (!this.playlist || index < 0 || index >= store.queue.length) return;
+    // A tap in the current list supersedes any other list still awaiting init().
+    this.playSeq++;
     this.triggerHaptic('light');
     this.pendingInitialIndex = null;
     if (store.shuffle && index < store.currentIndex) {
@@ -505,9 +559,13 @@ class MireluneAudioEngine {
       this.moveQueueItem(index, store.currentIndex + 1);
       index = store.currentIndex + 1;
     }
-    this.playlist.skipTo(index);
-    const target = usePlayerStore.getState().queue[index];
-    if (target) {
+    const { queue } = usePlayerStore.getState();
+    const slot = this.window.nativeIndex(index, queue);
+    if (slot < 0 || this.window.hasLargeTail(slot)) return this.jumpTo(index, true);
+    if (store.currentIndex === index) void this.seekTo(0);
+    else this.playlist.skipTo(slot);
+    const target = queue[index];
+    if (target && this.activeTrackId !== target.id) {
       this.activeTrackId = target.id;
       this.playedIds.add(target.id);
       store.setPlaybackStatus({
@@ -518,6 +576,7 @@ class MireluneAudioEngine {
       useLibraryStore.getState().recordPlay(target.id);
       this.scheduleLockScreenMetadata(this.playlist, target);
     }
+    this.extendWindow(index);
     if (!this.playlist.playing) {
       this.playlist.play();
     }
@@ -531,6 +590,7 @@ class MireluneAudioEngine {
   }
 
   addNext(track: Track): void {
+    if (!this.isVisible(track)) return;
     const store = usePlayerStore.getState();
     if (!this.playlist || store.queue.length === 0) {
       void this.playQueue([track], 0);
@@ -546,16 +606,12 @@ class MireluneAudioEngine {
     nextQueue.splice(insertIdx, 0, track);
     const nextOriginal = [...store.originalQueue, track];
 
-    this.playlist.insert(toAudioSource(track), insertIdx);
-    store.setQueueState({
-      queue: nextQueue,
-      originalQueue: nextOriginal,
-      currentIndex: store.currentIndex,
-    });
+    this.updateQueue(nextQueue, nextOriginal, store.currentIndex);
     this.triggerHaptic('light');
   }
 
   appendToQueue(track: Track): void {
+    if (!this.isVisible(track)) return;
     const store = usePlayerStore.getState();
     if (!this.playlist || store.queue.length === 0) {
       void this.playQueue([track], 0);
@@ -566,12 +622,7 @@ class MireluneAudioEngine {
       (this.playedIds.has(track.id) || store.queue.some((item) => item.id === track.id))
     )
       return;
-    this.playlist.add(toAudioSource(track));
-    store.setQueueState({
-      queue: [...store.queue, track],
-      originalQueue: [...store.originalQueue, track],
-      currentIndex: store.currentIndex,
-    });
+    this.updateQueue([...store.queue, track], [...store.originalQueue, track], store.currentIndex);
     this.triggerHaptic('light');
   }
 
@@ -595,18 +646,7 @@ class MireluneAudioEngine {
       nextIndex = Math.min(store.currentIndex, nextQueue.length - 1);
     }
 
-    this.playlist.remove(index);
-    store.setQueueState({
-      queue: nextQueue,
-      originalQueue: nextOriginal,
-      currentIndex: nextIndex,
-    });
-    const nextTrack = nextQueue[nextIndex];
-    if (index === store.currentIndex && nextTrack) {
-      this.activeTrackId = nextTrack.id;
-      this.playedIds.add(nextTrack.id);
-      this.scheduleLockScreenMetadata(this.playlist, nextTrack);
-    }
+    this.updateQueue(nextQueue, nextOriginal, nextIndex);
   }
 
   moveQueueItem(fromIndex: number, toIndex: number): void {
@@ -640,30 +680,93 @@ class MireluneAudioEngine {
       nextCurrentIndex += 1;
     }
 
-    this.playlist.remove(fromIndex);
-    this.playlist.insert(toAudioSource(moving), toIndex);
-    store.setQueueState({
-      queue: nextQueue,
-      originalQueue: store.originalQueue,
-      currentIndex: nextCurrentIndex,
-    });
+    this.updateQueue(nextQueue, store.originalQueue, nextCurrentIndex);
+  }
+
+  filterDeviceQueue(visibleIds: Set<string>): void {
+    const store = usePlayerStore.getState();
+    const keep = (track: Track) => track.source !== 'device' || visibleIds.has(track.id);
+    const queue = store.queue.filter(keep);
+    if (queue.length === store.queue.length) return;
+    if (!queue.length) return this.clearQueue();
+
+    const index = store.queue.slice(0, store.currentIndex).filter(keep).length;
+    const hasNext = index < queue.length || store.repeatMode === 'all';
+    this.updateQueue(
+      queue,
+      store.originalQueue.filter(keep),
+      hasNext ? index % queue.length : queue.length - 1,
+      hasNext && store.isPlaying,
+    );
+  }
+
+  private updateQueue(
+    queue: Track[],
+    originalQueue: Track[],
+    currentIndex: number,
+    playing?: boolean,
+  ): void {
+    const store = usePlayerStore.getState();
+    const playlist = this.playlist;
+    if (!playlist) return;
+    const sameTrack = store.currentTrack === queue[currentIndex];
+    const slot = this.window.nativeIndex(store.currentIndex, store.queue);
+    // Native history can wrap across the end of the logical queue in repeat-all.
+    const sameHistory = this.window.hasSameHistory(store.queue, queue, slot);
+    if (
+      !sameTrack ||
+      currentIndex !== store.currentIndex ||
+      slot < 0 ||
+      this.window.start >= queue.length ||
+      this.window.nativeIndex(currentIndex, queue) !== slot ||
+      (this.window.start > currentIndex && store.repeatMode !== 'all') ||
+      (queue !== store.queue && this.window.hasLargeTail(slot)) ||
+      !sameHistory
+    ) {
+      this.startPlaylist(
+        queue,
+        originalQueue,
+        currentIndex,
+        sameTrack ? store.positionSeconds : 0,
+        playing ?? store.isPlaying,
+      );
+      if (!sameTrack) {
+        this.playedIds.add(queue[currentIndex].id);
+        if (playing ?? store.isPlaying)
+          useLibraryStore.getState().recordPlay(queue[currentIndex].id);
+      }
+      return;
+    }
+
+    const desired = this.window.desiredCount(queue, currentIndex, store.repeatMode);
+    let keep = slot + 1;
+    while (
+      keep < Math.min(this.window.count, desired) &&
+      queue[this.window.queueIndex(keep, queue)] ===
+        store.queue[this.window.queueIndex(keep, store.queue)]
+    ) {
+      keep++;
+    }
+    this.editingQueue = true;
+    try {
+      for (let i = this.window.count - 1; i >= keep; i--) playlist.remove(i);
+      for (let i = keep; i < desired; i++) {
+        playlist.add(toAudioSource(queue[this.window.queueIndex(i, queue)]));
+      }
+      this.window.count = desired;
+      store.setQueueState({ queue, originalQueue, currentIndex });
+      playlist.loop = this.window.loop(queue, store.repeatMode);
+    } finally {
+      this.editingQueue = false;
+    }
   }
 
   private replaceUpcoming(
     tail: Track[],
     originalQueue = usePlayerStore.getState().originalQueue,
   ): void {
-    if (!this.playlist) return;
-    const { queue, currentIndex, setQueueState } = usePlayerStore.getState();
-    for (let i = queue.length - 1; i > currentIndex; i -= 1) {
-      this.playlist.remove(i);
-    }
-    for (const track of tail) this.playlist.add(toAudioSource(track));
-    setQueueState({
-      queue: [...queue.slice(0, currentIndex + 1), ...tail],
-      originalQueue,
-      currentIndex,
-    });
+    const { queue, currentIndex } = usePlayerStore.getState();
+    this.updateQueue([...queue.slice(0, currentIndex + 1), ...tail], originalQueue, currentIndex);
   }
 
   toggleShuffle(): void {
@@ -709,7 +812,8 @@ class MireluneAudioEngine {
     this.triggerHaptic('light');
 
     if (this.playlist) {
-      this.playlist.loop = toLoopMode(nextMode);
+      const { queue, originalQueue, currentIndex } = usePlayerStore.getState();
+      this.updateQueue(queue, originalQueue, currentIndex);
     }
   }
 

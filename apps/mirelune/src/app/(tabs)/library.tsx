@@ -24,7 +24,7 @@ import { buildStreamUrl, uploadTracksToServer } from '@/services/api';
 import { audioEngine } from '@/services/audioEngine';
 import { usePlaylistStore } from '@/store/playlist-store';
 import { useConnectionStore } from '@/store/useConnectionStore';
-import { mergeUnifiedTracks, resolveLikedTracks, useLibraryStore } from '@/store/useLibraryStore';
+import { mergeUnifiedTracks, resolveLikedTracks, useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { LibraryTab, SortField, SourceFilter, Track } from '@/types/music';
 
@@ -49,8 +49,8 @@ export default function LibraryScreen() {
   const serverTracks = useLibraryStore((s) => s.serverTracks);
   const favoriteIds = useLibraryStore((s) => s.favoriteIds);
   const favoriteTracks = useLibraryStore((s) => s.favoriteTracks);
+  const playlists = useVisiblePlaylists();
   const {
-    playlists,
     tracks: savedTracks,
     status,
     saving,

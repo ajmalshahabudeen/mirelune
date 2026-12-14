@@ -16,7 +16,7 @@ import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
 import { Palette, formatBytes, formatDuration } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
 import { usePlaylistStore } from '@/store/playlist-store';
-import { useLibraryStore } from '@/store/useLibraryStore';
+import { useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
 import type { Track } from '@/types/music';
 
 interface TrackOptionsSheetProps {
@@ -34,14 +34,17 @@ export function TrackOptionsSheet({
   contextTracks,
   playlistOnly = false,
 }: TrackOptionsSheetProps) {
-  const { playlists, status, saving, addTrackToPlaylist, removeTrackFromPlaylist } =
-    usePlaylistStore();
+  const playlists = useVisiblePlaylists();
+  const { status, saving, addTrackToPlaylist, removeTrackFromPlaylist } = usePlaylistStore();
+  const hidden = useLibraryStore(
+    (s) => track?.source === 'device' && !s.visibleDeviceIds.has(track.id),
+  );
   const favoriteIds = useLibraryStore((s) => s.favoriteIds);
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
 
   const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
 
-  if (!track) return null;
+  if (!track || hidden) return null;
   const isFav = favoriteIds.includes(track.id);
 
   function closeAll() {

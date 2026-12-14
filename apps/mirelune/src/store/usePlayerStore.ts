@@ -1,7 +1,7 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
+import { changedStorage } from '@/store/changed-storage';
 import type { RepeatMode, Track } from '@/types/music';
 
 export interface PlayerState {
@@ -114,7 +114,7 @@ export const usePlayerStore = create<PlayerState>()(
     }),
     {
       name: 'mirelune-player-prefs-v1',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: changedStorage<Pick<PlayerState, 'shuffle' | 'repeatMode' | 'playbackRate'>>(),
       partialize: (state) => ({
         shuffle: state.shuffle,
         repeatMode: state.repeatMode,

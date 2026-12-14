@@ -2,14 +2,16 @@ import { beforeEach, expect, mock, test } from 'bun:test';
 
 // Drive the real audio engine and player store with native-style track transitions.
 let native;
+let visibleDeviceIds = new Set();
+const writes = [];
 mock.module('expo', () => ({ isRunningInExpoGo: () => true }));
 mock.module('expo-haptics', () => ({}));
 mock.module('react-native', () => ({ Platform: { OS: 'web' } }));
 mock.module('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: async () => null, setItem: async () => {} },
+  default: { getItem: async () => null, setItem: async (key, value) => writes.push([key, value]) },
 }));
 mock.module('../src/store/useLibraryStore', () => ({
-  useLibraryStore: { getState: () => ({ recordPlay() {} }) },
+  useLibraryStore: { getState: () => ({ visibleDeviceIds, recordPlay() {} }) },
 }));
 mock.module('../src/store/useSystemStore', () => ({
   useSystemStore: { getState: () => ({ lowPowerMode: false }) },
@@ -53,6 +55,21 @@ mock.module('expo-audio', () => ({
         if (this.currentIndex + 1 < sources.length) this.skipTo(this.currentIndex + 1);
         else if (this.loop === 'all') this.skipTo(0);
       },
+      previous() {
+        if (this.currentIndex > 0) this.skipTo(this.currentIndex - 1);
+        else if (this.loop === 'all') this.skipTo(sources.length - 1);
+      },
+      tick(currentTime) {
+        listeners.playlistStatusUpdate?.({
+          currentIndex: this.currentIndex,
+          trackCount: sources.length,
+          currentTime,
+          duration: 210,
+          playing: this.playing,
+          isLoaded: true,
+          isBuffering: false,
+        });
+      },
       add(source) {
         sources.push(source);
       },
@@ -76,6 +93,8 @@ const ids = (list) => list.map((t) => t.id);
 beforeEach(() => {
   engine.clearQueue();
   usePlayerStore.setState(usePlayerStore.getInitialState(), true);
+  visibleDeviceIds = new Set();
+  writes.length = 0;
 });
 
 test('shuffle plays every unique, playable song once per pass, including repeat all', async () => {
@@ -152,4 +171,100 @@ test('a deliberate replay does not replay the rest of the history', async () => 
   expect(state().currentTrack).toEqual(first);
   engine.next();
   expect(state().queue.slice(state().currentIndex)).toEqual(remaining);
+});
+
+const large = Array.from({ length: 2500 }, (_, i) => ({
+  id: 'dev:' + i,
+  source: 'device',
+  uri: `file:///Music/${i}.mp3`,
+}));
+
+test('large lists start with bounded native work, reuse nearby songs and jump directly to distant ones', async () => {
+  visibleDeviceIds = new Set(ids(large));
+  await engine.playTrack(large[1350], large);
+  const initial = native;
+  expect(native.sources.length).toBeLessThanOrEqual(20);
+  expect(native.sources[native.currentIndex].uri).toBe(large[1350].uri);
+  expect(state().queue.length).toBe(2500);
+  await engine.playTrack(large[1352], large);
+  expect(native).toBe(initial);
+  expect(state().currentTrack).toEqual(large[1352]);
+  for (let i = 0; i < 40; i++) native.tick(i);
+  expect(state().positionSeconds).toBe(39);
+  expect(writes).toHaveLength(0);
+  await engine.playTrack(large[2400], large);
+  expect(native.sources.length).toBeLessThanOrEqual(20);
+  for (let i = 2400; i < large.length; i++) {
+    expect(native.sources[native.currentIndex].uri).toBe(large[i].uri);
+    expect(state().currentIndex).toBe(i);
+    engine.next();
+  }
+  expect(state().currentIndex).toBe(2499);
+});
+
+test('repeat all crosses the actual list boundary and previous can leave the initial window', async () => {
+  const list = large.slice(0, 68);
+  visibleDeviceIds = new Set(ids(list));
+  await engine.playTrack(list[62], list);
+  engine.cycleRepeatMode();
+  for (let i = 62; i < 209; i++) {
+    expect(native.sources[native.currentIndex].uri).toBe(list[i % list.length].uri);
+    engine.next();
+  }
+  engine.cycleRepeatMode();
+  engine.cycleRepeatMode();
+  await engine.playTrack(list[40], list);
+  for (let i = 39; i >= 0; i--) {
+    engine.previous();
+    expect(state().currentIndex).toBe(i);
+  }
+});
+
+test('folder filters prune both queues, keep the current position and skip hidden songs', async () => {
+  const list = large.slice(0, 60);
+  visibleDeviceIds = new Set(ids(list));
+  await engine.playTrack(list[28], list);
+  await engine.seekTo(32);
+  visibleDeviceIds = new Set(ids(list.filter((_, i) => i % 2 === 0)));
+  engine.filterDeviceQueue(visibleDeviceIds);
+  expect(state().positionSeconds).toBe(32);
+  expect(state().currentTrack).toEqual(list[28]);
+  expect(state().queue.length).toBe(30);
+  expect(state().originalQueue).toEqual(state().queue);
+  visibleDeviceIds.delete(list[28].id);
+  engine.filterDeviceQueue(visibleDeviceIds);
+  expect(state().currentTrack).toEqual(list[30]);
+  expect(state().positionSeconds).toBe(0);
+  engine.appendToQueue(list[29]);
+  await engine.playTrack(list[29], list);
+  expect(state().queue).toHaveLength(29);
+  expect(native.sources[native.currentIndex].uri).toBe(list[30].uri);
+  engine.filterDeviceQueue(new Set());
+  expect(state().queue).toEqual([]);
+  expect(native.playing).toBe(false);
+});
+
+test('rapid taps leave only the last selected song active', async () => {
+  visibleDeviceIds = new Set(ids(large));
+  await Promise.all([12, 1560, 98, 2417].map((index) => engine.playTrack(large[index], large)));
+  expect(native.sources[native.currentIndex].uri).toBe(large[2417].uri);
+  expect(state().currentTrack).toEqual(large[2417]);
+  await Promise.all([engine.playTrack(songs[0], songs), engine.playTrack(large[2418], large)]);
+  expect(state().currentTrack).toEqual(large[2418]);
+});
+
+test('a new shuffle pass restarts with a small native playlist and all songs available', async () => {
+  const list = large.slice(0, 100);
+  visibleDeviceIds = new Set(ids(list));
+  await engine.playShuffled(list);
+  engine.cycleRepeatMode();
+  for (let pass = 0; pass < 3; pass++) {
+    expect(native.sources.length).toBeLessThanOrEqual(20);
+    const heard = [];
+    for (let i = 0; i < list.length; i++) {
+      heard.push(native.sources[native.currentIndex].uri);
+      engine.next();
+    }
+    expect(heard.sort()).toEqual(list.map((track) => track.uri).sort());
+  }
 });

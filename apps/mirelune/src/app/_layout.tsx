@@ -49,6 +49,16 @@ export default function RootLayout() {
   const bootStartedRef = useRef(false);
   const prevNetSignatureRef = useRef<string | null>(null);
 
+  useEffect(
+    () =>
+      useLibraryStore.subscribe((library, previous) => {
+        if (library.visibleDeviceIds !== previous.visibleDeviceIds) {
+          audioEngine.filterDeviceQueue(library.visibleDeviceIds);
+        }
+      }),
+    [],
+  );
+
   useEffect(() => {
     if (Platform.OS === 'android') {
       try {

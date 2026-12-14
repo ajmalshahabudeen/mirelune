@@ -1,6 +1,6 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useMemo } from 'react';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import {
   buildStreamUrl,
@@ -9,16 +9,22 @@ import {
   mapServerTrack,
 } from '@/services/api';
 import {
+  deviceDurationSeconds,
+  indexDeviceTracks,
+  visiblePlaylists,
+} from '@/services/device-library';
+import {
   getLocalAudioPermission,
   requestLocalAudioPermission,
   scanDeviceAudioInBackground,
 } from '@/services/localScanner';
+import { changedStorage } from '@/store/changed-storage';
 import { usePlaylistStore } from '@/store/playlist-store';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { useSystemStore } from '@/store/useSystemStore';
 import type { LocalPermissionState, Track, UserPlaylist } from '@/types/music';
 
-export interface LibraryState {
+export interface LibraryState extends ReturnType<typeof indexDeviceTracks> {
   serverTracks: Track[];
   serverTotal: number;
   serverFormats: string[];
@@ -26,7 +32,7 @@ export interface LibraryState {
   serverError: string | null;
   lastServerSyncAt: number | null;
 
-  localTracks: Track[];
+  setDeviceFolderEnabled: (path: string, enabled: boolean) => void;
   localPermission: LocalPermissionState;
   localScanning: boolean;
   localScannedCount: number;
@@ -54,6 +60,18 @@ export interface LibraryState {
 let inFlightLocalScan: Promise<void> | null = null;
 let inFlightServerSync: Promise<void> | null = null;
 
+type SavedLibrary = Pick<
+  LibraryState,
+  | 'localTracks'
+  | 'lastLocalScanAt'
+  | 'favoriteIds'
+  | 'favoriteTracks'
+  | 'recentTrackIds'
+  | 'recentSearches'
+  | 'playlists'
+  | 'disabledDeviceFolders'
+>;
+
 export const useLibraryStore = create<LibraryState>()(
   persist(
     (set, get) => ({
@@ -64,7 +82,14 @@ export const useLibraryStore = create<LibraryState>()(
       serverError: null,
       lastServerSyncAt: null,
 
-      localTracks: [],
+      ...indexDeviceTracks([], []),
+      setDeviceFolderEnabled: (path, enabled) => {
+        const { deviceTracks, disabledDeviceFolders } = get();
+        const disabled = new Set(disabledDeviceFolders);
+        if (enabled) disabled.delete(path);
+        else disabled.add(path);
+        set(indexDeviceTracks(deviceTracks, [...disabled]));
+      },
       localPermission: {
         status: 'undetermined',
         granted: false,
@@ -99,7 +124,7 @@ export const useLibraryStore = create<LibraryState>()(
               onProgress: (count) => set({ localScannedCount: count }),
             });
             set({
-              localTracks: tracks,
+              ...indexDeviceTracks(tracks, get().disabledDeviceFolders),
               localScanning: false,
               localScannedCount: tracks.length,
               lastLocalScanAt: Date.now(),
@@ -240,9 +265,42 @@ export const useLibraryStore = create<LibraryState>()(
     }),
     {
       name: 'mirelune-library-v1',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: changedStorage<SavedLibrary>([
+        'recentTrackIds',
+        'recentSearches',
+        'disabledDeviceFolders',
+      ]),
+      version: 1,
+      migrate: (old) => {
+        const saved = old as SavedLibrary;
+        const correctDuration = (track: Track) =>
+          track.source === 'device'
+            ? { ...track, durationSeconds: deviceDurationSeconds(track.durationSeconds) }
+            : track;
+        return {
+          ...saved,
+          disabledDeviceFolders: [],
+          localTracks: (saved.localTracks ?? []).map(correctDuration),
+          favoriteTracks: Object.fromEntries(
+            Object.entries(saved.favoriteTracks ?? {}).map(([id, track]) => [
+              id,
+              correctDuration(track),
+            ]),
+          ),
+        };
+      },
+      merge: (persisted, state) => {
+        const saved = persisted as SavedLibrary | undefined;
+        if (!saved) return state;
+        return {
+          ...state,
+          ...saved,
+          ...indexDeviceTracks(saved.localTracks ?? [], saved.disabledDeviceFolders ?? []),
+        };
+      },
       partialize: (state) => ({
-        localTracks: state.localTracks,
+        localTracks: state.deviceTracks,
+        disabledDeviceFolders: state.disabledDeviceFolders,
         lastLocalScanAt: state.lastLocalScanAt,
         favoriteIds: state.favoriteIds,
         favoriteTracks: state.favoriteTracks,
@@ -256,6 +314,12 @@ export const useLibraryStore = create<LibraryState>()(
     },
   ),
 );
+
+export function useVisiblePlaylists() {
+  const playlists = usePlaylistStore((s) => s.playlists);
+  const visibleIds = useLibraryStore((s) => s.visibleDeviceIds);
+  return useMemo(() => visiblePlaylists(playlists, visibleIds), [playlists, visibleIds]);
+}
 
 export function mergeUnifiedTracks(localTracks: Track[], serverTracks: Track[]): Track[] {
   const seen = new Set<string>();
@@ -294,7 +358,8 @@ export function resolveLikedTracks(
       continue;
     }
     const cached = favoriteTracks[id];
-    if (cached) {
+    // Only the live, filtered device index may supply local tracks.
+    if (cached && cached.source !== 'device') {
       seen.add(id);
       if (cached.source === 'server' && cached.serverTrackId && activeUrl) {
         result.push({

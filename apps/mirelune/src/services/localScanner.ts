@@ -8,6 +8,7 @@ import {
 } from 'expo-media-library';
 import { Platform } from 'react-native';
 
+import { deviceDurationSeconds } from '@/services/device-library';
 import type { LocalPermissionState, Track } from '@/types/music';
 
 const AUDIO_EXTENSIONS = new Set([
@@ -153,8 +154,7 @@ export async function scanDeviceAudioInBackground(options?: {
               title: parsed.title,
               artist: parsed.artist,
               album: 'On Device',
-              durationSeconds:
-                typeof info.duration === 'number' && info.duration > 0 ? info.duration : null,
+              durationSeconds: deviceDurationSeconds(info.duration),
               extension: ext,
               uri: info.uri,
               artworkUrl: null,
@@ -178,7 +178,7 @@ export async function scanDeviceAudioInBackground(options?: {
                 title: parsed.title,
                 artist: parsed.artist,
                 album: 'On Device',
-                durationSeconds: typeof duration === 'number' && duration > 0 ? duration : null,
+                durationSeconds: deviceDurationSeconds(duration),
                 extension: ext,
                 uri,
                 artworkUrl: null,
