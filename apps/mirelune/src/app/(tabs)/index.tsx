@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import { FlashList } from '@shopify/flash-list';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useScrollToTop } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
@@ -22,6 +22,7 @@ import { PlaybackTitle, usePlayingIndex } from '@/components/playback-highlight'
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
+import { useSongListRef } from '@/hooks/use-song-list-ref';
 import { audioEngine } from '@/services/audioEngine';
 import { mergeUnifiedTracks } from '@/services/combined-tracks';
 import { useConnectionStore } from '@/store/useConnectionStore';
@@ -41,7 +42,8 @@ const FILTER_CHIPS: { key: SourceFilter; label: string; icon: keyof typeof Ionic
 
 export default function HomeScreen() {
   const router = useRouter();
-  const listRef = useRef<FlashListRef<Track>>(null);
+  const [filter, setFilter] = useState<SourceFilter>('all');
+  const listRef = useSongListRef(filter);
   const homeTabRef = useRef({
     scrollToTop: () => listRef.current?.scrollToTop({ animated: true }),
   });
@@ -65,7 +67,6 @@ export default function HomeScreen() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
 
-  const [filter, setFilter] = useState<SourceFilter>('all');
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -337,6 +338,7 @@ export default function HomeScreen() {
 
       <FlashList
         ref={listRef}
+        maintainVisibleContentPosition={{ disabled: true }}
         data={filteredTracks}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={headerElement}

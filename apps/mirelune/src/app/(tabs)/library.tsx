@@ -20,6 +20,7 @@ import { PlaybackHighlight, PlaybackTitle, usePlayingIndex } from '@/components/
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette, formatBytes } from '@/constants/theme';
+import { useSongListRef } from '@/hooks/use-song-list-ref';
 import { buildStreamUrl } from '@/services/api';
 import { audioEngine } from '@/services/audioEngine';
 import { usePlaylistStore } from '@/store/playlist-store';
@@ -76,6 +77,7 @@ export default function LibraryScreen() {
 
   const [tab, setTab] = useState<LibraryTab>('tracks');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
+  const listRef = useSongListRef(sourceFilter);
   const [sortBy, setSortBy] = useState<SortField>('title');
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -219,6 +221,8 @@ export default function LibraryScreen() {
 
       {tab === 'tracks' ? (
         <FlashList
+          ref={listRef}
+          maintainVisibleContentPosition={{ disabled: true }}
           data={sortedTracks}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ paddingBottom: bottomPad }}

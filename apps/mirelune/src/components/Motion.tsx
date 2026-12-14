@@ -1,11 +1,58 @@
-import { cubicBezier, FadeIn, FadeInDown, FadeInUp, useReducedMotion } from 'react-native-reanimated';
+import { useLayoutEffect, useRef } from 'react';
+import {
+  cubicBezier,
+  Easing,
+  FadeIn,
+  FadeInDown,
+  FadeInUp,
+  ReduceMotion,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnUI } from 'react-native-worklets';
 
-const highlightEasing = cubicBezier(0.77, 0, 0.175, 1);
+const highlightDuration = 200;
+const highlightEasing = cubicBezier(0.23, 1, 0.32, 1);
+const highlightTiming = {
+  duration: highlightDuration,
+  easing: Easing.bezier(0.23, 1, 0.32, 1),
+  reduceMotion: ReduceMotion.System,
+};
+
+export function useHighlightPosition(target: number, kind: 'row' | 'tab') {
+  const position = useSharedValue(target);
+  const previous = useRef(target);
+
+  useLayoutEffect(() => {
+    if (previous.current === target) return;
+    const skip = kind === 'row' && previous.current !== 0 && target !== 0;
+    previous.current = target;
+    if (skip) {
+      // A skipped row should stay invisible even when its offset changes sign.
+      position.set(target);
+      return;
+    }
+    scheduleOnUI(() => {
+      'worklet';
+      // If interrupted mid-entry, exit on the same side to avoid lighting up again.
+      if (kind === 'row' && position.get() * target < 0) {
+        position.set(withTiming(-target, highlightTiming, (finished) => {
+          if (finished) position.set(target);
+        }));
+      } else {
+        position.set(withTiming(target, highlightTiming));
+      }
+    });
+  }, [kind, position, target]);
+
+  return position;
+}
 
 export function useHighlightTransition() {
   const reduceMotion = useReducedMotion();
   return {
-    transitionDuration: reduceMotion ? 0 : 250,
+    transitionDuration: reduceMotion ? 0 : highlightDuration,
     transitionTimingFunction: highlightEasing,
   };
 }

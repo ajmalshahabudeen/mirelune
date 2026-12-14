@@ -231,6 +231,9 @@ class MireluneAudioEngine {
       // Native add/remove operations emit intermediate snapshots during queue edits.
       if (this.editingQueue || status.trackCount !== this.window.count) return;
       const index = this.window.queueIndex(status.currentIndex, store.queue);
+      // A snapshot queued before a skip can arrive after the new selection.
+      // Only consult the native player when the snapshot would switch tracks.
+      if (index !== store.currentIndex && status.currentIndex !== playlist.currentIndex) return;
 
       if (this.pendingInitialIndex !== null) {
         if (index === this.pendingInitialIndex) {
@@ -278,6 +281,7 @@ class MireluneAudioEngine {
 
     const trackSub = playlist.addListener('trackChanged', (event) => {
       if (this.playlist !== playlist || this.editingQueue) return;
+      if (event.currentIndex !== playlist.currentIndex) return;
       const store = usePlayerStore.getState();
       const currentIndex = this.window.queueIndex(event.currentIndex, store.queue);
       const previousIndex = this.window.queueIndex(event.previousIndex, store.queue);

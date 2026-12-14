@@ -3,11 +3,11 @@ import { BlurView } from 'expo-blur';
 import { Tabs } from 'expo-router';
 import React, { type ComponentProps } from 'react';
 import { I18nManager, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MiniPlayer } from '@/components/MiniPlayer';
-import { useHighlightTransition } from '@/components/Motion';
+import { useHighlightPosition } from '@/components/Motion';
 import { Palette } from '@/constants/theme';
 
 const TAB_ICONS: Record<
@@ -29,10 +29,12 @@ type CustomTabBarProps = Parameters<CustomTabBarFn>[0];
 
 function MireluneTabBar({ state, emitter, navigateToTab }: CustomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const transition = useHighlightTransition();
   const tabs = state.routes.filter((route) => TAB_ICONS[route.name]);
-  const activeIndex = tabs.indexOf(state.routes[state.index]);
-  const offset = I18nManager.isRTL ? -activeIndex : activeIndex;
+  const activeIndex = tabs.findIndex((route) => route.key === state.routes[state.index]?.key);
+  const position = useHighlightPosition(I18nManager.isRTL ? -activeIndex : activeIndex, 'tab');
+  const highlightStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: `${position.get() * 100}%` as const }],
+  }));
 
   return (
     <View style={styles.dockWrapper} pointerEvents="box-none">
@@ -48,15 +50,7 @@ function MireluneTabBar({ state, emitter, navigateToTab }: CustomTabBarProps) {
           {activeIndex >= 0 && (
             <Animated.View
               pointerEvents="none"
-              style={[
-                styles.highlightSlot,
-                transition,
-                {
-                  width: `${100 / tabs.length}%`,
-                  transform: [{ translateX: `${offset * 100}%` }],
-                  transitionProperty: 'transform',
-                },
-              ]}
+              style={[styles.highlightSlot, { width: `${100 / tabs.length}%` }, highlightStyle]}
             >
               <View style={[styles.iconPill, styles.iconPillActive]} />
             </Animated.View>

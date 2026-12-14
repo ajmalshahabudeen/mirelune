@@ -17,6 +17,7 @@ import { usePlayingIndex } from '@/components/playback-highlight';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
+import { useSongListRef } from '@/hooks/use-song-list-ref';
 import { audioEngine } from '@/services/audioEngine';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { preferDeviceTracks } from '@/services/combined-tracks';
@@ -50,6 +51,7 @@ export default function SearchScreen() {
 
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<SearchScope>('all');
+  const listRef = useSongListRef(scope);
   const [driveFilter, setDriveFilter] = useState<string | null>(null);
   const [remoteState, setRemoteState] = useState<{ key: string; tracks: Track[] }>({
     key: '',
@@ -272,6 +274,8 @@ export default function SearchScreen() {
         </ScrollView>
       ) : (
         <FlashList
+          ref={listRef}
+          maintainVisibleContentPosition={{ disabled: true }}
           data={mergedResults}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ paddingBottom: bottomPad }}

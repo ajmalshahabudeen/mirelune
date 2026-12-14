@@ -51,6 +51,9 @@ mock.module('expo-audio', () => ({
       skipTo(currentIndex) {
         const previousIndex = this.currentIndex;
         this.currentIndex = currentIndex;
+        this.emitTrackChanged(previousIndex, currentIndex);
+      },
+      emitTrackChanged(previousIndex, currentIndex) {
         listeners.trackChanged?.({ previousIndex, currentIndex });
       },
       next() {
@@ -61,9 +64,9 @@ mock.module('expo-audio', () => ({
         if (this.currentIndex > 0) this.skipTo(this.currentIndex - 1);
         else if (this.loop === 'all') this.skipTo(sources.length - 1);
       },
-      tick(currentTime) {
+      tick(currentTime, currentIndex = this.currentIndex) {
         listeners.playlistStatusUpdate?.({
-          currentIndex: this.currentIndex,
+          currentIndex,
           trackCount: sources.length,
           currentTime,
           duration: 210,
@@ -271,6 +274,30 @@ test('rapid taps leave only the last selected song active', async () => {
   expect(state().currentTrack).toEqual(large[2417]);
   await Promise.all([engine.playTrack(songs[0], songs), engine.playTrack(large[2418], large)]);
   expect(state().currentTrack).toEqual(large[2418]);
+});
+
+test('late native updates cannot move the highlight back after rapid skips', async () => {
+  await engine.playInOrder(songs);
+  const selected = [];
+  const unsubscribe = usePlayerStore.subscribe((next, previous) => {
+    if (next.currentIndex !== previous.currentIndex) selected.push(next.currentIndex);
+  });
+  try {
+    engine.skipTo(3);
+    engine.skipTo(7);
+    native.tick(2);
+    // These events were queued before the latest tap on the same playlist.
+    native.tick(85, 0);
+    native.emitTrackChanged(0, 3);
+    native.tick(1, 3);
+    expect(selected).toEqual([3, 7]);
+    expect(state().positionSeconds).toBe(2);
+    native.next();
+    native.previous();
+    expect(selected).toEqual([3, 7, 8, 7]);
+  } finally {
+    unsubscribe();
+  }
 });
 
 test('a new shuffle pass restarts with a small native playlist and all songs available', async () => {
