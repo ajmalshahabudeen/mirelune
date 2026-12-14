@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import { useRouter, useScrollToTop } from 'expo-router';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -39,6 +39,12 @@ const FILTER_CHIPS: { key: SourceFilter; label: string; icon: keyof typeof Ionic
 
 export default function HomeScreen() {
   const router = useRouter();
+  const listRef = useRef<FlashListRef<Track>>(null);
+  const homeTabRef = useRef({
+    scrollToTop: () => listRef.current?.scrollToTop({ animated: true }),
+  });
+  useScrollToTop(homeTabRef);
+
   const serverTracks = useLibraryStore((s) => s.serverTracks);
   const hiddenServerIds = useLibraryStore((s) => s.hiddenServerIds);
   const localTracks = useLibraryStore((s) => s.localTracks);
@@ -322,6 +328,7 @@ export default function HomeScreen() {
       </SafeAreaView>
 
       <FlashList
+        ref={listRef}
         data={filteredTracks}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={headerElement}
