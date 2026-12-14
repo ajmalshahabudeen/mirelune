@@ -16,6 +16,7 @@ import { ArtworkTile } from '@/components/ArtworkTile';
 import { MireluneHeader } from '@/components/MireluneHeader';
 import { PermissionBanner } from '@/components/PermissionBanner';
 import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
+import { PlaybackHighlight, PlaybackTitle, usePlayingIndex } from '@/components/playback-highlight';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette, formatBytes } from '@/constants/theme';
@@ -123,6 +124,9 @@ export default function LibraryScreen() {
   }
 
   const expandedPlaylist = playlists.find((pl) => pl.id === expandedPlaylistId);
+  const playlistPlayingIndex = currentTrack && expandedPlaylist
+    ? expandedPlaylist.trackIds.indexOf(currentTrack.id)
+    : -1;
 
   const sortedTracks = useMemo(() => {
     const filtered = sourceFilter === 'favorites' ? likedTracks
@@ -171,6 +175,7 @@ export default function LibraryScreen() {
     return Array.from(map.values()).sort((a, b) => b.tracks.length - a.tracks.length);
   }, [allTracks]);
 
+  const playingIndex = usePlayingIndex(sortedTracks, currentTrack);
   const bottomPad = BottomTabInset + (currentTrack ? MiniPlayerHeight + 22 : 18);
 
   const cycleSort = () => {
@@ -301,11 +306,11 @@ export default function LibraryScreen() {
               </Text>
             </View>
           }
-          renderItem={({ item }) => (
+          renderItem={({ item, index }) => (
             <TrackRow
               track={item}
-              isActive={currentTrack?.id === item.id}
-              isPlaying={currentTrack?.id === item.id && isPlaying}
+              playingOffset={playingIndex - index}
+              isPlaying={isPlaying}
               onPress={() => void audioEngine.playTrack(item, sortedTracks)}
               onOptions={() => setSelectedTrack(item)}
             />
@@ -431,11 +436,12 @@ export default function LibraryScreen() {
                           </Pressable>
                         </View>
                       )}
-                      {pl.trackIds.map((id) => {
+                      {pl.trackIds.map((id, index) => {
                         const playable = availableTrack(id);
                         const track = playable ?? savedTracks[id] ?? trackById.get(id);
                         return (
                           <View key={id} style={styles.playlistTrackRow}>
+                            <PlaybackHighlight offset={playlistPlayingIndex - index} />
                             <Pressable
                               onPress={() =>
                                 playable && void audioEngine.playTrack(playable, tracks)
@@ -443,15 +449,12 @@ export default function LibraryScreen() {
                               onLongPress={() => track && setSelectedTrack(track)}
                               style={styles.playlistTrackMain}
                             >
-                              <Text
-                                numberOfLines={1}
-                                style={[
-                                  styles.playlistTrackTitle,
-                                  currentTrack?.id === id && { color: Palette.primary },
-                                ]}
+                              <PlaybackTitle
+                                style={styles.playlistTrackTitle}
+                                active={playlistPlayingIndex === index}
                               >
                                 {track?.title ?? 'Unavailable song'}
-                              </Text>
+                              </PlaybackTitle>
                               <Text numberOfLines={1} style={styles.playlistTrackArtist}>
                                 {playable ? playable.artist : 'Unavailable'}
                               </Text>
@@ -831,7 +834,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   playlistTrackTitle: {
-    color: Palette.text,
     fontSize: 13.5,
     fontWeight: '600',
   },

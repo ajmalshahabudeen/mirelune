@@ -3,13 +3,14 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
+import { PlaybackHighlight, PlaybackTitle } from '@/components/playback-highlight';
 import { Palette, formatDuration } from '@/constants/theme';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import type { Track } from '@/types/music';
 
 interface TrackRowProps {
   track: Track;
-  isActive?: boolean;
+  playingOffset: number;
   isPlaying?: boolean;
   onPress: () => void;
   onOptions: () => void;
@@ -17,11 +18,12 @@ interface TrackRowProps {
 
 export function TrackRow({
   track,
-  isActive = false,
+  playingOffset,
   isPlaying = false,
   onPress,
   onOptions,
 }: TrackRowProps) {
+  const isActive = playingOffset === 0;
   const isFavorite = useLibraryStore((s) => s.favoriteIds.includes(track.id));
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
 
@@ -39,12 +41,9 @@ export function TrackRow({
     <Pressable
       onPress={onPress}
       onLongPress={onOptions}
-      style={({ pressed }) => [
-        styles.row,
-        isActive && styles.activeRow,
-        pressed && styles.pressedRow,
-      ]}
+      style={({ pressed }) => [styles.row, pressed && styles.pressedRow]}
     >
+      <PlaybackHighlight key={track.id} offset={playingOffset} />
       <ArtworkTile
         seed={`${track.id}-${track.album}`}
         artworkUrl={track.artworkUrl}
@@ -52,13 +51,13 @@ export function TrackRow({
         borderRadius={10}
         source={track.source}
         isActive={isActive}
-        isPlaying={isPlaying}
+        isPlaying={isActive && isPlaying}
       />
 
       <View style={styles.meta}>
-        <Text numberOfLines={1} style={[styles.title, isActive && styles.activeTitle]}>
+        <PlaybackTitle key={track.id} style={styles.title} active={isActive}>
           {track.title}
-        </Text>
+        </PlaybackTitle>
         <Text numberOfLines={1} style={styles.artistLine}>
           {track.artist}
           {track.album ? ` · ${track.album}` : ''}
@@ -125,9 +124,6 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     gap: 12,
   },
-  activeRow: {
-    backgroundColor: 'rgba(249, 78, 38, 0.08)',
-  },
   pressedRow: {
     backgroundColor: 'rgba(255, 255, 255, 0.05)',
   },
@@ -136,13 +132,9 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   title: {
-    color: Palette.text,
     fontSize: 15,
     fontWeight: '600',
     letterSpacing: -0.2,
-  },
-  activeTitle: {
-    color: Palette.primary,
   },
   artistLine: {
     color: Palette.textSecondary,

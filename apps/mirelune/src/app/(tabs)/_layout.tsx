@@ -2,10 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { Tabs } from 'expo-router';
 import React, { type ComponentProps } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { I18nManager, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MiniPlayer } from '@/components/MiniPlayer';
+import { useHighlightTransition } from '@/components/Motion';
 import { Palette } from '@/constants/theme';
 
 const TAB_ICONS: Record<
@@ -27,6 +29,10 @@ type CustomTabBarProps = Parameters<CustomTabBarFn>[0];
 
 function MireluneTabBar({ state, emitter, navigateToTab }: CustomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const transition = useHighlightTransition();
+  const tabs = state.routes.filter((route) => TAB_ICONS[route.name]);
+  const activeIndex = tabs.indexOf(state.routes[state.index]);
+  const offset = I18nManager.isRTL ? -activeIndex : activeIndex;
 
   return (
     <View style={styles.dockWrapper} pointerEvents="box-none">
@@ -39,10 +45,25 @@ function MireluneTabBar({ state, emitter, navigateToTab }: CustomTabBarProps) {
         <View style={styles.tabBarBackdrop} />
 
         <View style={styles.tabRow}>
-          {state.routes.map((route, index) => {
+          {activeIndex >= 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.highlightSlot,
+                transition,
+                {
+                  width: `${100 / tabs.length}%`,
+                  transform: [{ translateX: `${offset * 100}%` }],
+                  transitionProperty: 'transform',
+                },
+              ]}
+            >
+              <View style={[styles.iconPill, styles.iconPillActive]} />
+            </Animated.View>
+          )}
+          {tabs.map((route, index) => {
             const config = TAB_ICONS[route.name];
-            if (!config) return null;
-            const focused = state.index === index;
+            const focused = activeIndex === index;
 
             const onPress = () => {
               const event = emitter.emit({
@@ -63,7 +84,7 @@ function MireluneTabBar({ state, emitter, navigateToTab }: CustomTabBarProps) {
                 onPress={onPress}
                 style={({ pressed }) => [styles.tabItem, pressed && styles.tabPressed]}
               >
-                <View style={[styles.iconPill, focused && styles.iconPillActive]}>
+                <View style={styles.iconPill}>
                   <Ionicons
                     name={focused ? config.active : config.inactive}
                     size={21}
@@ -117,15 +138,18 @@ const styles = StyleSheet.create({
   },
   tabRow: {
     flexDirection: 'row',
+    marginTop: 8,
+    marginHorizontal: 8,
+  },
+  highlightSlot: {
+    position: 'absolute',
+    start: 0,
+    top: 2,
     alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingTop: 8,
-    paddingHorizontal: 8,
   },
   tabItem: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 3,
     paddingVertical: 2,
   },
@@ -133,11 +157,13 @@ const styles = StyleSheet.create({
     opacity: 0.72,
   },
   iconPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 4,
-    borderRadius: 999,
+    width: 50,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   iconPillActive: {
+    borderRadius: 999,
     backgroundColor: 'rgba(249, 78, 38, 0.2)',
   },
   tabLabel: {

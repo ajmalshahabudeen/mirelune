@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { usePlayingIndex } from '@/components/playback-highlight';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
@@ -137,6 +138,7 @@ export default function SearchScreen() {
   }, [localAndCachedResults, remoteMatches, scope, hiddenServerIds, driveFilter]);
 
   const hasQuery = Boolean(query.trim()) || Boolean(driveFilter) || scope !== 'all';
+  const playingIndex = usePlayingIndex(mergedResults, currentTrack);
   const bottomPad = BottomTabInset + (currentTrack ? MiniPlayerHeight + 20 : 18);
 
   return (
@@ -282,11 +284,11 @@ export default function SearchScreen() {
               </Text>
             </View>
           }
-          renderItem={({ item }) => (
+          renderItem={({ item, index }) => (
             <TrackRow
               track={item}
-              isActive={currentTrack?.id === item.id}
-              isPlaying={currentTrack?.id === item.id && isPlaying}
+              playingOffset={playingIndex - index}
+              isPlaying={isPlaying}
               onPress={() => {
                 if (query.trim()) addSearchHistory(query);
                 void audioEngine.playTrack(item, mergedResults);

@@ -4,6 +4,7 @@ import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native
 
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { MotionView } from '@/components/Motion';
+import { PlaybackHighlight, PlaybackTitle } from '@/components/playback-highlight';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { Palette, formatDuration } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
@@ -72,12 +73,9 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
                 <Pressable
                   onPress={() => audioEngine.skipTo(index)}
                   onLongPress={() => setSelectedTrack(item)}
-                  style={({ pressed }) => [
-                    styles.itemRow,
-                    isCurrent && styles.currentRow,
-                    pressed && styles.pressed,
-                  ]}
+                  style={({ pressed }) => [styles.itemRow, pressed && styles.pressed]}
                 >
+                  <PlaybackHighlight offset={currentIndex - index} />
                   <ArtworkTile
                     seed={`${item.id}-${item.album}`}
                     artworkUrl={item.artworkUrl}
@@ -88,12 +86,9 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
                     isPlaying={isCurrent && isPlaying}
                   />
                   <View style={styles.itemMeta}>
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.itemTitle, isCurrent && styles.currentTitle]}
-                    >
+                    <PlaybackTitle style={styles.itemTitle} active={isCurrent}>
                       {item.title}
-                    </Text>
+                    </PlaybackTitle>
                     <Text numberOfLines={1} style={styles.itemSub}>
                       {item.artist} · {formatDuration(item.durationSeconds)}
                     </Text>
@@ -219,9 +214,6 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     gap: 10,
   },
-  currentRow: {
-    backgroundColor: 'rgba(249, 78, 38, 0.1)',
-  },
   pressed: {
     backgroundColor: 'rgba(255,255,255,0.05)',
   },
@@ -230,12 +222,8 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   itemTitle: {
-    color: Palette.text,
     fontSize: 14,
     fontWeight: '600',
-  },
-  currentTitle: {
-    color: Palette.primary,
   },
   itemSub: {
     color: Palette.textSecondary,

@@ -11,12 +11,14 @@ import {
   Text,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { MireluneHeader } from '@/components/MireluneHeader';
-import { MotionView } from '@/components/Motion';
+import { MotionView, useHighlightTransition } from '@/components/Motion';
 import { PermissionBanner } from '@/components/PermissionBanner';
+import { PlaybackTitle, usePlayingIndex } from '@/components/playback-highlight';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
@@ -31,7 +33,7 @@ import { usePlayerStore } from '@/store/usePlayerStore';
 import type { SourceFilter, Track } from '@/types/music';
 
 const FILTER_CHIPS: { key: SourceFilter; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'all', label: 'All Music', icon: 'sparkles-outline' },
+  { key: 'all', label: 'All Music', icon: 'musical-notes-outline' },
   { key: 'device', label: 'On Device', icon: 'phone-portrait-outline' },
   { key: 'server', label: 'Server', icon: 'cloud-outline' },
   { key: 'favorites', label: 'Liked', icon: 'heart-outline' },
@@ -89,6 +91,9 @@ export default function HomeScreen() {
     if (filter === 'favorites') return likedTracks;
     return allTracks;
   }, [allTracks, filter, likedTracks, localTracks, serverTracks]);
+
+  const playingIndex = usePlayingIndex(filteredTracks, currentTrack);
+  const highlightTransition = useHighlightTransition();
 
   const recentTracks = useMemo(
     () =>
@@ -188,12 +193,17 @@ export default function HomeScreen() {
                   <Pressable
                     onPress={() => void audioEngine.playTrack(item, filteredTracks)}
                     onLongPress={() => setSelectedTrack(item)}
-                    style={({ pressed }) => [
-                      styles.quickTile,
-                      active && styles.quickTileActive,
-                      pressed && styles.pressed,
-                    ]}
+                    style={({ pressed }) => [styles.quickTile, pressed && styles.pressed]}
                   >
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        styles.quickTileBackground,
+                        active && styles.quickTileActive,
+                        highlightTransition,
+                        { transitionProperty: ['backgroundColor', 'borderColor'] },
+                      ]}
+                    />
                     <ArtworkTile
                       seed={`${item.id}-${item.album}`}
                       artworkUrl={item.artworkUrl}
@@ -204,9 +214,9 @@ export default function HomeScreen() {
                       isPlaying={active && isPlaying}
                     />
                     <View style={styles.quickMeta}>
-                      <Text numberOfLines={1} style={styles.quickTitle}>
+                      <PlaybackTitle active={active} style={styles.quickTitle}>
                         {item.title}
-                      </Text>
+                      </PlaybackTitle>
                       <Text numberOfLines={1} style={styles.quickArtist}>
                         {item.artist}
                       </Text>
@@ -251,9 +261,9 @@ export default function HomeScreen() {
                     isActive={active}
                     isPlaying={active && isPlaying}
                   />
-                  <Text numberOfLines={1} style={styles.recentTitle}>
+                  <PlaybackTitle active={active} style={styles.recentTitle}>
                     {item.title}
-                  </Text>
+                  </PlaybackTitle>
                   <Text numberOfLines={1} style={styles.recentArtist}>
                     {item.artist}
                   </Text>
@@ -342,11 +352,11 @@ export default function HomeScreen() {
             colors={[Palette.primary]}
           />
         }
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <TrackRow
             track={item}
-            isActive={currentTrack?.id === item.id}
-            isPlaying={currentTrack?.id === item.id && isPlaying}
+            playingOffset={playingIndex - index}
+            isPlaying={isPlaying}
             onPress={() => void audioEngine.playTrack(item, filteredTracks)}
             onOptions={() => setSelectedTrack(item)}
           />
@@ -470,15 +480,18 @@ const styles = StyleSheet.create({
   quickTileWrap: {
     width: '48.7%',
   },
+  quickTileBackground: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: Palette.surfaceElevated,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Palette.border,
+  },
   quickTile: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Palette.surfaceElevated,
-    borderRadius: 12,
-    padding: 6,
+    padding: 7,
     gap: 9,
-    borderWidth: 1,
-    borderColor: Palette.border,
   },
   quickTileActive: {
     borderColor: 'rgba(249, 78, 38, 0.55)',
@@ -489,7 +502,6 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   quickTitle: {
-    color: Palette.text,
     fontSize: 12.5,
     fontWeight: '700',
   },
@@ -506,7 +518,6 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   recentTitle: {
-    color: Palette.text,
     fontSize: 13,
     fontWeight: '700',
   },
