@@ -1,10 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
-import * as DocumentPicker from 'expo-document-picker';
+import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,11 +19,12 @@ import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette, formatBytes } from '@/constants/theme';
-import { buildStreamUrl, uploadTracksToServer } from '@/services/api';
+import { buildStreamUrl } from '@/services/api';
 import { audioEngine } from '@/services/audioEngine';
 import { usePlaylistStore } from '@/store/playlist-store';
 import { useConnectionStore } from '@/store/useConnectionStore';
-import { mergeUnifiedTracks, resolveLikedTracks, useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
+import { mergeUnifiedTracks, preferDeviceTracks } from '@/services/combined-tracks';
+import { resolveLikedTracks, useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { LibraryTab, SortField, SourceFilter, Track } from '@/types/music';
 
@@ -50,7 +50,7 @@ export default function LibraryScreen() {
   const hiddenServerIds = useLibraryStore((s) => s.hiddenServerIds);
   const favoriteIds = useLibraryStore((s) => s.favoriteIds);
   const favoriteTracks = useLibraryStore((s) => s.favoriteTracks);
-  const playlists = useVisiblePlaylists();
+  const visiblePlaylists = useVisiblePlaylists();
   const {
     tracks: savedTracks,
     status,
@@ -64,7 +64,7 @@ export default function LibraryScreen() {
   const syncServerTracks = useLibraryStore((s) => s.syncServerTracks);
 
   const activeUrl = useConnectionStore((s) => s.activeUrl);
-  const health = useConnectionStore((s) => s.health);
+  const router = useRouter();
   const drives = useConnectionStore((s) => s.drives);
   const recentScans = useConnectionStore((s) => s.recentScans);
   const remoteScanSubmitting = useConnectionStore((s) => s.remoteScanSubmitting);
@@ -80,8 +80,6 @@ export default function LibraryScreen() {
   const [renaming, setRenaming] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [expandedPlaylistId, setExpandedPlaylistId] = useState<string | null>(null);
-  const [uploadingS3, setUploadingS3] = useState(false);
-  const [uploadPct, setUploadPct] = useState(0);
 
   const allTracks = useMemo(
     () => mergeUnifiedTracks(localTracks, serverTracks),
@@ -101,9 +99,19 @@ export default function LibraryScreen() {
       }
     }
     likedTracks.forEach((t) => map.set(t.id, t));
-    allTracks.forEach((t) => map.set(t.id, t));
+    serverTracks.forEach((t) => map.set(t.id, t));
+    localTracks.forEach((t) => map.set(t.id, t));
     return map;
-  }, [activeUrl, allTracks, likedTracks, savedTracks]);
+  }, [activeUrl, serverTracks, localTracks, likedTracks, savedTracks]);
+
+  const playlists = useMemo(() => visiblePlaylists.map((playlist) => {
+    const known = playlist.trackIds.flatMap((id) => trackById.get(id) ?? savedTracks[id] ?? []);
+    const keep = new Set(preferDeviceTracks(known).map((track) => track.id));
+    const trackIds = playlist.trackIds.filter(
+      (id) => keep.has(id) || (!trackById.has(id) && !savedTracks[id]),
+    );
+    return { ...playlist, trackIds };
+  }), [visiblePlaylists, trackById, savedTracks]);
 
   function availableTrack(id: string) {
     const track = trackById.get(id);
@@ -117,14 +125,10 @@ export default function LibraryScreen() {
   const expandedPlaylist = playlists.find((pl) => pl.id === expandedPlaylistId);
 
   const sortedTracks = useMemo(() => {
-    const filtered =
-      sourceFilter === 'favorites'
-        ? likedTracks
-        : allTracks.filter((track) => {
-            if (sourceFilter === 'device') return track.source === 'device';
-            if (sourceFilter === 'server') return track.source === 'server';
-            return true;
-          });
+    const filtered = sourceFilter === 'favorites' ? likedTracks
+      : sourceFilter === 'device' ? localTracks
+      : sourceFilter === 'server' ? serverTracks
+      : allTracks;
 
     return [...filtered].sort((a, b) => {
       if (sortBy === 'artist') return a.artist.localeCompare(b.artist);
@@ -137,7 +141,7 @@ export default function LibraryScreen() {
       }
       return a.title.localeCompare(b.title);
     });
-  }, [allTracks, likedTracks, sortBy, sourceFilter]);
+  }, [allTracks, likedTracks, localTracks, serverTracks, sortBy, sourceFilter]);
 
   const albums = useMemo(() => {
     const map = new Map<string, { name: string; artist: string; tracks: Track[] }>();
@@ -174,63 +178,12 @@ export default function LibraryScreen() {
     setSortBy(SORT_OPTIONS[(idx + 1) % SORT_OPTIONS.length]?.key ?? 'title');
   };
 
-  const handleUploadToS3 = async () => {
-    if (!activeUrl) {
-      Alert.alert('Server offline', 'Connect to your Mirelune server before uploading to S3.');
-      return;
-    }
-    if (!health?.s3?.active) {
-      Alert.alert(
-        'S3 storage inactive',
-        'Configure and enable S3 / Cloudflare R2 in the Mirelune Admin Settings first.',
-      );
-      return;
-    }
-
-    try {
-      const picked = await DocumentPicker.getDocumentAsync({
-        type: 'audio/*',
-        multiple: true,
-        copyToCacheDirectory: true,
-      });
-      if (picked.canceled || !picked.assets.length) {
-        return;
-      }
-
-      setUploadingS3(true);
-      setUploadPct(0);
-      const res = await uploadTracksToServer(activeUrl, picked.assets, setUploadPct);
-      await syncServerTracks();
-
-      const uploadedCount = res.uploaded.length;
-      const errCount = res.errors.length;
-      if (uploadedCount > 0 && errCount === 0) {
-        Alert.alert(
-          'Uploaded to S3',
-          `Uploaded and indexed ${uploadedCount} song${uploadedCount === 1 ? '' : 's'} into ${health.s3.bucket}.`,
-        );
-      } else if (uploadedCount > 0) {
-        Alert.alert(
-          'Partial upload',
-          `Uploaded ${uploadedCount}, failed ${errCount}: ${res.errors.map((e) => e.file_name).join(', ')}`,
-        );
-      } else {
-        Alert.alert(
-          'Upload failed',
-          res.errors.map((e) => `${e.file_name}: ${e.error}`).join('\n') ||
-            'Unable to upload audio.',
-        );
-      }
-    } catch (error) {
-      Alert.alert(
-        'Upload error',
-        error instanceof Error ? error.message : 'Could not upload audio files to S3.',
-      );
-    } finally {
-      setUploadingS3(false);
-      setUploadPct(0);
-    }
-  };
+  const uploadButton = (
+    <Pressable onPress={() => router.push('/upload')} style={styles.utilityBtn}>
+      <Ionicons name="cloud-upload-outline" size={14} color={Palette.primary} />
+      <Text style={styles.utilityBtnText}>Upload songs</Text>
+    </Pressable>
+  );
 
   return (
     <SafeAreaView edges={['top']} style={styles.container}>
@@ -335,22 +288,7 @@ export default function LibraryScreen() {
                     </Pressable>
                   ) : null}
 
-                  {activeUrl && health?.s3?.active ? (
-                    <Pressable
-                      disabled={uploadingS3}
-                      onPress={() => void handleUploadToS3()}
-                      style={styles.utilityBtn}
-                    >
-                      {uploadingS3 ? (
-                        <ActivityIndicator size="small" color={Palette.primary} />
-                      ) : (
-                        <Ionicons name="cloud-upload-outline" size={14} color={Palette.primary} />
-                      )}
-                      <Text style={styles.utilityBtnText}>
-                        {uploadingS3 ? `${uploadPct}%` : 'Upload S3'}
-                      </Text>
-                    </Pressable>
-                  ) : null}
+                  {uploadButton}
                 </View>
               </View>
             </View>
@@ -626,18 +564,7 @@ export default function LibraryScreen() {
                       <Text style={styles.primaryBtnText}>Scan All</Text>
                     )}
                   </Pressable>
-                  {health?.s3?.active ? (
-                    <Pressable
-                      disabled={uploadingS3}
-                      onPress={() => void handleUploadToS3()}
-                      style={[styles.utilityBtn, uploadingS3 && styles.disabledBtn]}
-                    >
-                      <Ionicons name="cloud-upload-outline" size={14} color={Palette.primary} />
-                      <Text style={styles.utilityBtnText}>
-                        {uploadingS3 ? `Uploading ${uploadPct}%` : 'Upload S3'}
-                      </Text>
-                    </Pressable>
-                  ) : null}
+                  {uploadButton}
                 </View>
               ) : null}
             </View>

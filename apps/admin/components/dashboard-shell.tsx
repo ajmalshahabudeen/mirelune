@@ -92,6 +92,7 @@ const ADMIN_NAV = [
 
 function getPageTitle(pathname: string): string {
   if (pathname.startsWith("/dashboard/music")) return "Indexed Music";
+  if (pathname.startsWith("/dashboard/upload")) return "Upload Songs";
   if (pathname.startsWith("/dashboard/users")) return "Users & Approvals";
   if (pathname.startsWith("/dashboard/settings")) return "Settings";
   if (pathname.startsWith("/dashboard/security")) return "Security";

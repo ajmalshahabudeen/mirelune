@@ -465,6 +465,10 @@ export function SettingsPage({ initialTab = "indexing" }: { initialTab?: string 
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <LinkButton href="/dashboard/upload" size="sm">
+            <CloudArrowUpIcon />
+            Upload songs
+          </LinkButton>
           <Badge variant={s3Meta?.active ? "default" : "secondary"} className="gap-1.5">
             <CloudCheckIcon />
             {s3Meta?.active ? `${s3Meta.provider_name}: ${s3Meta.bucket}` : "S3 Inactive"}

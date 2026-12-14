@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 from .db import Track
 from .s3_storage import get_effective_s3_config
 
+UPLOAD_FOLDER = "Mirelune Uploads"
+
 
 @dataclass(frozen=True)
 class DriveInfo:
@@ -28,9 +30,22 @@ class DriveInfo:
     used_bytes: int
     free_bytes: int
 
+    @property
+    def upload_path(self) -> str | None:
+        if not self.readable or not self.writable:
+            return None
+        if self.kind == "s3_bucket":
+            return self.mount_path
+        directory = Path(self.mount_path) / UPLOAD_FOLDER
+        if directory.is_symlink() or (directory.exists() and (
+            not directory.is_dir() or not os.access(directory, os.W_OK)
+        )):
+            return None
+        return str(directory)
+
     def to_dict(self) -> dict[str, object]:
         """Serialize drive metadata to a JSON-friendly dictionary."""
-        return asdict(self)
+        return {**asdict(self), "upload_path": self.upload_path}
 
 
 def _format_drive_label(name: str) -> str:
@@ -42,7 +57,7 @@ def _format_drive_label(name: str) -> str:
 
 def _inspect_mount(path: Path, key: str, label: str, kind: str) -> DriveInfo | None:
     """Return disk capacity and access flags for a single mounted path."""
-    if not path.exists() or not path.is_dir():
+    if path.is_symlink() or not path.exists() or not path.is_dir():
         return None
 
     readable = os.access(path, os.R_OK)
@@ -84,6 +99,17 @@ def discover_mounted_drives(drives_root: str, storage_root: str) -> list[DriveIn
     results: list[DriveInfo] = []
     root = Path(drives_root)
 
+    # A stale Kiri bind can point to the empty WSL /mnt/<letter> directory
+    # instead of the root of the Windows drive. Never accept uploads there.
+    stale_mounts = set()
+    try:
+        for line in Path("/proc/self/mountinfo").read_text().splitlines():
+            source, target = line.split()[3:5]
+            if source == f"/mnt/{Path(target).name}" and Path(target).parent == root:
+                stale_mounts.add(Path(target))
+    except OSError:
+        pass
+
     if root.exists() and root.is_dir():
         try:
             children = sorted(
@@ -94,6 +120,8 @@ def discover_mounted_drives(drives_root: str, storage_root: str) -> list[DriveIn
             children = []
 
         for child in children:
+            if child in stale_mounts:
+                continue
             info = _inspect_mount(
                 path=child,
                 key=child.name.lower(),
@@ -125,7 +153,9 @@ def append_s3_drive_info(drives: list[DriveInfo], db: Session) -> list[DriveInfo
     used_bytes = int(
         db.scalar(
             select(func.coalesce(func.sum(Track.size_bytes), 0)).where(
-                Track.storage_backend == "s3"
+                Track.storage_backend == "s3",
+                Track.s3_bucket == cfg.bucket,
+                Track.s3_key.startswith(cfg.key_prefix, autoescape=True),
             )
         )
         or 0

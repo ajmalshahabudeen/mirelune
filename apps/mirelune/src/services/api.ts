@@ -132,7 +132,6 @@ export async function fetchServerTracksPage(
 
 export async function fetchAllServerTracks(
   baseUrl: string,
-  maxTracks = 2000,
 ): Promise<{ total: number; formats: string[]; tracks: Track[]; hiddenIds: number[] }> {
   const pageSize = 200;
   const first = await fetchServerTracksPage(baseUrl, {
@@ -143,25 +142,30 @@ export async function fetchAllServerTracks(
     order: 'asc',
   });
 
-  const collected = [...first.tracks];
-  const targetTotal = Math.min(first.total, maxTracks);
+  // Uploads can shift the page boundaries during sync. Advance by rows read,
+  // keeping a single entry per server ID and stopping at the original total.
+  const tracks = new Map<number, Track>();
+  let page = first;
+  let offset = 0;
 
-  while (collected.length < targetTotal) {
-    const nextPage = await fetchServerTracksPage(baseUrl, {
+  while (page.tracks.length) {
+    const before = tracks.size;
+    for (const item of page.tracks) tracks.set(item.id, mapServerTrack(item, baseUrl));
+    offset += page.tracks.length;
+    if (offset >= first.total || tracks.size === before) break;
+    page = await fetchServerTracksPage(baseUrl, {
       limit: pageSize,
-      offset: collected.length,
+      offset,
       sort: 'title',
       order: 'asc',
     });
-    if (nextPage.tracks.length === 0) break;
-    collected.push(...nextPage.tracks);
   }
 
   return {
     total: first.total,
     hiddenIds: first.hidden_ids ?? [],
     formats: first.formats,
-    tracks: collected.map((item) => mapServerTrack(item, baseUrl)),
+    tracks: [...tracks.values()],
   };
 }
 
@@ -188,9 +192,12 @@ export async function fetchRecentServerScans(baseUrl: string, limit = 6): Promis
 export async function uploadTracksToServer(
   baseUrl: string,
   assets: DocumentPickerAsset[],
+  destination: string,
   onProgress?: (pct: number) => void,
+  signal?: AbortSignal,
 ): Promise<UploadTracksResponse> {
   const formData = new FormData();
+  formData.append('destination', destination);
   for (const asset of assets) {
     if (asset.file) {
       formData.append('files', asset.file, asset.name);
@@ -208,6 +215,7 @@ export async function uploadTracksToServer(
     baseURL: cleanBase,
     timeout: 180000,
   }).post<UploadTracksResponse>('/api/tracks/upload', formData, {
+    signal,
     headers: {
       Accept: 'application/json',
       'Content-Type': 'multipart/form-data',

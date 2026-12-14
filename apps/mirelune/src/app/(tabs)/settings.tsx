@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { isRunningInExpoGo } from 'expo';
 import { BatteryState } from 'expo-battery';
+import { Link } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -152,7 +153,15 @@ export default function SettingsScreen() {
     <SafeAreaView edges={['top']} style={styles.container}>
       <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomPad }]}>
         <View style={styles.pageHeader}>
-          <Text style={styles.pageTitle}>Settings</Text>
+          <View style={styles.cardTitleRow}>
+            <Text style={styles.pageTitle}>Settings</Text>
+            <Link href="/upload" asChild>
+              <Pressable accessibilityLabel="Upload songs" style={styles.uploadButton}>
+                <Ionicons name="cloud-upload-outline" size={18} color={Palette.primary} />
+                <Text style={styles.uploadLabel}>Upload songs</Text>
+              </Pressable>
+            </Link>
+          </View>
           <Text style={styles.pageSub}>
             Zero-auth local LAN discovery, public remote URL, offline scanner & battery tuning
           </Text>
@@ -591,6 +600,11 @@ const styles = StyleSheet.create({
     gap: 4,
     marginBottom: 4,
   },
+  uploadButton: {
+    flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 13,
+    minHeight: 42, borderRadius: 22, backgroundColor: Palette.primarySoft,
+  },
+  uploadLabel: { color: Palette.text, fontSize: 13, fontWeight: '700' },
   pageTitle: {
     color: Palette.text,
     fontSize: 28,

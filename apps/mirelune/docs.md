@@ -10,9 +10,15 @@ This folder contains the **Mirelune** Expo SDK 58 mobile application (`React Nat
 - **Background Audio, Lock Screen & Media Notifications**: Powered by `expo-audio` `AudioPlaylist` (`enableBackgroundPlayback: true`, Android Media3 `MediaSessionService`, iOS `MPRemoteCommandCenter`) with play/pause, next/previous track controls, metadata updates, and gapless queue handling.
 - **Battery Optimization & Background Tasks**: Uses `expo-battery` and `expo-background-task` / `expo-task-manager` to defer periodic background scans on Low Power Mode or low battery, plus an Android battery optimization settings shortcut via `expo-intent-launcher`.
 
+## Upload songs
+
+Open **Settings → Upload songs** or use the Library upload shortcut. Select scanned audio, including songs from hidden device folders, and use **+** to add more files from the system picker. Review the selection, choose a writable server drive or active S3/R2 location, then upload. Successful uploads leave the selection, so you can retry any remaining songs.
+
+Combined lists prefer the device copy when a title or filename stem matches and the two known durations differ by at most half a second. Server-only results and the upload list retain their original entries. This filter leaves files, favorites, and saved playlist memberships intact.
+
 ## Device folders and playback
 
-Settings → Device Folders lists each directory discovered by the device scanner. New folders start enabled. Turning a folder off hides its songs in all views and removes them from the active queue. Turning it back on restores the songs to the library, liked songs and saved playlists. Files without a usable directory appear under Other device audio.
+Settings → Device Folders lists each directory discovered by the device scanner. New folders start enabled. Turning a folder off hides its songs in all listening views and removes them from the active queue. Turning it back on restores the songs to the library, liked songs and saved playlists. Files without a usable directory appear under Other device audio.
 
 The scanner converts SDK 58 device durations from milliseconds to seconds. The library upgrades previously cached device durations once. The player starts with at most 20 native sources and loads more as playback advances. Up Next still displays the complete queue.
 

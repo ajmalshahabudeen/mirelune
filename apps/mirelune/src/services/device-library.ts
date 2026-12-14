@@ -59,7 +59,9 @@ export function indexDeviceTracks(deviceTracks: Track[], disabledDeviceFolders: 
   const deviceFolders = [...folders.values()].sort(
     (a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path),
   );
-  return { deviceTracks, disabledDeviceFolders, localTracks, visibleDeviceIds, deviceFolders };
+  // Bound the startup snapshot in AsyncStorage while keeping the full scan in memory.
+  const cachedDeviceTracks = deviceTracks.length > 2500 ? deviceTracks.slice(0, 2500) : deviceTracks;
+  return { deviceTracks, cachedDeviceTracks, disabledDeviceFolders, localTracks, visibleDeviceIds, deviceFolders };
 }
 
 export interface TrackVisibility {

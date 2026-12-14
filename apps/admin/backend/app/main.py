@@ -19,6 +19,7 @@ from fastapi import (
     Depends,
     FastAPI,
     File,
+    Form,
     HTTPException,
     Query,
     Request,
@@ -59,6 +60,7 @@ from .s3_storage import (
 )
 from .scanner import extract_audio_tags
 from .tasks import clear_scan_snapshots, scan_drives_task
+from .uploads import local_upload_directory, save_local_audio
 
 logging.basicConfig(
     level=logging.INFO,
@@ -560,13 +562,14 @@ def purge_and_reindex(payload: PurgeIndexRequest, db: Session = Depends(get_db))
 
 
 @app.post("/api/tracks/upload")
-def upload_tracks_to_s3(
+def upload_tracks(
     files: list[UploadFile] = File(...),
+    destination: str = Form("s3"),
     db: Session = Depends(get_db),
 ) -> dict[str, object]:
-    """Upload audio files to configured S3/R2 secondary storage, extract metadata, and index."""
-    cfg = get_effective_s3_config(db)
-    if not cfg.is_active:
+    """Accept a server drive key, defaulting to S3 for older clients."""
+    cfg = get_effective_s3_config(db) if destination == "s3" else None
+    if cfg and not cfg.is_active:
         raise HTTPException(
             status_code=400,
             detail="S3 / R2 secondary storage is not enabled and configured in Settings.",
@@ -576,12 +579,15 @@ def upload_tracks_to_s3(
         raise HTTPException(status_code=400, detail="No audio files supplied")
 
     max_bytes = settings.upload_max_size_mb * 1024 * 1024
-    s3_client = create_s3_client(cfg)
+    directory = None if cfg else local_upload_directory(
+        destination, discover_mounted_drives(settings.drives_root, settings.storage_root)
+    )
+    s3_client = create_s3_client(cfg) if cfg else None
     uploaded_tracks: list[dict[str, object]] = []
     errors: list[dict[str, str]] = []
 
     for index, upload in enumerate(files, start=1):
-        original_name = sanitize_filename(upload.filename or f"upload-{index}.mp3")
+        original_name = sanitize_filename((upload.filename or f"upload-{index}.mp3").replace("\\", "/"))
         ext = Path(original_name).suffix.lower()
         if ext not in settings.audio_extensions:
             errors.append(
@@ -593,6 +599,7 @@ def upload_tracks_to_s3(
             continue
 
         tmp_path: Path | None = None
+        local_path: Path | None = None
         try:
             fd, tmp_name = tempfile.mkstemp(prefix="mirelune-upload-", suffix=ext)
             tmp_path = Path(tmp_name)
@@ -609,6 +616,9 @@ def upload_tracks_to_s3(
                         )
                     out_file.write(chunk)
 
+            if written == 0:
+                raise ValueError("The audio file is empty")
+
             publish_event(
                 "upload.progress",
                 source="api",
@@ -621,23 +631,32 @@ def upload_tracks_to_s3(
             )
 
             parsed = extract_audio_tags(tmp_path, fallback_title=Path(original_name).stem)
-            s3_key = build_unique_s3_key(s3_client, cfg, original_name)
             content_type = resolve_audio_mime(original_name, upload.content_type)
-            upload_file_to_s3(cfg, tmp_path, s3_key, content_type)
+            s3_key = None
+            if cfg and s3_client:
+                s3_key = build_unique_s3_key(s3_client, cfg, original_name)
+                upload_file_to_s3(cfg, tmp_path, s3_key, content_type)
+                file_uri = f"s3://{cfg.bucket}/{s3_key}"
+                modified_ns = time.time_ns()
+            else:
+                if parsed.duration_seconds is None and parsed.sample_rate is None:
+                    raise ValueError("Could not read audio data in this file")
+                local_path = save_local_audio(directory, tmp_path, original_name, written)
+                file_uri = str(local_path)
+                modified_ns = local_path.stat().st_mtime_ns
 
             now = datetime.now(timezone.utc)
-            file_uri = f"s3://{cfg.bucket}/{s3_key}"
             row = {
                 "file_path": file_uri,
-                "storage_backend": "s3",
-                "drive_key": "s3",
-                "s3_bucket": cfg.bucket,
+                "storage_backend": "s3" if cfg else "local",
+                "drive_key": destination,
+                "s3_bucket": cfg.bucket if cfg else None,
                 "s3_key": s3_key,
                 "content_type": content_type,
                 "file_name": original_name,
                 "extension": ext,
                 "size_bytes": written,
-                "mtime_ns": time.time_ns(),
+                "mtime_ns": modified_ns,
                 "title": parsed.title,
                 "artist": parsed.artist,
                 "album": parsed.album,
@@ -661,10 +680,13 @@ def upload_tracks_to_s3(
             ).returning(Track)
 
             saved_track = db.scalars(upsert_stmt).one()
+            serialized = _serialize_track(saved_track)
             db.commit()
-            uploaded_tracks.append(_serialize_track(saved_track))
+            uploaded_tracks.append(serialized)
         except Exception as exc:
             db.rollback()
+            if local_path is not None:
+                local_path.unlink(missing_ok=True)
             logger.warning("Upload failed for %s: %s", original_name, exc)
             errors.append({"file_name": original_name, "error": str(exc)})
         finally:
@@ -681,7 +703,8 @@ def upload_tracks_to_s3(
             source="api",
             data={
                 "count": len(uploaded_tracks),
-                "bucket": cfg.bucket,
+                "destination": destination,
+                "bucket": cfg.bucket if cfg else None,
                 "titles": [t["title"] for t in uploaded_tracks[:5]],
             },
         )

@@ -118,7 +118,8 @@ export async function scanDeviceAudioInBackground(options?: {
   }
 
   const pageSize = options?.pageSize ?? (options?.lowPowerMode ? 40 : 80);
-  const maxAssets = options?.maxAssets ?? 2500;
+  const maxAssets = options?.maxAssets ?? Infinity;
+  const seen = new Set<string>();
   const tracks: Track[] = [];
   let offset = 0;
 
@@ -126,7 +127,7 @@ export async function scanDeviceAudioInBackground(options?: {
     const assets = await new Query()
       .eq(AssetField.MEDIA_TYPE, MediaType.AUDIO)
       .orderBy({ key: AssetField.CREATION_TIME, ascending: false })
-      .limit(pageSize)
+      .limit(Math.min(pageSize, maxAssets - offset))
       .offset(offset)
       .exe();
 
@@ -134,9 +135,16 @@ export async function scanDeviceAudioInBackground(options?: {
       break;
     }
 
+    // Stop cleanly on providers that repeat the last page instead of honoring offset.
+    const page = assets.filter((asset) => {
+      if (seen.has(asset.id)) return false;
+      seen.add(asset.id);
+      return true;
+    });
+    if (!page.length) break;
     const chunkSize = options?.lowPowerMode ? 6 : 12;
-    for (let i = 0; i < assets.length; i += chunkSize) {
-      const slice = assets.slice(i, i + chunkSize);
+    for (let i = 0; i < page.length; i += chunkSize) {
+      const slice = page.slice(i, i + chunkSize);
       const resolved = await Promise.all(
         slice.map(async (asset): Promise<Track | null> => {
           try {

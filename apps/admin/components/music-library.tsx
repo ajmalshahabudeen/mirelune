@@ -10,7 +10,6 @@ import {
   CloudArrowUpIcon,
   CloudIcon,
   CopyIcon,
-  GearSixIcon,
   HardDrivesIcon,
   MagnifyingGlassIcon,
   MusicNotesIcon,
@@ -43,15 +42,6 @@ import {
   CardTitle,
 } from "@workspace/ui/components/card";
 import {
-  Dialog,
-  DialogClose,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@workspace/ui/components/dialog";
-import {
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -59,21 +49,11 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@workspace/ui/components/empty";
-import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
 } from "@workspace/ui/components/input-group";
-import {
-  Item,
-  ItemContent,
-  ItemGroup,
-  ItemTitle,
-} from "@workspace/ui/components/item";
-import { Progress } from "@workspace/ui/components/progress";
-import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
   Select,
   SelectContent,
@@ -123,14 +103,6 @@ interface TrackItem {
   sample_rate: number | null;
 }
 
-interface StorageStatusSummary {
-  enabled: boolean;
-  configured: boolean;
-  active: boolean;
-  provider_name: string;
-  bucket: string;
-}
-
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -156,7 +128,6 @@ export function MusicLibrary() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [backendOffline, setBackendOffline] = useState(false);
-  const [storageStatus, setStorageStatus] = useState<StorageStatusSummary | null>(null);
 
   const [queryInput, setQueryInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -169,10 +140,6 @@ export function MusicLibrary() {
   const [pageIndex, setPageIndex] = useState(0);
   const [activeTrack, setActiveTrack] = useState<TrackItem | null>(null);
 
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
   const [deletingTrackId, setDeletingTrackId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -197,10 +164,9 @@ export function MusicLibrary() {
       if (backendFilter) params.set("backend", backendFilter);
       if (extFilter) params.set("ext", extFilter);
 
-      const [drivesRes, tracksRes, storageRes] = await Promise.all([
+      const [drivesRes, tracksRes] = await Promise.all([
         fetch("/api/backend/api/drives", { cache: "no-store" }),
         fetch(`/api/backend/api/tracks?${params.toString()}`, { cache: "no-store" }),
-        fetch("/api/backend/api/settings/storage", { cache: "no-store" }),
       ]);
 
       if (drivesRes.status === 401 || tracksRes.status === 401) {
@@ -217,11 +183,6 @@ export function MusicLibrary() {
       if (drivesRes.ok) {
         const d = (await drivesRes.json()) as { drives?: DriveItem[] };
         setDrives(d.drives ?? []);
-      }
-
-      if (storageRes.ok) {
-        const s = (await storageRes.json()) as { storage?: StorageStatusSummary };
-        setStorageStatus(s.storage ?? null);
       }
 
       const data = (await tracksRes.json()) as {
@@ -279,76 +240,6 @@ export function MusicLibrary() {
       }
     });
   }, [loadLibrary, subscribe]);
-
-  async function handleUploadToS3(e: React.FormEvent) {
-    e.preventDefault();
-    if (selectedFiles.length === 0) return;
-    setUploading(true);
-    setUploadProgress(0);
-
-    try {
-      const formData = new FormData();
-      for (const file of selectedFiles) {
-        formData.append("files", file, file.name);
-      }
-
-      const result = await new Promise<{
-        ok?: boolean;
-        uploaded?: TrackItem[];
-        errors?: Array<{ file_name: string; error: string }>;
-        detail?: string;
-      }>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", "/api/backend/api/tracks/upload");
-        xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable && event.total > 0) {
-            setUploadProgress(Math.round((event.loaded / event.total) * 100));
-          }
-        };
-        xhr.onload = () => {
-          try {
-            const parsed = JSON.parse(xhr.responseText || "{}") as {
-              ok?: boolean;
-              uploaded?: TrackItem[];
-              errors?: Array<{ file_name: string; error: string }>;
-              detail?: string;
-            };
-            if (xhr.status >= 200 && xhr.status < 300) {
-              resolve(parsed);
-            } else {
-              reject(new Error(parsed.detail || `Upload failed (${xhr.status})`));
-            }
-          } catch {
-            reject(new Error(`Upload failed (${xhr.status})`));
-          }
-        };
-        xhr.onerror = () => reject(new Error("Network error while uploading audio"));
-        xhr.send(formData);
-      });
-
-      const uploadedCount = result.uploaded?.length ?? 0;
-      const errorCount = result.errors?.length ?? 0;
-      if (uploadedCount > 0) {
-        toast.success(`Uploaded ${uploadedCount} song(s) to ${storageStatus?.provider_name || "S3"}`);
-      }
-      if (errorCount > 0) {
-        toast.error(
-          result.errors?.map((err) => `${err.file_name}: ${err.error}`).join("; ") ||
-            "Some files failed to upload",
-        );
-      }
-      if (uploadedCount > 0 && errorCount === 0) {
-        setSelectedFiles([]);
-        setUploadOpen(false);
-      }
-      await loadLibrary();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Upload failed");
-    } finally {
-      setUploading(false);
-      setUploadProgress(0);
-    }
-  }
 
   async function handleDeleteTrack(track: TrackItem, deleteFromS3: boolean) {
     setDeletingTrackId(track.id);
@@ -414,115 +305,10 @@ export function MusicLibrary() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <DialogTrigger isOpen={uploadOpen} onOpenChange={setUploadOpen}>
-            <Button type="button" size="sm" isDisabled={backendOffline}>
-              <CloudArrowUpIcon />
-              Upload to S3
-            </Button>
-            <Dialog>
-              <DialogHeader>
-                <DialogTitle>Upload Songs to S3 / R2</DialogTitle>
-                <DialogDescription>
-                  Upload audio files directly to your configured secondary object storage and index
-                  their metadata in real time.
-                </DialogDescription>
-              </DialogHeader>
-
-              {!storageStatus?.active ? (
-                <div className="flex flex-col gap-4">
-                  <Alert>
-                    <WarningIcon className="text-primary" />
-                    <AlertTitle>S3 / R2 Secondary Storage is not active</AlertTitle>
-                    <AlertDescription>
-                      Enable and configure your Cloudflare R2 or S3 bucket in Settings before
-                      uploading songs.
-                    </AlertDescription>
-                  </Alert>
-                  <DialogFooter>
-                    <DialogClose>Close</DialogClose>
-                    <LinkButton
-                      href="/dashboard/settings?tab=s3"
-                      size="sm"
-                      onPress={() => setUploadOpen(false)}
-                    >
-                      <GearSixIcon />
-                      Configure S3 / R2
-                    </LinkButton>
-                  </DialogFooter>
-                </div>
-              ) : (
-                <form onSubmit={handleUploadToS3} className="flex flex-col gap-4">
-                  <Field>
-                    <FieldLabel htmlFor="s3-upload-files">
-                      Audio Files ({storageStatus.provider_name}: {storageStatus.bucket})
-                    </FieldLabel>
-                    <Input
-                      id="s3-upload-files"
-                      type="file"
-                      multiple
-                      accept="audio/*,.mp3,.flac,.wav,.m4a,.aac,.ogg,.opus,.wma,.alac,.aiff"
-                      onChange={(e) => {
-                        const list = Array.from(e.target.files ?? []);
-                        setSelectedFiles(list);
-                      }}
-                    />
-                    <FieldDescription>
-                      Supported: MP3, FLAC, WAV, M4A, AAC, OGG, OPUS, WMA, ALAC, AIFF.
-                    </FieldDescription>
-                  </Field>
-
-                  {selectedFiles.length > 0 ? (
-                    <ScrollArea className="max-h-40 pr-1">
-                      <ItemGroup>
-                        {selectedFiles.map((file) => (
-                          <Item
-                            key={`${file.name}-${file.size}`}
-                            variant="muted"
-                            size="xs"
-                          >
-                            <ItemContent className="min-w-0">
-                              <ItemTitle className="w-full justify-between">
-                                <span className="truncate">{file.name}</span>
-                                <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
-                                  {formatBytes(file.size)}
-                                </span>
-                              </ItemTitle>
-                            </ItemContent>
-                          </Item>
-                        ))}
-                      </ItemGroup>
-                    </ScrollArea>
-                  ) : null}
-
-                  {uploading ? (
-                    <div className="flex flex-col gap-1.5">
-                      <Progress
-                        value={uploadProgress}
-                        aria-label="S3 upload progress"
-                        className="gap-1.5"
-                      />
-                      <p className="text-xs text-muted-foreground tabular-nums">
-                        Uploading to FastAPI &rarr; {storageStatus.bucket} ({uploadProgress}%)
-                      </p>
-                    </div>
-                  ) : null}
-
-                  <DialogFooter className="pt-1">
-                    <DialogClose isDisabled={uploading}>Cancel</DialogClose>
-                    <Button
-                      type="submit"
-                      isDisabled={uploading || selectedFiles.length === 0}
-                    >
-                      <CloudArrowUpIcon />
-                      {uploading
-                        ? `Uploading (${uploadProgress}%)...`
-                        : `Upload ${selectedFiles.length || ""} File${selectedFiles.length === 1 ? "" : "s"}`}
-                    </Button>
-                  </DialogFooter>
-                </form>
-              )}
-            </Dialog>
-          </DialogTrigger>
+          <LinkButton href="/dashboard/upload" size="sm">
+            <CloudArrowUpIcon />
+            Upload songs
+          </LinkButton>
           <Badge variant="outline" className="gap-1.5 px-3 py-1">
             <ShieldCheckIcon className="text-primary" />
             OS Folders Skipped

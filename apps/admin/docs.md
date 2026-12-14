@@ -2,6 +2,10 @@
 
 This folder houses the **Mirelune Admin** control plane (Next.js 16.5.1), its Kiri/Docker container orchestration files, Better Auth authentication & user approval portal, and the Python FastAPI + Dramatiq music-indexing backend.
 
+## Upload songs
+
+Open **Settings → Upload songs** or **Music library → Upload songs**. Choose multiple audio files or a folder on your computer. Add more files, adjust the selection, and select a writable destination. Local uploads go into `Mirelune Uploads` on the selected drive or storage volume. An active S3/R2 destination uses its configured prefix. Drives report free and total space. The S3 view reports indexed bytes when the provider has no capacity figure.
+
 ## Indexed folders and playback
 
 Open **Settings → Folders** to search the complete index and switch individual directories on or off. Each directory counts its direct songs. Subfolders, drives and S3 prefixes have separate switches. The authenticated `/api/admin/folders` route saves disabled paths in PostgreSQL, so new songs in a disabled folder stay hidden after rescans. Switching a folder back on restores access without rebuilding the index.

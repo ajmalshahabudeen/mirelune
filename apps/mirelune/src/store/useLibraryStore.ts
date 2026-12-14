@@ -8,6 +8,7 @@ import {
   fetchServerTracksPage,
   mapServerTrack,
 } from '@/services/api';
+import { preferDeviceTracks } from '@/services/combined-tracks';
 import {
   deviceDurationSeconds,
   indexDeviceTracks,
@@ -172,7 +173,7 @@ export const useLibraryStore = create<LibraryState>()(
         const runner = (async () => {
           set({ serverLoading: true, serverError: null });
           try {
-            const result = await fetchAllServerTracks(activeUrl, 2000);
+            const result = await fetchAllServerTracks(activeUrl);
             if (useConnectionStore.getState().activeUrl !== activeUrl) {
               set({ serverLoading: false });
               return;
@@ -318,7 +319,7 @@ export const useLibraryStore = create<LibraryState>()(
       },
       partialize: (state) => ({
         hiddenServerIds: state.hiddenServerIds,
-        localTracks: state.deviceTracks,
+        localTracks: state.cachedDeviceTracks,
         disabledDeviceFolders: state.disabledDeviceFolders,
         lastLocalScanAt: state.lastLocalScanAt,
         favoriteIds: state.favoriteIds,
@@ -342,24 +343,6 @@ export function useVisiblePlaylists() {
     () => visiblePlaylists(playlists, { visibleDeviceIds, hiddenServerIds }),
     [playlists, visibleDeviceIds, hiddenServerIds],
   );
-}
-
-export function mergeUnifiedTracks(localTracks: Track[], serverTracks: Track[]): Track[] {
-  const seen = new Set<string>();
-  const combined: Track[] = [];
-  for (const track of serverTracks) {
-    if (!seen.has(track.id)) {
-      seen.add(track.id);
-      combined.push(track);
-    }
-  }
-  for (const track of localTracks) {
-    if (!seen.has(track.id)) {
-      seen.add(track.id);
-      combined.push(track);
-    }
-  }
-  return combined;
 }
 
 export function resolveLikedTracks(
@@ -396,5 +379,5 @@ export function resolveLikedTracks(
     }
   }
 
-  return result;
+  return preferDeviceTracks(result);
 }

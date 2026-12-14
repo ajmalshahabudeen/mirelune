@@ -18,7 +18,8 @@ import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
 import { useConnectionStore } from '@/store/useConnectionStore';
-import { mergeUnifiedTracks, useLibraryStore } from '@/store/useLibraryStore';
+import { preferDeviceTracks } from '@/services/combined-tracks';
+import { useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { Track } from '@/types/music';
 
@@ -106,11 +107,9 @@ export default function SearchScreen() {
 
   const localAndCachedResults = useMemo(() => {
     const clean = query.trim().toLowerCase();
-    const base = mergeUnifiedTracks(localTracks, serverTracks);
+    const base = scope === 'device' ? localTracks : scope === 'server' ? serverTracks : [...serverTracks, ...localTracks];
 
     return base.filter((track) => {
-      if (scope === 'device' && track.source !== 'device') return false;
-      if (scope === 'server' && track.source !== 'server') return false;
       if (driveFilter && track.driveKey !== driveFilter) return false;
       if (!clean) return true;
       return (
@@ -133,8 +132,9 @@ export default function SearchScreen() {
     localAndCachedResults.forEach((t) => {
       if (!map.has(t.id)) map.set(t.id, t);
     });
-    return Array.from(map.values());
-  }, [localAndCachedResults, remoteMatches, scope, hiddenServerIds]);
+    const matches = Array.from(map.values());
+    return scope === 'all' && !driveFilter ? preferDeviceTracks(matches) : matches;
+  }, [localAndCachedResults, remoteMatches, scope, hiddenServerIds, driveFilter]);
 
   const hasQuery = Boolean(query.trim()) || Boolean(driveFilter) || scope !== 'all';
   const bottomPad = BottomTabInset + (currentTrack ? MiniPlayerHeight + 20 : 18);

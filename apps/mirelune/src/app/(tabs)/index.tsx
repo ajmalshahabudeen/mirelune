@@ -21,9 +21,9 @@ import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
+import { mergeUnifiedTracks } from '@/services/combined-tracks';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import {
-  mergeUnifiedTracks,
   resolveLikedTracks,
   useLibraryStore,
 } from '@/store/useLibraryStore';
@@ -94,9 +94,8 @@ export default function HomeScreen() {
   );
 
   const quickPicks = useMemo(() => {
-    const base = filteredTracks.length > 0 ? filteredTracks : allTracks;
-    return base.slice(0, 6);
-  }, [allTracks, filteredTracks]);
+    return filteredTracks.slice(0, 6);
+  }, [filteredTracks]);
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -273,7 +272,7 @@ export default function HomeScreen() {
           </Text>
         </View>
         <Text style={styles.statsPill}>
-          {serverTracks.length} online · {localTracks.length} local
+          {filter === 'all' ? allTracks.length - localTracks.length : serverTracks.length} online · {localTracks.length} local
         </Text>
       </View>
     </View>

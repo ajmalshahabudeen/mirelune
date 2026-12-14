@@ -66,6 +66,7 @@ export interface ServerTrackApi {
 }
 
 export interface ServerDrive {
+  upload_path?: string | null;
   key: string;
   label: string;
   mount_path: string;

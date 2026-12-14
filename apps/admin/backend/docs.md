@@ -2,6 +2,14 @@
 
 This folder contains the Python **FastAPI** and **Dramatiq** backend for **Mirelune Admin**, responsible for inspecting mounted host drives, scanning audio files in background worker processes, indexing metadata into PostgreSQL (`5067`), caching live progress in Redis (`6367`), and streaming tracks with HTTP byte-range support.
 
+## Audio uploads
+
+`GET /api/drives` returns an `upload_path` for eligible destinations. Send the selected drive key as `destination` with multipart `files` to `POST /api/tracks/upload`. Omitting the key keeps the original S3 behavior. The API resolves local keys against the current mounts and creates files exclusively inside `Mirelune Uploads`. Successful files are indexed immediately. Partial responses list successes and errors separately.
+
+Like the existing mobile upload endpoint, drive uploads are accessible to clients that can reach FastAPI. Restrict access to trusted clients when exposing the API outside your LAN.
+
+Run the isolated upload tests from the admin directory with `Get-Content -Raw backend/tests/test_uploads.py | docker compose run --rm --no-deps -T api python - -v`.
+
 ## Folder visibility
 
 `disabled_track_folders` holds exact parent paths for local files and S3 keys. The scanner keeps indexing all folders. PostgreSQL notifies connected clients when the set changes. Track queries apply visibility before searching, sorting and pagination. Stream requests for hidden tracks return 404. Clients that cache playlists can request `include_hidden_ids=true` on the first page to filter saved entries without deleting them.
