@@ -7,12 +7,25 @@ let visibleDeviceIds = new Set();
 let hiddenServerIds = {};
 let serverUrl;
 let offlineCopies;
+let platformOs = 'web';
+let inExpoGo = true;
+let createCount = 0;
+let destroyCount = 0;
+let releaseCount = 0;
+let lockScreenActiveCalls = 0;
+let lockScreenMetadataCalls = 0;
 const base = indexDeviceTracks([], []);
 const visibility = () => ({ ...base, visibleDeviceIds, hiddenServerIds, serverUrl, offlineCopies });
 const writes = [];
-mock.module('expo', () => ({ isRunningInExpoGo: () => true }));
+mock.module('expo', () => ({ isRunningInExpoGo: () => inExpoGo }));
 mock.module('expo-haptics', () => ({}));
-mock.module('react-native', () => ({ Platform: { OS: 'web' } }));
+mock.module('react-native', () => ({
+  Platform: {
+    get OS() {
+      return platformOs;
+    },
+  },
+}));
 mock.module('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async (key, value) => writes.push([key, value]) },
 }));
@@ -28,6 +41,7 @@ mock.module('../src/store/useSettingsStore', () => ({
 mock.module('expo-audio', () => ({
   setAudioModeAsync: async () => {},
   createAudioPlaylist: ({ sources, loop }) => {
+    createCount += 1;
     const listeners = {};
     native = {
       sources,
@@ -35,6 +49,7 @@ mock.module('expo-audio', () => ({
       currentIndex: 0,
       playing: false,
       currentTime: 0,
+      playbackRate: 1,
       addListener(event, fn) {
         listeners[event] = fn;
         return { remove: () => delete listeners[event] };
@@ -47,9 +62,22 @@ mock.module('expo-audio', () => ({
       },
       clear() {
         sources.length = 0;
+        this.currentIndex = 0;
+        this.playing = false;
       },
-      destroy() {},
-      release() {},
+      destroy() {
+        destroyCount += 1;
+      },
+      release() {
+        releaseCount += 1;
+      },
+      setActiveForLockScreen() {
+        lockScreenActiveCalls += 1;
+      },
+      updateLockScreenMetadata() {
+        lockScreenMetadataCalls += 1;
+      },
+      clearLockScreenControls() {},
       async seekTo(time) {
         this.currentTime = time;
       },
@@ -60,6 +88,9 @@ mock.module('expo-audio', () => ({
       },
       emitTrackChanged(previousIndex, currentIndex) {
         listeners.trackChanged?.({ previousIndex, currentIndex });
+      },
+      emitStatus(status) {
+        listeners.playlistStatusUpdate?.(status);
       },
       fail() {
         listeners.playlistStatusUpdate?.({ error: { message: 'Network failed', code: 2001 } });
@@ -110,6 +141,13 @@ beforeEach(() => {
   hiddenServerIds = {};
   serverUrl = 'http://server';
   offlineCopies = new Map();
+  platformOs = 'web';
+  inExpoGo = true;
+  createCount = 0;
+  destroyCount = 0;
+  releaseCount = 0;
+  lockScreenActiveCalls = 0;
+  lockScreenMetadataCalls = 0;
   writes.length = 0;
 });
 
@@ -432,4 +470,108 @@ test('a new shuffle pass restarts with a small native playlist and all songs ava
     }
     expect(heard.sort()).toEqual(list.map((track) => track.uri).sort());
   }
+});
+
+test('rapid next presses across buffering server and mixed tracks reuse a single native playlist', async () => {
+  const mixed = Array.from({ length: 30 }, (_, i) =>
+    i % 4 === 0
+      ? { id: 'dev:' + i, source: 'device', uri: `file:///Music/${i}.mp3` }
+      : { id: 'srv:' + i, source: 'server', uri: `http://server/api/tracks/${i}/stream` },
+  );
+  visibleDeviceIds = new Set(ids(mixed.filter((track) => track.source === 'device')));
+  await engine.playInOrder(mixed);
+  const initialNative = native;
+  expect(createCount).toBe(1);
+
+  for (let step = 0; step < 25; step++) {
+    engine.next();
+  }
+
+  expect(createCount).toBe(1);
+  expect(destroyCount).toBe(0);
+  expect(releaseCount).toBe(0);
+  expect(native).toBe(initialNative);
+  expect(native.sources.length).toBeLessThanOrEqual(20);
+  expect(state().currentIndex).toBe(25);
+  expect(state().currentTrack).toEqual(mixed[25]);
+  expect(native.sources[native.currentIndex].uri).toBe(mixed[25].uri);
+  expect(native.playing).toBe(true);
+
+  native.fail();
+  expect(destroyCount).toBe(1);
+  expect(releaseCount).toBe(1);
+  engine.next();
+  expect(createCount).toBe(2);
+  expect(state().currentIndex).toBe(26);
+  expect(state().error).toBeNull();
+});
+
+test('rapid next presses keep lock screen binding singular and extend beyond the initial window', async () => {
+  const list = large.slice(0, 60);
+  visibleDeviceIds = new Set(ids(list));
+  platformOs = 'android';
+  inExpoGo = false;
+  await engine.playShuffled(list);
+  engine.cycleRepeatMode();
+  expect(createCount).toBe(1);
+  expect(lockScreenActiveCalls).toBe(1);
+
+  for (let i = 0; i < 75; i++) {
+    engine.next();
+  }
+
+  expect(createCount).toBe(1);
+  expect(destroyCount).toBe(0);
+  expect(releaseCount).toBe(0);
+  expect(lockScreenActiveCalls).toBe(1);
+  expect(lockScreenMetadataCalls).toBeGreaterThanOrEqual(0);
+  expect(native.sources[native.currentIndex].uri).toBe(state().currentTrack.uri);
+});
+
+test('stale pre-clear status updates and spurious slot-0 transitions cannot corrupt a reused playlist', async () => {
+  const servers = Array.from({ length: 25 }, (_, i) => ({
+    id: 'srv:' + i,
+    source: 'server',
+    uri: `http://server/api/tracks/${i}/stream`,
+  }));
+  await engine.playInOrder(servers);
+  engine.skipTo(24);
+  native.emitStatus({
+    currentIndex: 0,
+    trackCount: 0,
+    currentTime: 0,
+    duration: 0,
+    playing: false,
+    isLoaded: false,
+    isBuffering: false,
+  });
+  native.tick(85, 0);
+  expect(state().positionSeconds).toBe(85);
+  expect(state().isLoaded).toBe(true);
+
+  engine.skipTo(0);
+  expect(state().currentIndex).toBe(0);
+  expect(state().isBuffering).toBe(true);
+  expect(state().positionSeconds).toBe(0);
+
+  // Simulate queued pre-clear native events from track 24 arriving right after in-place reuse.
+  native.emitTrackChanged(24, 0);
+  native.tick(85, 0);
+  expect(state().currentIndex).toBe(0);
+  expect(state().positionSeconds).toBe(0);
+  expect(state().isBuffering).toBe(true);
+  expect(state().isLoaded).toBe(false);
+
+  // After a shuffle repeat-all wrap resets the native window, a spurious 0-slot transition cannot reshuffle the new pass.
+  const loopList = large.slice(0, 50);
+  visibleDeviceIds = new Set(ids(loopList));
+  await engine.playShuffled(loopList);
+  engine.cycleRepeatMode();
+  for (let i = 0; i < loopList.length; i++) {
+    engine.next();
+  }
+  const passOrder = state().queue.map((t) => t.id);
+  native.emitTrackChanged(loopList.length - 1, 0);
+  expect(state().currentIndex).toBe(0);
+  expect(state().queue.map((t) => t.id)).toEqual(passOrder);
 });

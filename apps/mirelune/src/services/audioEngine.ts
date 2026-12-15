@@ -59,7 +59,14 @@ class MireluneAudioEngine {
   private activeTrackId: string | null = null;
   private pendingInitialIndex: number | null = null;
   private pendingInitialUntil = 0;
+  private reconfiguredIndex: number | null = null;
+  private awaitingNativeReset = false;
+  private reconfigureGuardUntil = 0;
+  private expectedSeekSeconds = 0;
+  private seekSeq = 0;
   private lockScreenReadyAt = 0;
+  private lastMetadataSentAt = 0;
+  private appliedPlaybackRate = 1;
   private metadataSyncTimer: ReturnType<typeof setTimeout> | null = null;
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -135,6 +142,7 @@ class MireluneAudioEngine {
 
     const applyUpdate = () => {
       if (this.playlist !== playlist) return;
+      this.lastMetadataSentAt = Date.now();
       try {
         playlist.updateLockScreenMetadata(toLockScreenMetadata(track));
       } catch {
@@ -142,7 +150,10 @@ class MireluneAudioEngine {
       }
     };
 
-    const delayMs = this.lockScreenReadyAt - Date.now();
+    const now = Date.now();
+    const readyDelay = this.lockScreenReadyAt - now;
+    const throttleDelay = 120 - (now - this.lastMetadataSentAt);
+    const delayMs = Math.max(readyDelay, throttleDelay);
     if (delayMs <= 0) {
       applyUpdate();
     } else {
@@ -210,7 +221,14 @@ class MireluneAudioEngine {
     this.activeTrackId = null;
     this.pendingInitialIndex = null;
     this.pendingInitialUntil = 0;
+    this.reconfiguredIndex = null;
+    this.awaitingNativeReset = false;
+    this.reconfigureGuardUntil = 0;
+    this.expectedSeekSeconds = 0;
+    this.seekSeq += 1;
     this.lockScreenReadyAt = 0;
+    this.lastMetadataSentAt = 0;
+    this.appliedPlaybackRate = 1;
 
     this.stopPlaylistInstance(current);
     if (globalPrev && globalPrev !== current) {
@@ -244,6 +262,9 @@ class MireluneAudioEngine {
   private attachListeners(playlist: AudioPlaylist): void {
     const statusSub = playlist.addListener('playlistStatusUpdate', (status) => {
       if (this.playlist !== playlist) return;
+      if (status.trackCount === 0) {
+        this.awaitingNativeReset = false;
+      }
       // SDK 58 Android sends an error object here even though the playlist
       // status type only describes regular progress events.
       if ('error' in status && status.error) {
@@ -258,6 +279,19 @@ class MireluneAudioEngine {
       // A snapshot queued before a skip can arrive after the new selection.
       // Only consult the native player when the snapshot would switch tracks.
       if (index !== store.currentIndex && status.currentIndex !== playlist.currentIndex) return;
+
+      const candidateTrack = store.queue[index] ?? store.currentTrack;
+      if (this.awaitingNativeReset) {
+        if (
+          Date.now() < this.reconfigureGuardUntil &&
+          this.expectedSeekSeconds === 0 &&
+          (status.currentTime > 1.5 ||
+            (candidateTrack?.source === 'server' && status.isLoaded && !status.isBuffering))
+        ) {
+          return;
+        }
+        this.awaitingNativeReset = false;
+      }
 
       if (this.pendingInitialIndex !== null) {
         if (index === this.pendingInitialIndex) {
@@ -326,6 +360,11 @@ class MireluneAudioEngine {
 
       const nextTrack = store.queue[currentIndex];
       if (!nextTrack) return;
+      if (this.reconfiguredIndex === currentIndex) {
+        this.reconfiguredIndex = null;
+        return;
+      }
+      this.reconfiguredIndex = null;
       this.cancelLoadTimer();
       if (store.isPlaying) this.watchStream(playlist, nextTrack);
       // A lock-screen Previous can reach the beginning of the loaded segment.
@@ -420,6 +459,22 @@ class MireluneAudioEngine {
     positionSeconds = 0,
     playing = true,
   ): void {
+    const existing = this.playlist;
+    if (existing) {
+      try {
+        this.reconfigurePlaylist(
+          existing,
+          activeQueue,
+          originalQueue,
+          targetIndex,
+          positionSeconds,
+          playing,
+        );
+        return;
+      } catch {
+        // Fall through to full native replacement only if in-place reuse throws
+      }
+    }
     try {
       this.createPlaylist(activeQueue, originalQueue, targetIndex, positionSeconds, playing);
     } catch {
@@ -427,16 +482,24 @@ class MireluneAudioEngine {
     }
   }
 
-  private createPlaylist(
-    activeQueue: Track[], originalQueue: Track[], targetIndex: number,
-    positionSeconds: number, playing: boolean,
-  ): void {
+  private preparePlaylistWindow(
+    activeQueue: Track[],
+    originalQueue: Track[],
+    targetIndex: number,
+    positionSeconds: number,
+    playing: boolean,
+  ): {
+    startTrack: Track;
+    slot: number;
+    sources: AudioSource[];
+    loop: AudioPlaylist['loop'];
+    playbackRate: number;
+  } | null {
+    const startTrack = activeQueue[targetIndex];
+    if (!startTrack) return null;
     const playerStore = usePlayerStore.getState();
     const { repeatMode, playbackRate } = playerStore;
-    const lowPowerMode = useSystemStore.getState().lowPowerMode;
-    const startTrack = activeQueue[targetIndex];
 
-    this.teardownPlaylist();
     playerStore.setQueueState({ queue: activeQueue, originalQueue, currentIndex: targetIndex });
     playerStore.setPlaybackStatus({
       currentIndex: targetIndex,
@@ -450,29 +513,103 @@ class MireluneAudioEngine {
 
     this.window = new PlaybackWindow(activeQueue, targetIndex, repeatMode);
     const slot = this.window.nativeIndex(targetIndex, activeQueue);
-    const playlist = createAudioPlaylist({
-      sources: this.window.initialTracks(activeQueue).map(toAudioSource),
-      updateInterval: lowPowerMode ? 500 : 250,
-      loop: this.window.loop(activeQueue, repeatMode),
-    });
+    const sources = this.window.initialTracks(activeQueue).map(toAudioSource);
+    const loop = this.window.loop(activeQueue, repeatMode);
 
-    this.playlist = playlist;
-    globalAudioHost.__mireluneActivePlaylist = playlist;
     this.activeTrackId = startTrack.id;
     this.pendingInitialIndex = slot > 0 ? targetIndex : null;
     this.pendingInitialUntil = slot > 0 ? Date.now() + 1200 : 0;
+    this.seekSeq += 1;
+    return { startTrack, slot, sources, loop, playbackRate };
+  }
 
-    if (slot > 0) playlist.skipTo(slot);
-    if (playbackRate !== 1) {
-      playlist.playbackRate = playbackRate;
-    }
-
-    this.attachListeners(playlist);
+  private activatePlayback(
+    playlist: AudioPlaylist,
+    startTrack: Track,
+    positionSeconds: number,
+    playing: boolean,
+  ): void {
     if (positionSeconds > 0) void playlist.seekTo(positionSeconds).catch(() => {});
     if (playing) {
       this.watchStream(playlist, startTrack);
       playlist.play();
     }
+  }
+
+  private reconfigurePlaylist(
+    playlist: AudioPlaylist,
+    activeQueue: Track[],
+    originalQueue: Track[],
+    targetIndex: number,
+    positionSeconds: number,
+    playing: boolean,
+  ): void {
+    this.cancelLoadTimer();
+    this.clearMetadataTimer();
+    const prepared = this.preparePlaylistWindow(
+      activeQueue,
+      originalQueue,
+      targetIndex,
+      positionSeconds,
+      playing,
+    );
+    if (!prepared) return;
+
+    const { startTrack, slot, sources, loop, playbackRate } = prepared;
+    this.reconfiguredIndex = targetIndex;
+    this.awaitingNativeReset = true;
+    this.reconfigureGuardUntil = Date.now() + 350;
+    this.expectedSeekSeconds = positionSeconds;
+
+    this.editingQueue = true;
+    try {
+      playlist.pause();
+      playlist.clear();
+      for (const source of sources) playlist.add(source);
+      playlist.loop = loop;
+      if (slot > 0) playlist.skipTo(slot);
+      if (this.appliedPlaybackRate !== playbackRate) {
+        playlist.playbackRate = playbackRate;
+        this.appliedPlaybackRate = playbackRate;
+      }
+    } finally {
+      this.editingQueue = false;
+    }
+
+    this.activatePlayback(playlist, startTrack, positionSeconds, playing);
+    this.scheduleLockScreenMetadata(playlist, startTrack);
+  }
+
+  private createPlaylist(
+    activeQueue: Track[], originalQueue: Track[], targetIndex: number,
+    positionSeconds: number, playing: boolean,
+  ): void {
+    this.teardownPlaylist();
+    const prepared = this.preparePlaylistWindow(
+      activeQueue,
+      originalQueue,
+      targetIndex,
+      positionSeconds,
+      playing,
+    );
+    if (!prepared) return;
+
+    const lowPowerMode = useSystemStore.getState().lowPowerMode;
+    const { startTrack, slot, sources, loop, playbackRate } = prepared;
+    const playlist = createAudioPlaylist({
+      sources,
+      updateInterval: lowPowerMode ? 500 : 250,
+      loop,
+    });
+
+    this.playlist = playlist;
+    globalAudioHost.__mireluneActivePlaylist = playlist;
+    this.appliedPlaybackRate = playbackRate;
+    if (slot > 0) playlist.skipTo(slot);
+    if (playbackRate !== 1) playlist.playbackRate = playbackRate;
+
+    this.attachListeners(playlist);
+    this.activatePlayback(playlist, startTrack, positionSeconds, playing);
 
     if (this.canUseLockScreen()) {
       try {
@@ -482,7 +619,9 @@ class MireluneAudioEngine {
           showSeekForward: false,
           showSeekBackward: false,
         });
-        this.lockScreenReadyAt = Date.now() + 800;
+        const now = Date.now();
+        this.lockScreenReadyAt = now + 800;
+        this.lastMetadataSentAt = now;
       } catch {
         // Safe fallback on unsupported platforms
       }
@@ -545,7 +684,9 @@ class MireluneAudioEngine {
             showSeekForward: false,
             showSeekBackward: false,
           });
-          this.lockScreenReadyAt = Date.now() + 800;
+          const now = Date.now();
+          this.lockScreenReadyAt = now + 800;
+          this.lastMetadataSentAt = now;
         } catch {
           // Ignore
         }
@@ -567,6 +708,11 @@ class MireluneAudioEngine {
     }
     this.triggerHaptic('light');
     this.pendingInitialIndex = null;
+    this.reconfiguredIndex = null;
+    this.seekSeq += 1;
+    if (this.window.nativeIndex(store.currentIndex, store.queue) >= 0) {
+      this.extendWindow(store.currentIndex);
+    }
     try {
       this.playlist.next();
     } catch {
@@ -586,6 +732,8 @@ class MireluneAudioEngine {
       return;
     }
     this.pendingInitialIndex = null;
+    this.reconfiguredIndex = null;
+    this.seekSeq += 1;
     const slot = this.window.nativeIndex(store.currentIndex, store.queue);
     if (slot === 0 && this.window.count < store.queue.length) {
       if (store.currentIndex > 0 || store.repeatMode === 'all') {
@@ -626,6 +774,8 @@ class MireluneAudioEngine {
     this.cancelLoadTimer();
     this.triggerHaptic('light');
     this.pendingInitialIndex = null;
+    this.reconfiguredIndex = null;
+    this.seekSeq += 1;
     if (store.shuffle && index < store.currentIndex) {
       // An explicit replay shouldn't put the rest of the played history back in Up Next.
       const reordered = [...store.queue];
@@ -673,10 +823,14 @@ class MireluneAudioEngine {
     const clamped = Math.max(0, seconds);
     usePlayerStore.getState().setPlaybackStatus({ positionSeconds: clamped });
     const playlist = this.playlist;
+    const seq = ++this.seekSeq;
+    const trackId = this.activeTrackId;
     try {
       await playlist.seekTo(clamped);
     } catch {
-      if (this.playlist === playlist) this.failPlayback();
+      if (this.playlist === playlist && this.seekSeq === seq && this.activeTrackId === trackId) {
+        this.failPlayback();
+      }
     }
   }
 
@@ -929,6 +1083,7 @@ class MireluneAudioEngine {
     usePlayerStore.getState().setPlaybackRate(bounded);
     if (this.playlist) {
       this.playlist.playbackRate = bounded;
+      this.appliedPlaybackRate = bounded;
     }
   }
 
