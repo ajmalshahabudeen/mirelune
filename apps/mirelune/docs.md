@@ -10,6 +10,12 @@ This folder contains the **Mirelune** Expo SDK 58 mobile application (`React Nat
 - **Background Audio, Lock Screen & Media Notifications**: Powered by `expo-audio` `AudioPlaylist` (`enableBackgroundPlayback: true`, Android Media3 `MediaSessionService`, iOS `MPRemoteCommandCenter`) with play/pause, next/previous track controls, metadata updates, and gapless queue handling.
 - **Battery Optimization & Background Tasks**: Uses `expo-battery` and `expo-background-task` / `expo-task-manager` to defer periodic background scans on Low Power Mode or low battery, plus an Android battery optimization settings shortcut via `expo-intent-launcher`.
 
+## Public server URL
+
+In Settings, enter the FastAPI address available on your trusted network, for example `https://device.tailnet.ts.net/music`. The app defaults to HTTPS and removes explicit ports from new and saved public URLs. The LAN port applies only to local discovery and private addresses.
+
+The URL must serve the mobile API at `/health`, `/api/*` and `/ws` under the supplied path. A proxy pointing only to the admin dashboard cannot serve mobile requests. Keep the API private because it accepts uploads and streams without a login.
+
 ## Upload songs
 
 Open **Settings → Upload songs** or use the Library upload shortcut. Select scanned audio, including songs from hidden device folders, and use **+** to add more files from the system picker. Review the selection, choose a writable server drive or active S3/R2 location, then upload. Successful uploads leave the selection, so you can retry any remaining songs.

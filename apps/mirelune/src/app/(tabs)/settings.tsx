@@ -171,7 +171,6 @@ export default function SettingsScreen() {
   }
 
   async function handleSavePublic() {
-    commitPort();
     const ok = await testAndSaveUrl(publicInput, 'public');
     setPublicDraft(null);
     setFeedback(
@@ -302,7 +301,7 @@ export default function SettingsScreen() {
           ) : null}
 
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Server Port (Matches FastAPI :38468)</Text>
+            <Text style={styles.fieldLabel}>LAN Server Port</Text>
             <View style={styles.inlineRow}>
               <TextInput
                 value={portInput}
@@ -371,7 +370,7 @@ export default function SettingsScreen() {
           </View>
 
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Public Network Server URL (Remote / Cellular)</Text>
+            <Text style={styles.fieldLabel}>Public Server URL (no port)</Text>
             <View style={styles.inlineRow}>
               <TextInput
                 value={publicInput}

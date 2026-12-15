@@ -19,21 +19,22 @@ const hasGoogleOAuth =
   Boolean(process.env.GOOGLE_CLIENT_ID?.trim()) &&
   Boolean(process.env.GOOGLE_CLIENT_SECRET?.trim());
 
-const trustedOrigins = Array.from(
-  new Set(
-    [
-      "http://localhost:38466",
-      "http://127.0.0.1:38466",
-      process.env.BETTER_AUTH_URL,
-      "http://*.kiri.local",
-      "https://*.kiri.local",
-    ].filter((origin): origin is string => Boolean(origin && origin.trim())),
-  ),
-);
+const adminPort = process.env.PORT || process.env.ADMIN_PORT || "38466";
+const adminUrl = process.env.BETTER_AUTH_URL?.trim();
+const trustedOrigins = [
+  `http://localhost:${adminPort}`,
+  `http://127.0.0.1:${adminPort}`,
+  "http://*.kiri.local",
+  "https://*.kiri.local",
+  ...(adminUrl ? [new URL(adminUrl).origin] : []),
+];
 
 export const auth = betterAuth({
   appName: "Mirelune",
-  baseURL: process.env.BETTER_AUTH_URL || "http://localhost:38466",
+  baseURL: {
+    allowedHosts: [...new Set(trustedOrigins.map((origin) => new URL(origin).host))],
+  },
+  advanced: { trustedProxyHeaders: true },
   secret: process.env.BETTER_AUTH_SECRET,
   trustedOrigins,
   database: prismaAdapter(prisma, {

@@ -54,7 +54,15 @@ export function isPrivateIpv4(ip: string | null | undefined): ip is string {
   return false;
 }
 
-export function normalizeServerUrl(raw: string, fallbackPort = DEFAULT_SERVER_PORT): string {
+export function normalizePublicServerUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  const url = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  // Strip only a port after the host, preserving IPv6 literals and path segments.
+  return url.replace(/^(https?:\/\/[^/?#]+):\d+(?=[/?#]|$)/i, '$1');
+}
+
+export function normalizeLanServerUrl(raw: string, fallbackPort = DEFAULT_SERVER_PORT): string {
   const trimmed = raw.trim().replace(/\/+$/, '');
   if (!trimmed) return '';
 
@@ -106,7 +114,7 @@ function buildPriorityLanCandidates(
   const candidates = new Set<string>();
 
   if (privateServerUrl.trim()) {
-    candidates.add(normalizeServerUrl(privateServerUrl, port));
+    candidates.add(normalizeLanServerUrl(privateServerUrl, port));
   }
 
   const metroHost = getMetroDevHostIp();
@@ -263,7 +271,7 @@ async function tryLanDiscovery(options: DiscoveryOptions, localIp: string | null
 }
 
 async function tryPublicDiscovery(options: DiscoveryOptions) {
-  const cleanPublic = normalizeServerUrl(options.publicServerUrl, options.port);
+  const cleanPublic = normalizePublicServerUrl(options.publicServerUrl);
   if (!cleanPublic) return null;
 
   options.onProgress?.({
@@ -372,9 +380,11 @@ export async function discoverServerConnection(
       localIp,
       networkType,
       isWifi,
-      error: `No Mirelune server responded on port ${options.port}${
-        options.publicServerUrl.trim() ? ' or saved public URL' : ''
-      }.`,
+      error: options.preference === 'public'
+        ? 'No Mirelune server responded at the saved public URL.'
+        : `No Mirelune server responded on LAN port ${options.port}${
+            options.preference === 'auto' && options.publicServerUrl.trim() ? ' or at the saved public URL' : ''
+          }.`,
     };
   } catch (error) {
     return {

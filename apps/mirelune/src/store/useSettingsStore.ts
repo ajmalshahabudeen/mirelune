@@ -2,7 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import { DEFAULT_SERVER_PORT, normalizeServerUrl } from '@/services/discovery';
+import {
+  DEFAULT_SERVER_PORT,
+  normalizeLanServerUrl,
+  normalizePublicServerUrl,
+} from '@/services/discovery';
 import type { OfflineFolder } from '@/services/offline-songs';
 import type { ConnectionPreference } from '@/types/music';
 
@@ -63,9 +67,9 @@ export const useSettingsStore = create<SettingsState>()(
         set({ serverPort: clamped });
       },
       setPrivateServerUrl: (url) =>
-        set({ privateServerUrl: url.trim() ? normalizeServerUrl(url, get().serverPort) : '' }),
+        set({ privateServerUrl: normalizeLanServerUrl(url, get().serverPort) }),
       setPublicServerUrl: (url) =>
-        set({ publicServerUrl: url.trim() ? normalizeServerUrl(url, get().serverPort) : '' }),
+        set({ publicServerUrl: normalizePublicServerUrl(url) }),
       setConnectionPreference: (connectionPreference) => set({ connectionPreference }),
       setAutoScanLanOnOpen: (autoScanLanOnOpen) => set({ autoScanLanOnOpen }),
       setBackgroundSyncEnabled: (backgroundSyncEnabled) => set({ backgroundSyncEnabled }),
@@ -79,7 +83,12 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: 'mirelune-settings-v1',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => AsyncStorage, {
+        reviver: (key, value) =>
+          key === 'publicServerUrl' && typeof value === 'string'
+            ? normalizePublicServerUrl(value)
+            : value,
+      }),
       partialize: (state) => ({
         serverPort: state.serverPort,
         privateServerUrl: state.privateServerUrl,

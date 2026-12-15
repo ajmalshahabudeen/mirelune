@@ -6,7 +6,11 @@ import {
   probeServerHealth,
   triggerServerScan,
 } from '@/services/api';
-import { discoverServerConnection, normalizeServerUrl } from '@/services/discovery';
+import {
+  discoverServerConnection,
+  normalizeLanServerUrl,
+  normalizePublicServerUrl,
+} from '@/services/discovery';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSystemStore } from '@/store/useSystemStore';
 import type {
@@ -109,7 +113,7 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
           scanProgress: {
             scanned: 0,
             total: 1,
-            phase: `Probing Mirelune server on :${settings.serverPort}...`,
+            phase: 'Checking server connection...',
           },
         });
 
@@ -188,7 +192,9 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
 
   testAndSaveUrl: async (rawUrl, kind) => {
     const settings = useSettingsStore.getState();
-    const normalized = normalizeServerUrl(rawUrl, settings.serverPort);
+    const normalized = kind === 'public'
+      ? normalizePublicServerUrl(rawUrl)
+      : normalizeLanServerUrl(rawUrl, settings.serverPort);
     if (!normalized) {
       if (kind === 'public') settings.setPublicServerUrl('');
       else settings.setPrivateServerUrl('');
