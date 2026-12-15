@@ -18,6 +18,7 @@ import { ArtworkTile } from '@/components/ArtworkTile';
 import { MireluneHeader } from '@/components/MireluneHeader';
 import { quickPickEntrance, useHighlightTransition } from '@/components/Motion';
 import { PermissionBanner } from '@/components/PermissionBanner';
+import { UpdateBanner } from '@/components/UpdateBanner';
 import { PlaybackTitle, usePlayingIndex } from '@/components/playback-highlight';
 import { SelectionBar, useSongSelection } from '@/components/SongSelection';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
@@ -111,6 +112,7 @@ export default function HomeScreen() {
   const headerElement = (
     <View style={styles.listHeader}>
       <PermissionBanner />
+      <UpdateBanner />
 
       <ScrollView
         horizontal

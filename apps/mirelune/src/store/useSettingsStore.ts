@@ -18,6 +18,8 @@ export interface SettingsState {
   streamTimeoutSeconds: number;
   hapticsEnabled: boolean;
   permissionBannerDismissed: boolean;
+  autoCheckUpdates: boolean;
+  dismissedUpdateTag: string | null;
   offlineFolder: OfflineFolder | null;
   setOfflineFolder: (folder: OfflineFolder | null) => void;
 
@@ -32,6 +34,8 @@ export interface SettingsState {
   setStreamTimeoutSeconds: (seconds: number) => void;
   setHapticsEnabled: (enabled: boolean) => void;
   setPermissionBannerDismissed: (dismissed: boolean) => void;
+  setAutoCheckUpdates: (enabled: boolean) => void;
+  setDismissedUpdateTag: (tag: string | null) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -48,6 +52,8 @@ export const useSettingsStore = create<SettingsState>()(
       streamTimeoutSeconds: 20,
       hapticsEnabled: true,
       permissionBannerDismissed: false,
+      autoCheckUpdates: true,
+      dismissedUpdateTag: null,
       offlineFolder: null,
       setOfflineFolder: (offlineFolder) => set({ offlineFolder }),
 
@@ -68,6 +74,8 @@ export const useSettingsStore = create<SettingsState>()(
         set({ streamTimeoutSeconds: Math.max(5, Math.min(60, Math.round(seconds))) }),
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
       setPermissionBannerDismissed: (permissionBannerDismissed) => set({ permissionBannerDismissed }),
+      setAutoCheckUpdates: (autoCheckUpdates) => set({ autoCheckUpdates }),
+      setDismissedUpdateTag: (dismissedUpdateTag) => set({ dismissedUpdateTag }),
     }),
     {
       name: 'mirelune-settings-v1',
@@ -83,6 +91,8 @@ export const useSettingsStore = create<SettingsState>()(
         streamTimeoutSeconds: state.streamTimeoutSeconds,
         hapticsEnabled: state.hapticsEnabled,
         permissionBannerDismissed: state.permissionBannerDismissed,
+        autoCheckUpdates: state.autoCheckUpdates,
+        dismissedUpdateTag: state.dismissedUpdateTag,
         offlineFolder: state.offlineFolder,
       }),
       onRehydrateStorage: () => (state) => {

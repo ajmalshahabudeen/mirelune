@@ -1,0 +1,54 @@
+name: Bug report
+description: Report something that is broken or behaves unexpectedly.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check [existing issues](https://github.com/ajmalshahabudeen/mirelune/issues) first.
+        For suspected vulnerabilities, follow the [security policy](https://github.com/ajmalshahabudeen/mirelune/blob/master/SECURITY.md) instead of posting here.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did you see the problem?
+      multiple: true
+      options:
+        - Android app
+        - iOS app
+        - Admin dashboard
+        - Server API or background worker
+        - Installation or server startup
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Version and environment
+      description: Include the app version or commit, OS, and server setup if relevant.
+      placeholder: Android 15, app version, Linux server with Docker Compose
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: For music issues, mention where the track is stored and whether the server is online.
+      placeholder: |
+        1. Open the library.
+        2. Choose a server track.
+        3. Tap Offline save.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What did you expect and what happened instead?
+      description: Include the exact error message if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Relevant logs or screenshots
+      description: Remove credentials, addresses, paths, and personal information. Never attach your .env file.

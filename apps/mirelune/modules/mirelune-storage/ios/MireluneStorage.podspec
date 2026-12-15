@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.summary = 'Save Mirelune songs to the Files app.'
   s.author = 'Mirelune'
   s.homepage = 'https://expo.dev'
-  s.license = 'Private'
+  s.license = 'MIT'
   s.platforms = { :ios => '16.4' }
   s.source = { :path => '.' }
   s.static_framework = true

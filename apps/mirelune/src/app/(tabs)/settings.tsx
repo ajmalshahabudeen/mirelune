@@ -20,7 +20,12 @@ import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { scanProgressEntrance } from '@/components/Motion';
-import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
+import { BottomTabInset, MiniPlayerHeight, Palette, formatBytes } from '@/constants/theme';
+import {
+  canInstallApkInApp,
+  openInstallUnknownAppsSettings,
+  openReleasePage,
+} from '@/services/app-updates';
 import {
   openBatteryOptimizationSettings,
   refreshBatteryDiagnostics,
@@ -32,6 +37,7 @@ import { useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSystemStore } from '@/store/useSystemStore';
+import { useUpdateStore } from '@/store/useUpdateStore';
 import type { ConnectionPreference } from '@/types/music';
 
 const TIMEOUT_PRESETS = [10, 20, 30, 60];
@@ -46,6 +52,7 @@ export default function SettingsScreen() {
   const streamOnCellular = useSettingsStore((s) => s.streamOnCellular);
   const streamTimeoutSeconds = useSettingsStore((s) => s.streamTimeoutSeconds);
   const hapticsEnabled = useSettingsStore((s) => s.hapticsEnabled);
+  const autoCheckUpdates = useSettingsStore((s) => s.autoCheckUpdates);
 
   const setServerPort = useSettingsStore((s) => s.setServerPort);
   const setConnectionPreference = useSettingsStore((s) => s.setConnectionPreference);
@@ -55,6 +62,7 @@ export default function SettingsScreen() {
   const setStreamTimeoutSeconds = useSettingsStore((s) => s.setStreamTimeoutSeconds);
   const setHapticsEnabled = useSettingsStore((s) => s.setHapticsEnabled);
   const setPermissionBannerDismissed = useSettingsStore((s) => s.setPermissionBannerDismissed);
+  const setAutoCheckUpdates = useSettingsStore((s) => s.setAutoCheckUpdates);
 
   const status = useConnectionStore((s) => s.status);
   const wsStatus = useConnectionStore((s) => s.wsStatus);
@@ -87,6 +95,14 @@ export default function SettingsScreen() {
   const batteryOptimizationEnabled = useSystemStore((s) => s.batteryOptimizationEnabled);
   const notificationPermissionGranted = useSystemStore((s) => s.notificationPermissionGranted);
   const backgroundTaskRegistered = useSystemStore((s) => s.backgroundTaskRegistered);
+
+  const updateStatus = useUpdateStore((s) => s.status);
+  const currentAppVersion = useUpdateStore((s) => s.currentVersion);
+  const availableUpdate = useUpdateStore((s) => s.availableUpdate);
+  const updateProgress = useUpdateStore((s) => s.progress);
+  const updateError = useUpdateStore((s) => s.error);
+  const checkForUpdates = useUpdateStore((s) => s.checkForUpdates);
+  const openUpdateModal = useUpdateStore((s) => s.openModal);
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
 
@@ -637,6 +653,129 @@ export default function SettingsScreen() {
             value={hapticsEnabled}
             onValueChange={setHapticsEnabled}
           />
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.cardTitleRow}>
+            <View style={styles.titleIconWrap}>
+              <Ionicons name="cloud-download-outline" size={18} color={Palette.primary} />
+              <Text style={styles.cardTitle}>App Updates</Text>
+            </View>
+            <View
+              style={[
+                styles.statusBadge,
+                {
+                  backgroundColor: availableUpdate
+                    ? Palette.emeraldSoft
+                    : updateStatus === 'checking' || updateStatus === 'downloading'
+                      ? Palette.amberSoft
+                      : Palette.card,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.statusBadgeText,
+                  {
+                    color: availableUpdate
+                      ? Palette.emerald
+                      : updateStatus === 'checking' || updateStatus === 'downloading'
+                        ? Palette.amber
+                        : Palette.textSecondary,
+                  },
+                ]}
+              >
+                {availableUpdate
+                  ? `${availableUpdate.tagName} Ready`
+                  : updateStatus === 'checking'
+                    ? 'Checking'
+                    : updateStatus === 'up-to-date'
+                      ? 'Up to Date'
+                      : `v${currentAppVersion}`}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.infoLine}>
+            Installed version: <Text style={styles.mono}>v{currentAppVersion}</Text>
+            {availableUpdate
+              ? ` · Latest release: ${availableUpdate.tagName}${
+                  availableUpdate.apkSize ? ` (${formatBytes(availableUpdate.apkSize)})` : ''
+                }`
+              : ''}
+          </Text>
+
+          <Text style={styles.infoLine}>
+            {updateStatus === 'checking'
+              ? 'Checking GitHub Releases for new version tags…'
+              : updateStatus === 'downloading' && updateProgress
+                ? `Downloading ${availableUpdate?.tagName ?? 'update'}… ${Math.round(updateProgress.ratio * 100)}%`
+                : updateStatus === 'installing'
+                  ? 'Opening Android package installer…'
+                  : availableUpdate
+                    ? `${availableUpdate.title} is ready to install.`
+                    : updateStatus === 'up-to-date'
+                      ? 'You are running the latest GitHub Release.'
+                      : 'Checks GitHub Releases (ajmalshahabudeen/mirelune) using version tags.'}
+          </Text>
+
+          {updateError ? <Text style={styles.errorText}>{updateError}</Text> : null}
+
+          <ToggleRow
+            label="Auto-check GitHub updates"
+            description="Check for new tagged releases when Mirelune starts"
+            value={autoCheckUpdates}
+            onValueChange={setAutoCheckUpdates}
+          />
+
+          <View style={styles.inlineRow}>
+            <Pressable
+              disabled={updateStatus === 'checking' || updateStatus === 'downloading'}
+              onPress={() => void checkForUpdates({ silent: false, ignoreDismissed: true })}
+              style={({ pressed }) => [styles.secondaryBtn, styles.flexOne, pressed && styles.pressed]}
+            >
+              <Text style={styles.secondaryBtnText}>
+                {updateStatus === 'checking' ? 'Checking…' : 'Check for Updates'}
+              </Text>
+            </Pressable>
+
+            {availableUpdate ? (
+              <Pressable
+                onPress={() => {
+                  if (canInstallApkInApp()) {
+                    openUpdateModal();
+                  } else {
+                    void openReleasePage(availableUpdate.htmlUrl);
+                  }
+                }}
+                style={({ pressed }) => [styles.primaryBtn, styles.flexOne, pressed && styles.pressed]}
+              >
+                <Ionicons name="download-outline" size={16} color="#FFFFFF" />
+                <Text style={styles.primaryBtnText}>
+                  {canInstallApkInApp()
+                    ? `Update ${availableUpdate.tagName}`
+                    : 'Open Release'}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          <View style={styles.inlineRow}>
+            {Platform.OS === 'android' ? (
+              <Pressable
+                onPress={() => void openInstallUnknownAppsSettings()}
+                style={({ pressed }) => [styles.secondaryBtn, styles.flexOne, pressed && styles.pressed]}
+              >
+                <Text style={styles.secondaryBtnText}>Install Unknown Apps</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={() => void openReleasePage()}
+              style={({ pressed }) => [styles.secondaryBtn, styles.flexOne, pressed && styles.pressed]}
+            >
+              <Text style={styles.secondaryBtnText}>GitHub Releases</Text>
+            </Pressable>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>

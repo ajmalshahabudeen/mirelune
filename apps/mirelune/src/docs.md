@@ -5,19 +5,21 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 ## Files & Purposes
 
 ### `app/` (Expo Router Screens)
-- `app/_layout.tsx`: Root layout with root `ErrorBoundary` fallback, initializing `GestureHandlerRootView`, `SafeAreaProvider`, dark `StatusBar` / `NavigationBar`, `audioEngine`, notification channels, battery listeners, `MediaLibrary` change listener, initial background local scan, deferred automatic LAN/Public server discovery, `NetInfo` network transition listener, and `AppState`-aware `mobileRealtimeSync` WebSocket sync.
+- `app/_layout.tsx`: Root layout with root `ErrorBoundary` fallback, initializing `GestureHandlerRootView`, `SafeAreaProvider`, dark `StatusBar` / `NavigationBar`, `audioEngine`, notification channels, battery listeners, `MediaLibrary` change listener, initial background local scan, deferred automatic LAN/Public server discovery, deferred GitHub Releases auto-update check (`UpdateModal`), `NetInfo` network transition listener, and `AppState`-aware `mobileRealtimeSync` WebSocket sync.
 - `app/(tabs)/_layout.tsx`: Custom floating translucent tab bar (`Home`, `Search`, `Library`, `Settings`) hosting the docked `<MiniPlayer />` above bottom navigation.
-- `app/(tabs)/index.tsx`: **Home** screen featuring the top `<PermissionBanner />`, filter chips (`All Music`, `On Device`, `Server`, `Liked`), 2-column Quick Picks grid, Recently Played horizontal shelf, and unified `FlashList` song catalog.
+- `app/(tabs)/index.tsx`: **Home** screen featuring the top `<PermissionBanner />`, `<UpdateBanner />`, filter chips (`All Music`, `On Device`, `Server`, `Liked`), 2-column Quick Picks grid, Recently Played horizontal shelf, and unified `FlashList` song catalog.
 - `app/(tabs)/search.tsx`: **Search** screen performing instant local filtering plus debounced Axios `GET /api/tracks` queries, recent search history, format category tiles, and server drive filters.
 - `app/upload.tsx` and `services/song-uploads.ts` manage the multi-select upload flow and destination picker. `services/combined-tracks.ts` prefers matching device copies in mixed lists.
 - `app/(tabs)/library.tsx`: **Library** screen with `Songs` (`FlashList` with source filters, sorting, and an upload shortcut), `Playlists` (mixed server + device playlists), `Albums`, `Artists`, and `Drives` (mirroring `apps/admin` physical drives + S3 secondary storage, drive and S3 upload, and remote Dramatiq `POST /api/scans` dispatch).
-- `app/(tabs)/settings.tsx` manages server connections, device permissions, song filters, offline storage, notifications, stream timeout and Android battery optimization.
+- `app/(tabs)/settings.tsx` manages server connections, device permissions, song filters, offline storage, notifications, stream timeout, Android battery optimization, and GitHub Releases app updates.
 - `app/player.tsx`: Full-screen **Now Playing** modal with artwork gradient backdrop, clean source label (`PLAYING FROM DEVICE STORAGE` / `PLAYING FROM S3 CLOUD` / `PLAYING FROM SERVER`), Reanimated spring artwork animation, scrubbing slider, shuffle/repeat/playback-rate controls, favorite toggle, direct Add to Playlist button, and Up Next queue drawer.
 
 ### `components/`
 - `components/Motion.tsx` defines shared Reanimated entrance animations and the reduced-motion-aware transitions for tab and playback highlights.
 - `components/MireluneHeader.tsx`: Clean branded header displaying the transparent `Lune.` Mirelune logo (`assets/images/mirelune-logo.png`) on a transparent wrap without a white backdrop, optional subtitle, and search/settings icon buttons.
 - `components/PermissionBanner.tsx`: Top banner displayed when device audio storage permission is missing (or showing live background scan progress).
+- `components/UpdateBanner.tsx`: Dismissible Home banner created for GitHub Releases updates when a newer version tag is available.
+- `components/UpdateModal.tsx`: Modal prompt created to show release notes, live APK download progress, Android unknown-apps permission shortcut, and install/GitHub actions.
 - `components/ArtworkTile.tsx`: Deterministic `LinearGradient` / image artwork tile with Reanimated equalizer bars for the active track.
 - `components/TrackRow.tsx`: Reusable virtualized song row displaying artwork, title, artist/album, source badge (`Device` vs `Server · Drive`), format, duration, favorite toggle, and menu trigger.
 - `components/TrackOptionsSheet.tsx` provides per-song playback, queue, like, playlist, offline save, selection and deletion actions.
@@ -27,6 +29,7 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 
 ### `services/`
 - `services/api.ts`: Axios client factory (`createApiClient`) and typed wrappers for Mirelune FastAPI (`/health`, `/api/drives`, `/api/tracks`, `/api/tracks/upload`, `/api/scans`, `/api/tracks/{id}/stream`).
+- `services/app-updates.ts`: GitHub Releases APK updater created to query `ajmalshahabudeen/mirelune` latest release tags, compare semver tags, download the `.apk` via Expo SDK 58 `File.createDownloadTask` into `Paths.cache`, verify download size, and launch Android's package installer via `expo-intent-launcher` (`contentUri`) or open `MANAGE_UNKNOWN_APP_SOURCES`.
 - `services/realtime.ts`: `MobileRealtimeSync` (`mobileRealtimeSync`) built directly on React Native's native `WebSocket` (avoiding `partysocket` `MessageEvent` crashes in Hermes) with exponential backoff reconnect to FastAPI `WS /ws?client=mobile` to live-sync scan progress, purge events, S3 uploads, and track updates.
 - `services/discovery.ts`: Safe automatic network discovery (`discoverServerConnection`) combining `expo-network`, `@react-native-community/netinfo`, `expo-constants` Metro host IP, emulator loopbacks, throttled batched `/24` LAN port scanning, React Native-safe URL port normalization, and Public URL fallback.
 - `services/device-library.ts` derives directory names and song counts, filters local tracks and playlist membership, and converts device duration values.
@@ -37,7 +40,8 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 - `services/backgroundTasks.ts`: Battery-aware `expo-task-manager` / `expo-background-task` periodic sync definition, `expo-battery` monitoring, `expo-notifications` channel/permission setup, and Android battery optimization intent launcher.
 
 ### `store/` (Zustand Global State)
-- `store/useSettingsStore.ts` persists server preferences, the offline folder, `streamTimeoutSeconds`, background sync and haptics in AsyncStorage.
+- `store/useSettingsStore.ts` persists server preferences, the offline folder, `streamTimeoutSeconds`, background sync, haptics, `autoCheckUpdates`, and `dismissedUpdateTag` in AsyncStorage.
+- `store/useUpdateStore.ts`: Zustand store created to manage GitHub Releases update checking, deduplicated download/install state, progress tracking, and modal visibility.
 - `store/useConnectionStore.ts`: Live connection state, `wsStatus`, LAN scan progress, FastAPI health, mounted drives, S3 drive entry, recent server scan jobs, and discovery/realtime update actions.
 - `store/changed-storage.ts` skips unchanged writes and persists frequent history and folder changes separately from the device scan.
 - `store/useLibraryStore.ts`: Persisted on-device local tracks, per-device liked songs (`favoriteIds` + `favoriteTracks` in mobile `AsyncStorage`, isolated per device and never stored in backend DB), recent tracks, search history, plus server track sync, `mergeUnifiedTracks`, and `resolveLikedTracks`.

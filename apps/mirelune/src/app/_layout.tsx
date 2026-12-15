@@ -10,6 +10,7 @@ import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-nat
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { UpdateModal } from '@/components/UpdateModal';
 import { Palette } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
 import {
@@ -23,6 +24,7 @@ import { mobileRealtimeSync } from '@/services/realtime';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { useUpdateStore } from '@/store/useUpdateStore';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -97,9 +99,22 @@ export default function RootLayout() {
       }, 250);
     }
 
+    let updateTimer: ReturnType<typeof setTimeout> | null = null;
+    if (Platform.OS !== 'web' && useSettingsStore.getState().autoCheckUpdates) {
+      updateTimer = setTimeout(() => {
+        void useUpdateStore
+          .getState()
+          .checkForUpdates({ silent: true })
+          .catch(() => {});
+      }, 1200);
+    }
+
     return () => {
       if (scanTimer) {
         clearTimeout(scanTimer);
+      }
+      if (updateTimer) {
+        clearTimeout(updateTimer);
       }
     };
   }, [autoScanLanOnOpen, hasHydrated]);
@@ -230,6 +245,7 @@ export default function RootLayout() {
             }}
           />
         </Stack>
+        <UpdateModal />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

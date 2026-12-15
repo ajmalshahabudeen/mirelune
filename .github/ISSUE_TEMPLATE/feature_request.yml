@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest an improvement to Mirelune.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Search existing requests](https://github.com/ajmalshahabudeen/mirelune/issues) before opening a new one.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Tell us where you use Mirelune and what gets in the way.
+      placeholder: I want to save a whole playlist before leaving Wi-Fi.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How should it work?
+      description: Describe the steps you would take and the result you would expect.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds
+      description: What have you tried, and what could work better?

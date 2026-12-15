@@ -1,0 +1,151 @@
+name: Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.1). Leave blank to use v<expo.version> from app.json.'
+        required: false
+        default: ''
+      profile:
+        description: 'EAS build profile'
+        type: choice
+        default: preview
+        options:
+          - preview
+          - production
+
+concurrency:
+  group: release-android-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build EAS Android Artifact & Publish Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify EXPO_TOKEN secret
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Missing EXPO_TOKEN repository secret. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Resolve release tag and sync app version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          bun -e '
+          const fs = require("node:fs");
+          const path = "apps/mirelune/app.json";
+          const appJson = JSON.parse(fs.readFileSync(path, "utf8"));
+          const inputTag = (process.env.INPUT_TAG || "").trim();
+          const refTag = process.env.GITHUB_REF_TYPE === "tag" ? process.env.GITHUB_REF_NAME : "";
+          const releaseTag = refTag || inputTag || `v${appJson.expo.version}`;
+          if (!/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(releaseTag)) {
+            throw new Error(`Invalid release tag "${releaseTag}". Expected semver tag like v1.0.1`);
+          }
+          const semver = releaseTag.slice(1).split("+")[0];
+          if (appJson.expo.version !== semver) {
+            appJson.expo.version = semver;
+            fs.writeFileSync(path, JSON.stringify(appJson, null, 2) + "\n");
+            console.log(`Synced apps/mirelune/app.json expo.version -> ${semver}`);
+          } else {
+            console.log(`apps/mirelune/app.json expo.version already matches ${semver}`);
+          }
+          fs.appendFileSync(process.env.GITHUB_ENV, `RELEASE_TAG=${releaseTag}\nAPP_VERSION=${semver}\n`);
+          '
+
+      - name: Run mobile typecheck, lint, and tests
+        run: |
+          bun run typecheck --filter=mirelune
+          bun run lint --filter=mirelune
+          cd apps/mirelune && NO_PROXY=127.0.0.1,localhost bun test tests
+
+      - name: Setup Expo and EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Build Android artifact on EAS
+        working-directory: apps/mirelune
+        env:
+          BUILD_PROFILE: ${{ inputs.profile || 'preview' }}
+        run: |
+          bunx eas-cli build \
+            --platform android \
+            --profile "$BUILD_PROFILE" \
+            --non-interactive \
+            --wait \
+            --json \
+            --message "GitHub Release ${RELEASE_TAG}" > "${RUNNER_TEMP}/eas-build.json"
+
+      - name: Download EAS build artifact
+        run: |
+          bun -e '
+          const fs = require("node:fs");
+          const raw = fs.readFileSync(`${process.env.RUNNER_TEMP}/eas-build.json`, "utf8");
+          const parsed = JSON.parse(raw);
+          const build = Array.isArray(parsed) ? parsed[0] : parsed;
+          if (!build || build.status !== "FINISHED") {
+            throw new Error(`EAS build did not finish cleanly: ${JSON.stringify(build)}`);
+          }
+          const url = build.artifacts?.applicationArchiveUrl || build.artifacts?.buildUrl;
+          if (!url || !url.startsWith("https://")) {
+            throw new Error(`Missing artifact URL in EAS output: ${JSON.stringify(build.artifacts)}`);
+          }
+          const pathname = new URL(url).pathname.toLowerCase();
+          const ext = pathname.endsWith(".aab") ? "aab" : "apk";
+          const outPath = `${process.env.RUNNER_TEMP}/mirelune-${process.env.RELEASE_TAG}.${ext}`;
+          fs.appendFileSync(process.env.GITHUB_ENV, `ARTIFACT_URL=${url}\nRELEASE_ASSET_PATH=${outPath}\n`);
+          console.log(`Found ${ext.toUpperCase()} artifact: ${url}`);
+          '
+          curl -fsSL -o "$RELEASE_ASSET_PATH" "$ARTIFACT_URL"
+          ls -lh "$RELEASE_ASSET_PATH"
+          python3 -c '
+          import os
+          p = os.environ["RELEASE_ASSET_PATH"]
+          with open(p, "rb") as f:
+              magic = f.read(2)
+          size = os.path.getsize(p)
+          assert size > 1_000_000, f"Artifact too small ({size} bytes)"
+          assert magic == b"PK", f"Expected ZIP/APK header PK, got {magic!r}"
+          print(f"Verified archive {p} ({size} bytes)")
+          '
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: Mirelune ${{ env.RELEASE_TAG }}
+          files: ${{ env.RELEASE_ASSET_PATH }}
+          generate_release_notes: true
+          prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
+          fail_on_unmatched_files: true
