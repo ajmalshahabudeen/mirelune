@@ -20,7 +20,7 @@ export function MireluneHeader({ subtitle }: MireluneHeaderProps) {
           <Image
             source={require('@/assets/images/mirelune-logo.png')}
             style={styles.logo}
-            contentFit="cover"
+            contentFit="contain"
           />
         </View>
         <View style={styles.titleBlock}>
@@ -67,13 +67,10 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   logoWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
+    width: 38,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   logo: {
     width: '100%',

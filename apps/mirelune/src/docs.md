@@ -16,7 +16,7 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 
 ### `components/`
 - `components/Motion.tsx` defines shared Reanimated entrance animations and the reduced-motion-aware transitions for tab and playback highlights.
-- `components/MireluneHeader.tsx`: Clean branded header with Mirelune logo, optional subtitle, and search/settings icon buttons (without network indicators).
+- `components/MireluneHeader.tsx`: Clean branded header displaying the transparent `Lune.` Mirelune logo (`assets/images/mirelune-logo.png`) on a transparent wrap without a white backdrop, optional subtitle, and search/settings icon buttons.
 - `components/PermissionBanner.tsx`: Top banner displayed when device audio storage permission is missing (or showing live background scan progress).
 - `components/ArtworkTile.tsx`: Deterministic `LinearGradient` / image artwork tile with Reanimated equalizer bars for the active track.
 - `components/TrackRow.tsx`: Reusable virtualized song row displaying artwork, title, artist/album, source badge (`Device` vs `Server · Drive`), format, duration, favorite toggle, and menu trigger.

@@ -166,3 +166,20 @@
   - `bun run lint --filter=admin` (`@workspace/ui:lint` + `admin:lint`, `2/2`), `bunx next typegen && bunx tsc --noEmit` in `apps/admin`, and `bun run build --filter=admin` (`20/20` routes) passed with zero errors.
   - React SSR tests in `apps/admin` reproduced `A slot prop is required. Valid slot names are "selection".` without the fix and confirmed `<DataTable>` (empty and populated) and `<UsersManager />` render cleanly with the fix.
   - Rebuilt `mirelune-admin-web:local` on Kiri and recreated `mirelune-admin-web` (`healthy`), confirming HTTP `200` on `http://127.0.0.1:38466/api/health` and HTTP `307` redirect to `/login?next=%2Fdashboard%2Fusers` on unauthenticated `/dashboard/users`.
+
+## 2026-12-15 (Logo Update for `apps/mirelune`)
+- Updated `apps/mirelune` branding assets from `logo-transaparent.png` (transparent RGBA `Lune.` logo) everywhere transparency is supported, and used `logo.png` (opaque black-background `Lune.` logo) only where transparency is unsupported:
+  - Transparent logo assets generated in `apps/mirelune/assets/images/`:
+    - `mirelune-logo.png` (`1024x1024` RGBA tight-padded) for `src/components/MireluneHeader.tsx` (removed the `#FFFFFF` square container and border, switched to `contentFit="contain"` on a transparent `38x32` wrap).
+    - `android-icon-foreground.png` (`2000x2000` RGBA, fitting within Android's `66/108` adaptive icon safe circle) and `android-icon-monochrome.png` (`2000x2000` RGBA white silhouette with alpha-cutout `L u n e` letters for Android 13+ themed icons); removed stale template `android-icon-background.png` and `backgroundImage` from `app.json` so `backgroundColor: "#070709"` applies.
+    - `splash-icon.png` (`2000x2000` RGBA with `expo-splash-screen` `imageWidth: 190` on `#070709`).
+    - `notification-icon.png` (`96x96` RGBA all-white alpha-cutout silhouette for `expo-notifications` with `#EA580C` tint).
+    - `favicon.png` (`512x512` RGBA tight-padded for Expo web `favicon.ico`).
+    - `ios-icon-dark.png` (`2000x2000` RGBA for iOS 18+ `ios.icon.dark` which preserves transparency).
+  - Normal opaque logo asset (`icon.png`, `2000x2000` RGB from `logo.png`) used only where transparency is unsupported:
+    - `app.json` top-level `icon` (shared with iOS fallback, Expo Go, and legacy Android launcher mipmaps) and `ios.icon.light` (universal/light iOS app icon, where Apple forbids alpha channels and Expo flattens transparency onto `#ffffff`).
+- Updated `apps/mirelune/docs.md` and `apps/mirelune/src/docs.md`.
+- Verified:
+  - `bun run typecheck --filter=mirelune` (`13.372s`) and `bun run lint --filter=mirelune` (`28.944s`) passed (`1 successful, 1 total`).
+  - `bunx expo config --type public` and `bun run build --filter=mirelune` (`expo export --output-dir dist`, `1m4.556s`, exporting `Web` / `Android` / `iOS` bundles + transparent `favicon.ico`) passed (`1 successful, 1 total`).
+  - `bun test tests` in `apps/mirelune` with `NO_PROXY=127.0.0.1,localhost`: `44 pass, 0 fail` across 6 files (`891 expect() calls`; without `NO_PROXY`, 4 loopback mock-HTTP tests hit the host HTTP proxy with `400 Direct IP access is not allowed`).

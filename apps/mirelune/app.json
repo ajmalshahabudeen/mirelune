@@ -4,13 +4,16 @@
     "slug": "mirelune",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/mirelune-logo.png",
+    "icon": "./assets/images/icon.png",
     "scheme": "mirelune",
     "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "com.mirelune.mobile",
       "supportsTablet": true,
-      "icon": "./assets/images/mirelune-logo.png",
+      "icon": {
+        "light": "./assets/images/icon.png",
+        "dark": "./assets/images/ios-icon-dark.png"
+      },
       "infoPlist": {
         "UIFileSharingEnabled": true,
         "LSSupportsOpeningDocumentsInPlace": true,
@@ -23,7 +26,6 @@
       "adaptiveIcon": {
         "backgroundColor": "#070709",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
@@ -53,7 +55,7 @@
         {
           "backgroundColor": "#070709",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 110
+          "imageWidth": 190
         }
       ],
       [
@@ -77,7 +79,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/images/mirelune-logo.png",
+          "icon": "./assets/images/notification-icon.png",
           "color": "#EA580C"
         }
       ],
