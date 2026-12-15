@@ -1,18 +1,30 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { prisma } from "@workspace/db";
 import { getCurrentAdminSession } from "@/lib/auth-dal";
+import { generateDeletionCode } from "@/lib/deletion-code";
 
-export async function POST() {
+export async function POST(request: Request) {
   if (!(await getCurrentAdminSession())) {
     return Response.json({ error: "Administrator session required" }, { status: 401 });
   }
-  const code = randomBytes(6).toString("hex");
-  const digest = createHash("sha256").update(code).digest("hex");
-  await prisma.$transaction([
-    prisma.$executeRaw`DELETE FROM track_deletion_grants WHERE expires_at <= now()`,
-    prisma.$executeRaw`INSERT INTO track_deletion_grants (digest, expires_at)
-      VALUES (${digest}, now() + interval '5 minutes')`,
-  ]);
+  const phone = new URL(request.url).searchParams.get("source") !== "dashboard";
+  const code = await prisma.$transaction(async (tx) => {
+    // Serialize issuance so two admins cannot get the same active code.
+    await tx.$executeRaw`LOCK TABLE track_deletion_grants IN SHARE ROW EXCLUSIVE MODE`;
+    const current = await tx.$queryRaw<{ digest: string }[]>`
+      SELECT digest FROM track_deletion_grants WHERE expires_at > now()`;
+    const used = new Set(current.map((row) => row.digest));
+    let candidate: string;
+    let digest: string;
+    do {
+      candidate = generateDeletionCode();
+      digest = createHash("sha256").update(candidate).digest("hex");
+    } while (used.has(digest));
+    await tx.$executeRaw`DELETE FROM track_deletion_grants WHERE expires_at <= now() OR phone = ${phone}`;
+    await tx.$executeRaw`INSERT INTO track_deletion_grants (digest, expires_at, phone)
+      VALUES (${digest}, now() + interval '5 minutes', ${phone})`;
+    return candidate;
+  });
   return Response.json({ code }, { headers: { "Cache-Control": "no-store" } });
 }
 

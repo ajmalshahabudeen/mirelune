@@ -14,6 +14,10 @@ interface DeleteResult {
   errors: { id: number; error: string }[];
 }
 
+export function isDeletionCode(code: string) {
+  return /^[1-6]{6}$/.test(code) && new Set(code).size === 6;
+}
+
 export async function deleteSongs(songs: Track[], code: string) {
   const library = useLibraryStore.getState();
   const remote = songs.filter((song) => song.source === 'server');
@@ -30,6 +34,7 @@ export async function deleteSongs(songs: Track[], code: string) {
     throw new Error('The selection changed. Review the songs and try again.');
   }
   if (remote.length) {
+    if (!isDeletionCode(code)) throw new Error('Use each digit from 1 to 6 once.');
     const url = library.serverUrl;
     if (!url || remote.some((song) => !song.serverTrackId || !song.filePath ||
         song.uri !== buildStreamUrl(url, song.serverTrackId))) {
@@ -38,7 +43,7 @@ export async function deleteSongs(songs: Track[], code: string) {
     // Check authorization before any device file is touched in a mixed selection.
     try {
       const { data } = await createApiClient(url, 120000).post<DeleteResult>('/api/tracks/delete', {
-        code: code.trim(),
+        code,
         tracks: remote.map((track) => ({ id: track.serverTrackId, file_path: track.filePath })),
       });
       const deleted = new Set(data.deleted_ids);

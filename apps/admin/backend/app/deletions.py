@@ -1,12 +1,13 @@
 """Confirmed file deletions. Clients can identify indexed tracks, never supply a path to unlink."""
 
 from hashlib import sha256
+from hmac import compare_digest
 from pathlib import Path
 
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -25,18 +26,35 @@ class SelectedTrack(BaseModel):
 
 
 class DeleteSongs(BaseModel):
-    code: str = Field(min_length=12, max_length=64)
+    code: str = Field(min_length=6, max_length=6, pattern=r"^[1-6]{6}$")
     tracks: list[SelectedTrack] = Field(min_length=1, max_length=1000)
+
+    @field_validator("code")
+    @classmethod
+    def unique_digits(cls, code: str) -> str:
+        if len(set(code)) != 6:
+            raise ValueError("Use each digit from 1 to 6 once.")
+        return code
 
 
 def consume_grant(db: Session, code: str) -> None:
-    digest = sha256(code.strip().lower().encode()).hexdigest()
-    grant = db.scalar(delete(TrackDeletionGrant).where(
-        TrackDeletionGrant.digest == digest, TrackDeletionGrant.expires_at > func.now(),
-    ).returning(TrackDeletionGrant.digest))
-    if not grant:
-        raise HTTPException(403, "Invalid or expired deletion code. Get a new code from Admin.")
+    digest = sha256(code.encode()).hexdigest()
+    # Lock the active grants together. Concurrent guesses share the same limit.
+    active = db.scalars(select(TrackDeletionGrant).where(
+        TrackDeletionGrant.expires_at > func.now(),
+    ).order_by(TrackDeletionGrant.digest).with_for_update()).all()
+    for grant in active:
+        if compare_digest(grant.digest, digest):
+            db.delete(grant)
+            db.commit()
+            return
+    for grant in active:
+        if grant.attempts_left <= 1:
+            db.delete(grant)
+        else:
+            grant.attempts_left -= 1
     db.commit()
+    raise HTTPException(403, "Invalid or expired deletion code. Check the code or get a new one from Admin.")
 
 
 def remove_file(db: Session, track: Track, roots: dict[str, Path]) -> None:

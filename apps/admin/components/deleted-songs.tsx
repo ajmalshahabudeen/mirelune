@@ -18,8 +18,8 @@ interface HistoryPage {
   more: boolean;
 }
 
-export async function deletionCode(): Promise<string> {
-  const response = await fetch("/api/admin/deletions", { method: "POST" });
+export async function deletionCode(source: "phone" | "dashboard"): Promise<string> {
+  const response = await fetch("/api/admin/deletions?source=" + source, { method: "POST" });
   if (!response.ok) throw new Error("Could not authorize file deletion.");
   return (await response.json()).code;
 }
@@ -38,7 +38,7 @@ export function PhoneDeletionCode() {
       <Button variant="outline" size="sm" isDisabled={busy} onPress={async () => {
         setBusy(true);
         setFailed(false);
-        try { setCode(await deletionCode()); }
+        try { setCode(await deletionCode("phone")); }
         catch { setFailed(true); }
         finally { setBusy(false); }
       }}>
@@ -46,7 +46,7 @@ export function PhoneDeletionCode() {
       </Button>
       {code && <>
         <code className="select-all font-semibold tracking-wider">{code}</code>
-        <span className="text-muted-foreground">Allows one server deletion batch for 5 minutes.</span>
+        <span className="text-muted-foreground">One batch · 5 minutes · 3 attempts. A new phone code replaces the previous one.</span>
         <Button size="sm" variant="ghost" onPress={() => setCode("")}>Hide</Button>
       </>}
       {failed && <p role="alert">Could not generate a code. Please retry.</p>}

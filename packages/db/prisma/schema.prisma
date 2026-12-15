@@ -256,8 +256,10 @@ model DeletedTrack {
 }
 
 model TrackDeletionGrant {
-  digest     String   @id @db.VarChar(64)
-  expires_at DateTime @db.Timestamptz(6)
+  digest        String   @id @db.VarChar(64)
+  expires_at    DateTime @db.Timestamptz(6)
+  phone         Boolean  @default(true)
+  attempts_left Int      @default(3)
 
   @@map("track_deletion_grants")
 }

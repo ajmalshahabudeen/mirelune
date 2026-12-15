@@ -77,7 +77,7 @@ class FolderTests(unittest.TestCase):
         track_id = self.add(path.as_posix())
         track = self.db.get(Track, track_id)
         track.mtime_ns, track.size_bytes = path.stat().st_mtime_ns, path.stat().st_size
-        code = "123abc123abc"
+        code = "654123"
         self.db.add(TrackDeletionGrant(
             digest=sha256(code.encode()).hexdigest(),
             expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),

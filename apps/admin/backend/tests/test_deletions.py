@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
@@ -33,7 +34,7 @@ class DeletionTests(unittest.TestCase):
         mounted = SimpleNamespace(key="d", mount_path=str(self.drive), readable=True, writable=True)
         self.enterContext(patch("app.deletions.discover_mounted_drives", return_value=[mounted]))
         self.publish = self.enterContext(patch("app.deletions.publish_event"))
-        self.code = "abc123abc123"
+        self.code = "624153"
         self.db.add(TrackDeletionGrant(
             digest=sha256(self.code.encode()).hexdigest(),
             expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
@@ -54,15 +55,31 @@ class DeletionTests(unittest.TestCase):
     def delete(self, *songs, code=None):
         return delete_songs(DeleteSongs(code=code or self.code, tracks=list(songs)), self.db)
 
+    def test_only_permutations_of_one_to_six_are_valid(self):
+        song = self.index(self.drive / "Sample.mp3")
+        for code in ("112345", "123457", "123450", "12a456", "12345", "1234567", "abc123abc123"):
+            with self.subTest(code=code), self.assertRaises(ValidationError):
+                self.delete(song, code=code)
+        self.assertEqual(self.delete(song)["deleted_ids"], [song.id])
+
+    def test_three_wrong_guesses_expire_the_code(self):
+        song = self.index(self.drive / "Sample.mp3")
+        for code in ("123456", "654321", "462513", self.code):
+            with self.assertRaises(HTTPException) as denied:
+                self.delete(song, code=code)
+            self.assertEqual(denied.exception.status_code, 403)
+        self.assertTrue(Path(song.file_path).exists())
+        self.assertEqual(self.db.scalars(select(TrackDeletionGrant)).all(), [])
+
     def test_one_use_grant_and_exact_history_for_successes_only(self):
         good = self.index(self.drive / "Waves.mp3")
         changed = self.index(self.drive / "Other.mp3")
         Path(changed.file_path).write_bytes(b"replaced")
         with self.assertRaises(HTTPException) as denied:
-            self.delete(good, code="000000000000")
+            self.delete(good, code="123456")
         self.assertEqual(denied.exception.status_code, 403)
         self.assertTrue(Path(good.file_path).exists())
-        result = self.delete(changed, good, good, code=self.code.upper())
+        result = self.delete(changed, good, good)
         self.assertEqual(result["deleted_ids"], [good.id])
         self.assertEqual([error["id"] for error in result["errors"]], [changed.id])
         self.assertFalse(Path(good.file_path).exists())

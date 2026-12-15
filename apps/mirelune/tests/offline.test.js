@@ -62,7 +62,7 @@ mock.module('../src/services/localScanner', () => ({
 }));
 
 const { pickOfflineFolder } = await import('../src/services/offline-songs');
-const { deleteSongs, saveSongsOffline } = await import('../src/services/song-actions');
+const { deleteSongs, isDeletionCode, saveSongsOffline } = await import('../src/services/song-actions');
 const { useSettingsStore: settings } = await import('../src/store/useSettingsStore');
 const { useConnectionStore: connection } = await import('../src/store/useConnectionStore');
 const { useLibraryStore: library, resolveLikedTracks } = await import('../src/store/useLibraryStore');
@@ -120,6 +120,13 @@ test('a stale device selection cannot delete a different file with the same asse
   expect(scanned).toHaveLength(1);
 });
 
+test('phone codes allow each digit from 1 through 6 exactly once', () => {
+  expect(isDeletionCode('615342')).toBe(true);
+  for (const code of ['112345', '123450', '123457', 'abcdef', '12345', '1234567', 'abcdef123456']) {
+    expect(isDeletionCode(code)).toBe(false);
+  }
+});
+
 test('a mixed deletion sends only server items and keeps failed songs visible', async () => {
   let sent;
   const api = Bun.serve({
@@ -139,8 +146,8 @@ test('a mixed deletion sends only server items and keeps failed songs visible', 
     library.setState({ serverTracks: remote });
     scanned = [asset];
     await library.getState().checkLocalPermissionAndScan();
-    const result = await deleteSongs([...remote, asset], 'abc123abc123');
-    expect(sent).toEqual({ code: 'abc123abc123', tracks: [
+    const result = await deleteSongs([...remote, asset], '615342');
+    expect(sent).toEqual({ code: '615342', tracks: [
       { id: 42, file_path: '/drive/42.mp3' }, { id: 43, file_path: '/drive/43.mp3' },
     ] });
     expect(result.failures.length).toBe(1);

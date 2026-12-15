@@ -155,3 +155,14 @@
 - Enhanced `apps/mirelune/src/store/useLibraryStore.ts` to store `favoriteTracks: Record<string, Track>` alongside `favoriteIds` in local `AsyncStorage`, refresh live stream URIs via `syncServerTracks()` and `resolveLikedTracks()`, and accept `Track | string` in `toggleFavorite()`.
 - Updated `TrackRow.tsx`, `TrackOptionsSheet.tsx`, `src/app/player.tsx`, `src/app/(tabs)/index.tsx`, `src/app/(tabs)/library.tsx`, and `apps/mirelune/src/docs.md`.
 - Verified: `bun run typecheck --filter=mirelune` (`12.779s`), `bun run lint --filter=mirelune` (`26.679s`), and `bun run build --filter=mirelune` (`1m11.292s`, exporting `Web 2062` / `Android 2402` / `iOS 2302` modules + `92` assets) all passed (`1 successful, 1 total`).
+
+## 2026-12-15 (Bug Fix: `/dashboard/users` React Aria `Checkbox` Slot Error)
+- **Root Cause**: React Aria's `<TableHeader>` (`TableHeaderRow`) provides `CheckboxContext` and `CheckboxFieldContext` with `{ slots: { selection: checkboxProps } }` and no default slot, even when `<Table>` does not enable React Aria row selection. Rendering `@workspace/ui/components/checkbox` (`Checkbox`) without a `slot` inside `apps/admin/components/users-manager.tsx`'s `"select"` column header threw `Uncaught Error: A slot prop is required. Valid slot names are "selection".` and triggered Next.js's `"This page couldn’t load"` fallback UI.
+- **Fixes**:
+  - Updated `apps/admin/components/users-manager.tsx`: passed `slot={null}` to both the select-all header `<Checkbox>` and per-row `<Checkbox>` so TanStack Table's selection state controls them cleanly without colliding with React Aria's `selection` slot, and converted `<SelectItem>` status filter labels to plain-string template literals so `textValue` resolves automatically.
+  - Updated `apps/admin/components/data-table.tsx`: wrapped `<table.FlexRender header={header} />` and `<table.FlexRender cell={cell} />` in React Aria `<Provider values={[[CheckboxContext, null], [CheckboxFieldContext, null]]}>` so any `<Checkbox>` or `<CheckboxField>` inside `<DataTable>` headers/cells is isolated from React Aria table slot context.
+  - Updated `apps/admin/docs.md`.
+- **Verified**:
+  - `bun run lint --filter=admin` (`@workspace/ui:lint` + `admin:lint`, `2/2`), `bunx next typegen && bunx tsc --noEmit` in `apps/admin`, and `bun run build --filter=admin` (`20/20` routes) passed with zero errors.
+  - React SSR tests in `apps/admin` reproduced `A slot prop is required. Valid slot names are "selection".` without the fix and confirmed `<DataTable>` (empty and populated) and `<UsersManager />` render cleanly with the fix.
+  - Rebuilt `mirelune-admin-web:local` on Kiri and recreated `mirelune-admin-web` (`healthy`), confirming HTTP `200` on `http://127.0.0.1:38466/api/health` and HTTP `307` redirect to `/login?next=%2Fdashboard%2Fusers` on unauthenticated `/dashboard/users`.

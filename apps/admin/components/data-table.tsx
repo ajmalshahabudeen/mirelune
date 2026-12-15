@@ -2,6 +2,11 @@
 
 import type { ReactNode } from "react";
 import {
+  CheckboxContext,
+  CheckboxFieldContext,
+  Provider,
+} from "react-aria-components";
+import {
   ArrowsDownUpIcon,
   CaretDownIcon,
   CaretLeftIcon,
@@ -205,7 +210,14 @@ export function DataTable<TData extends RowData>({
                       )}
                     >
                       {header.isPlaceholder ? null : (
-                        <table.FlexRender header={header} />
+                        <Provider
+                          values={[
+                            [CheckboxContext, null],
+                            [CheckboxFieldContext, null],
+                          ]}
+                        >
+                          <table.FlexRender header={header} />
+                        </Provider>
                       )}
                     </TableHead>
                   );
@@ -235,7 +247,14 @@ export function DataTable<TData extends RowData>({
                       cell.column.id === "actions" && "text-right",
                     )}
                   >
-                    <table.FlexRender cell={cell} />
+                    <Provider
+                      values={[
+                        [CheckboxContext, null],
+                        [CheckboxFieldContext, null],
+                      ]}
+                    >
+                      <table.FlexRender cell={cell} />
+                    </Provider>
                   </TableCell>
                 ))}
               </TableRow>

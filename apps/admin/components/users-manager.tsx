@@ -278,6 +278,7 @@ export function UsersManager() {
           enableHiding: false,
           header: ({ table: t }) => (
             <Checkbox
+              slot={null}
               aria-label="Select all users on page"
               isSelected={t.getIsAllPageRowsSelected()}
               isIndeterminate={
@@ -288,6 +289,7 @@ export function UsersManager() {
           ),
           cell: ({ row }) => (
             <Checkbox
+              slot={null}
               aria-label={`Select ${row.original.name}`}
               isSelected={row.getIsSelected()}
               isDisabled={!row.getCanSelect()}
@@ -713,9 +715,9 @@ export function UsersManager() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem id="all">All Statuses ({users.length})</SelectItem>
-                        <SelectItem id="pending">Pending Approval ({pendingCount})</SelectItem>
-                        <SelectItem id="approved">Approved Admins ({approvedCount})</SelectItem>
+                        <SelectItem id="all">{`All Statuses (${users.length})`}</SelectItem>
+                        <SelectItem id="pending">{`Pending Approval (${pendingCount})`}</SelectItem>
+                        <SelectItem id="approved">{`Approved Admins (${approvedCount})`}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

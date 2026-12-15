@@ -8,7 +8,7 @@ import {
 import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
 import { Palette } from '@/constants/theme';
 import { canSaveOffline } from '@/services/offline-songs';
-import { deleteSongs, saveSongsOffline } from '@/services/song-actions';
+import { deleteSongs, isDeletionCode, saveSongsOffline } from '@/services/song-actions';
 import { usePlaylistStore } from '@/store/playlist-store';
 import { useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
 import type { Track } from '@/types/music';
@@ -56,7 +56,7 @@ export function DeleteSongsForm({ songs, cancel, done }: {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  const disabled = busy || !songs.length || server > 1000 || (!!server && !/^[0-9a-f]{12}$/i.test(code.trim()));
+  const disabled = busy || !songs.length || server > 1000 || (!!server && !isDeletionCode(code));
 
   async function confirm() {
     if (pending.current || disabled) return;
@@ -95,10 +95,16 @@ export function DeleteSongsForm({ songs, cancel, done }: {
       {songs.length > 3 && <Text style={styles.note}>And {songs.length - 3} more</Text>}
       {server > 1000 ? <Text style={styles.error}>Select up to 1,000 server songs at once.</Text> :
         server > 0 && <>
-          <Text style={styles.note}>In Admin, open Music Library → Phone deletion code. Enter the one-time code within 5 minutes.</Text>
-          <TextInput accessibilityLabel="Phone deletion code" autoCapitalize="none" autoCorrect={false}
-            placeholder="12-character code" placeholderTextColor={Palette.textMuted} maxLength={12}
-            style={styles.input} value={code} onChangeText={setCode} editable={!busy} />
+          <Text style={styles.note}>In Admin, open Music Library → Phone deletion code. Enter the 6 digits within 5 minutes. You have 3 attempts.</Text>
+          <TextInput accessibilityLabel="Phone deletion code" keyboardType="number-pad" autoCorrect={false}
+            placeholder="6-digit code" placeholderTextColor={Palette.textMuted} maxLength={6}
+            style={styles.input} value={code} editable={!busy} onChangeText={(value) => {
+              setError('');
+              setCode(value.replace(/[^0-9]/g, ''));
+            }} />
+          {(/[^1-6]/.test(code) || new Set(code).size !== code.length) && (
+            <Text accessibilityRole="alert" style={styles.error}>Use each digit from 1 to 6 once.</Text>
+          )}
         </>}
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       <View style={styles.row}>

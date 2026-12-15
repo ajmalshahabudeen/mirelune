@@ -145,6 +145,8 @@ class TrackDeletionGrant(Base):
 
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    phone: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    attempts_left: Mapped[int] = mapped_column(Integer, server_default=text("3"))
 
 
 class DisabledTrackFolder(Base):
@@ -338,6 +340,11 @@ def init_db_with_retry(max_attempts: int = 12, delay_seconds: float = 2.0) -> No
                 conn.execute(text("SELECT 1"))
             Base.metadata.create_all(bind=engine)
             with engine.begin() as conn:
+                conn.execute(text("""
+                    ALTER TABLE track_deletion_grants
+                    ADD COLUMN IF NOT EXISTS phone BOOLEAN NOT NULL DEFAULT true,
+                    ADD COLUMN IF NOT EXISTS attempts_left INTEGER NOT NULL DEFAULT 3
+                """))
                 _evolve_tracks_columns(conn)
                 ensure_realtime_triggers(conn)
             logger.info("PostgreSQL schema and realtime triggers ready on attempt %d", attempt)

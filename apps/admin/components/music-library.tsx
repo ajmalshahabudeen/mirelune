@@ -264,7 +264,7 @@ export function MusicLibrary() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          code: await deletionCode(),
+          code: await deletionCode("dashboard"),
           tracks: items.map(({ id, file_path }) => ({ id, file_path })),
         }),
       });
