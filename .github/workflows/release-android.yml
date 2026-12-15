@@ -84,7 +84,7 @@ jobs:
         run: |
           bun run typecheck --filter=mirelune
           bun run lint --filter=mirelune
-          cd apps/mirelune && NO_PROXY=127.0.0.1,localhost bun test tests
+          NO_PROXY=127.0.0.1,localhost bun run test --filter=mirelune
 
       - name: Setup Expo and EAS CLI
         uses: expo/expo-github-action@v8

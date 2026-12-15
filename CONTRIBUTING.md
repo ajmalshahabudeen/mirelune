@@ -49,7 +49,7 @@ Run the checks that cover your work. Add a regression test for a bug fix when po
 | Workspace lint               | Repository root      | `bun run lint`                                             |
 | Type checks where configured | Repository root      | `bun run typecheck`                                        |
 | Build one app                | Repository root      | `bun run build --filter=admin` (replace `admin` as needed) |
-| Mobile tests                 | `apps/mirelune`      | `bun test tests`                                           |
+| Mobile tests                 | `apps/mirelune`      | `bun run test` (runs `bun test --isolate tests`)           |
 | Backend tests                | `apps/admin/backend` | `python -m unittest discover -s tests -v`                  |
 
 Mobile tests start temporary servers on `127.0.0.1`. If you use a proxy, include `127.0.0.1,localhost` in `NO_PROXY`.
