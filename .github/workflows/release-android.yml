@@ -105,7 +105,7 @@ jobs:
             --json \
             --message "GitHub Release ${RELEASE_TAG}" > "${RUNNER_TEMP}/eas-build.json"
 
-      - name: Download EAS build artifact
+      - name: Resolve EAS artifact URL
         run: |
           bun -e '
           const fs = require("node:fs");
@@ -125,6 +125,9 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_ENV, `ARTIFACT_URL=${url}\nRELEASE_ASSET_PATH=${outPath}\n`);
           console.log(`Found ${ext.toUpperCase()} artifact: ${url}`);
           '
+
+      - name: Download and verify EAS build artifact
+        run: |
           curl -fsSL -o "$RELEASE_ASSET_PATH" "$ARTIFACT_URL"
           ls -lh "$RELEASE_ASSET_PATH"
           python3 -c '
