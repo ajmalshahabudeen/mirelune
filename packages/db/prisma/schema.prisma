@@ -244,6 +244,24 @@ model Track {
   @@map("tracks")
 }
 
+model DeletedTrack {
+  track_id         Int      @id
+  title            String   @db.Text
+  file_path        String   @db.Text
+  duration_seconds Float?
+  deleted_at       DateTime @db.Timestamptz(6)
+
+  @@index([deleted_at], map: "ix_deleted_tracks_deleted_at")
+  @@map("deleted_tracks")
+}
+
+model TrackDeletionGrant {
+  digest     String   @id @db.VarChar(64)
+  expires_at DateTime @db.Timestamptz(6)
+
+  @@map("track_deletion_grants")
+}
+
 model DisabledTrackFolder {
   path String @id @db.Text
 

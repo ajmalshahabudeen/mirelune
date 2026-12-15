@@ -10,6 +10,7 @@ export interface OfflineFolder {
 }
 
 interface SharedStorage {
+  remove(original: string, name: string, token: string | null, bytes: number): Promise<void>;
   pickFolder(): Promise<OfflineFolder | null>;
   restore(original: string, name: string, token: string | null): string | null;
   save(source: string, name: string, token: string | null): Promise<{
@@ -21,6 +22,13 @@ interface SharedStorage {
 
 const storage = requireOptionalNativeModule<SharedStorage>('MireluneStorage');
 export const canSaveOffline = !!storage;
+
+export async function removeOfflineSong(track: Track) {
+  if (!storage || !track.id.startsWith('dev:offline:') || !track.fileName || !track.sizeBytes) {
+    throw new Error('Saved file unavailable');
+  }
+  await storage.remove(track.uri, track.fileName, track.offlineFolder ?? null, track.sizeBytes);
+}
 
 export async function pickOfflineFolder(): Promise<OfflineFolder | null> {
   if (!storage) return null;

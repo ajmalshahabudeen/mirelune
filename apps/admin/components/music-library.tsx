@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowsClockwiseIcon,
   ArrowsDownUpIcon,
@@ -73,6 +73,7 @@ import { toast } from "sonner";
 import { LoadingScreen } from "@/components/loading-screen";
 import { MireluneLogo } from "@/components/mirelune-logo";
 import { useRealtime } from "@/components/realtime-provider";
+import { DeletedSongs, deletionCode, PhoneDeletionCode } from "@/components/deleted-songs";
 
 interface DriveItem {
   key: string;
@@ -140,7 +141,11 @@ export function MusicLibrary() {
   const [pageIndex, setPageIndex] = useState(0);
   const [activeTrack, setActiveTrack] = useState<TrackItem | null>(null);
 
-  const [deletingTrackId, setDeletingTrackId] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const currentLoad = useRef<AbortController | null>(null);
+  const [selected, setSelected] = useState(new Set<number>());
+  const checked = tracks.filter((track) => selected.has(track.id));
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -151,6 +156,10 @@ export function MusicLibrary() {
   }, [queryInput]);
 
   const loadLibrary = useCallback(async () => {
+    currentLoad.current?.abort();
+    const request = new AbortController();
+    currentLoad.current = request;
+    const { signal } = request;
     try {
       const params = new URLSearchParams({
         include_hidden_ids: "true",
@@ -165,8 +174,8 @@ export function MusicLibrary() {
       if (extFilter) params.set("ext", extFilter);
 
       const [drivesRes, tracksRes] = await Promise.all([
-        fetch("/api/backend/api/drives", { cache: "no-store" }),
-        fetch(`/api/backend/api/tracks?${params.toString()}`, { cache: "no-store" }),
+        fetch("/api/backend/api/drives", { cache: "no-store", signal }),
+        fetch(`/api/backend/api/tracks?${params.toString()}`, { cache: "no-store", signal }),
       ]);
 
       if (drivesRes.status === 401 || tracksRes.status === 401) {
@@ -191,16 +200,19 @@ export function MusicLibrary() {
         tracks?: TrackItem[];
         hidden_ids?: number[];
       };
+      if (signal.aborted) return;
       setActiveTrack((track) => (track && data.hidden_ids?.includes(track.id) ? null : track));
       const lastPage = Math.max(0, Math.ceil((data.total ?? 0) / pageSize) - 1);
       if (pageIndex > lastPage) setPageIndex(lastPage);
       setTotal(data.total ?? 0);
       setFormats(data.formats ?? []);
-      setTracks(data.tracks ?? []);
+      const visible = data.tracks ?? [];
+      setTracks(visible);
+      setSelected((prev) => new Set(visible.filter((t) => prev.has(t.id)).map((t) => t.id)));
     } catch {
-      setBackendOffline(true);
+      if (!signal.aborted) setBackendOffline(true);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [
     backendFilter,
@@ -215,19 +227,17 @@ export function MusicLibrary() {
   ]);
 
   useEffect(() => {
-    let active = true;
-    const run = async () => {
-      if (!active) return;
-      await loadLibrary();
-    };
-    void run();
+    const timer = setTimeout(() => void loadLibrary(), 0);
     return () => {
-      active = false;
+      clearTimeout(timer);
+      currentLoad.current?.abort();
     };
   }, [loadLibrary]);
 
   useEffect(() => {
-    return subscribe((ev) => {
+    // A batch can produce a database event for every deleted file.
+    let timer: ReturnType<typeof setTimeout>;
+    const unsubscribe = subscribe((ev) => {
       if (
         ev.type === "tracks.updated" ||
         ev.type === "tracks.purged" ||
@@ -236,16 +246,49 @@ export function MusicLibrary() {
         ev.type === "s3.updated" ||
         (ev.type === "scan.status" && ev.data?.status === "completed")
       ) {
-        void loadLibrary();
+        clearTimeout(timer);
+        timer = setTimeout(() => void loadLibrary(), 250);
       }
     });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
   }, [loadLibrary, subscribe]);
 
-  async function handleDeleteTrack(track: TrackItem, deleteFromS3: boolean) {
-    setDeletingTrackId(track.id);
+  async function deleteFiles(items: TrackItem[]) {
+    if (deleting || !items.length) return;
+    setDeleting(true);
+    try {
+      const res = await fetch("/api/backend/api/tracks/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: await deletionCode(),
+          tracks: items.map(({ id, file_path }) => ({ id, file_path })),
+        }),
+      });
+      if (!res.ok) throw new Error();
+      const data: { deleted_ids: number[]; errors: { error: string }[] } = await res.json();
+      if (data.deleted_ids.length) {
+        setActiveTrack((t) => t && data.deleted_ids.includes(t.id) ? null : t);
+        toast.success(`Deleted ${data.deleted_ids.length} server file(s).`);
+      }
+      if (data.errors.length) toast.error(`${data.errors.length} failed. ${data.errors[0]?.error}`);
+    } catch {
+      toast.error("Could not confirm deletion. Check the refreshed library before retrying.");
+    } finally {
+      setHistoryRevision((value) => value + 1);
+      setDeleting(false);
+      await loadLibrary();
+    }
+  }
+
+  async function removeIndexEntry(track: TrackItem) {
+    setDeleting(true);
     try {
       const res = await fetch(
-        `/api/backend/api/tracks/${track.id}?delete_from_s3=${deleteFromS3 ? "true" : "false"}`,
+        `/api/backend/api/tracks/${track.id}`,
         { method: "DELETE" },
       );
       const body = (await res.json().catch(() => null)) as { detail?: string } | null;
@@ -256,14 +299,12 @@ export function MusicLibrary() {
       if (activeTrack?.id === track.id) {
         setActiveTrack(null);
       }
-      toast.success(
-        deleteFromS3
-          ? `Deleted '${track.title}' from S3 bucket and index`
-          : `Removed '${track.title}' from library index`,
-      );
+      toast.success(`Removed '${track.title}' from library index`);
       await loadLibrary();
+    } catch {
+      toast.error("Could not remove the index entry.");
     } finally {
-      setDeletingTrackId(null);
+      setDeleting(false);
     }
   }
 
@@ -320,6 +361,12 @@ export function MusicLibrary() {
         </div>
       </header>
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PhoneDeletionCode />
+        <a className="text-sm font-medium text-primary hover:underline" href="#deletion-history">
+          View deleted songs
+        </a>
+      </div>
       {backendOffline ? (
         <Alert variant="destructive">
           <WarningIcon />
@@ -431,6 +478,30 @@ export function MusicLibrary() {
         </CardHeader>
 
         <CardContent className="flex flex-col gap-4">
+          {checked.length > 0 && (
+            <div className="flex items-center gap-3 text-sm">
+              <span>{checked.length} selected</span>
+              <Button size="sm" variant="ghost" onPress={() => setSelected(new Set())}>Clear</Button>
+              <AlertDialogTrigger>
+                <Button size="sm" variant="destructive" isDisabled={deleting}>
+                  <TrashIcon /> Delete selected
+                </Button>
+                <AlertDialog>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete {checked.length} server files?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This permanently deletes the selected files from their drives or cloud storage for all listeners.
+                      Copies on phones are unaffected.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction variant="destructive" onPress={() => void deleteFiles(checked)}>Delete files</AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialog>
+              </AlertDialogTrigger>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <InputGroup className="w-full sm:w-64">
               <InputGroupAddon>
@@ -571,6 +642,11 @@ export function MusicLibrary() {
             <div className="overflow-hidden rounded-2xl border border-border">
               <Table aria-label="Indexed music catalog">
                 <TableHeader>
+                  <TableHead id="select">
+                    <input type="checkbox" aria-label="Select all songs on this page" disabled={deleting}
+                      checked={checked.length === tracks.length}
+                      onChange={(e) => setSelected(new Set(e.target.checked ? tracks.map((t) => t.id) : []))} />
+                  </TableHead>
                   <TableHead id="title" isRowHeader>
                     Title
                   </TableHead>
@@ -588,13 +664,21 @@ export function MusicLibrary() {
                   {tracks.map((track) => {
                     const isPlaying = activeTrack?.id === track.id;
                     const isS3 = track.storage_backend === "s3";
-                    const busyDelete = deletingTrackId === track.id;
                     return (
                       <TableRow
                         key={track.id}
                         id={String(track.id)}
                         data-state={isPlaying ? "selected" : undefined}
                       >
+                        <TableCell>
+                          <input type="checkbox" aria-label={`Select ${track.title}`} disabled={deleting}
+                            checked={selected.has(track.id)} onChange={() => {
+                              const next = new Set(selected);
+                              if (next.has(track.id)) next.delete(track.id);
+                              else next.add(track.id);
+                              setSelected(next);
+                            }} />
+                        </TableCell>
                         <TableCell className="max-w-[240px]">
                           <p className="truncate font-medium">{track.title}</p>
                           <p className="truncate font-mono text-[11px] text-muted-foreground">
@@ -645,7 +729,7 @@ export function MusicLibrary() {
                                 variant="ghost"
                                 size="icon-xs"
                                 aria-label={`Remove ${track.title}`}
-                                isDisabled={busyDelete}
+                                isDisabled={deleting}
                               >
                                 <TrashIcon />
                               </Button>
@@ -653,27 +737,22 @@ export function MusicLibrary() {
                                 <AlertDialogHeader>
                                   <AlertDialogTitle>Remove Track?</AlertDialogTitle>
                                   <AlertDialogDescription>
-                                    {isS3
-                                      ? `Remove "${track.title}" from the catalog index only, or also delete the file from S3/R2 (${track.s3_bucket})?`
-                                      : `Remove "${track.title}" from the PostgreSQL catalog index? Your local file will not be deleted.`}
+                                    Remove “{track.title}” from the index to keep the file until a rescan.
+                                    Deleting the file permanently removes it from {isS3 ? "cloud storage" : "the server drive"} for everyone.
+                                    <span className="mt-2 block break-all font-mono text-xs">{track.file_path}</span>
                                   </AlertDialogDescription>
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
                                   <AlertDialogCancel>Cancel</AlertDialogCancel>
                                   <AlertDialogAction
                                     variant="outline"
-                                    onPress={() => void handleDeleteTrack(track, false)}
+                                    onPress={() => void removeIndexEntry(track)}
                                   >
                                     Remove from Index
                                   </AlertDialogAction>
-                                  {isS3 ? (
-                                    <AlertDialogAction
-                                      variant="destructive"
-                                      onPress={() => void handleDeleteTrack(track, true)}
-                                    >
-                                      Delete from S3 &amp; Index
-                                    </AlertDialogAction>
-                                  ) : null}
+                                  <AlertDialogAction variant="destructive" onPress={() => void deleteFiles([track])}>
+                                    Delete file
+                                  </AlertDialogAction>
                                 </AlertDialogFooter>
                               </AlertDialog>
                             </AlertDialogTrigger>
@@ -747,6 +826,7 @@ export function MusicLibrary() {
           </div>
         </CardContent>
       </Card>
+      <DeletedSongs historyRevision={historyRevision} />
     </div>
   );
 }

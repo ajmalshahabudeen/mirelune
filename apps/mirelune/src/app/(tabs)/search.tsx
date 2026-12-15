@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { usePlayingIndex } from '@/components/playback-highlight';
+import { SelectionBar, useSongSelection } from '@/components/SongSelection';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
@@ -142,6 +143,7 @@ export default function SearchScreen() {
 
   const hasQuery = Boolean(query.trim()) || Boolean(driveFilter) || scope !== 'all';
   const playingIndex = usePlayingIndex(mergedResults, currentTrack);
+  const selection = useSongSelection(mergedResults);
   const bottomPad = BottomTabInset + (currentTrack ? MiniPlayerHeight + 20 : 18);
 
   return (
@@ -152,7 +154,10 @@ export default function SearchScreen() {
           <Ionicons name="search" size={18} color={Palette.textSecondary} />
           <TextInput
             value={query}
-            onChangeText={setQuery}
+            onChangeText={(value) => {
+              if (selection.active) selection.close();
+              setQuery(value);
+            }}
             onSubmitEditing={() => addSearchHistory(query)}
             placeholder={activeUrl ? 'Songs, artists, albums, .flac, drives...' : 'Songs, artists, albums, .flac...'}
             placeholderTextColor={Palette.textMuted}
@@ -165,6 +170,7 @@ export default function SearchScreen() {
           ) : query.length > 0 || driveFilter ? (
             <Pressable
               onPress={() => {
+                selection.close();
                 setQuery('');
                 setDriveFilter(null);
               }}
@@ -184,6 +190,7 @@ export default function SearchScreen() {
                 key={item}
                 onPress={() => {
                   setDriveFilter(null);
+                  selection.close();
                   setScope(item);
                 }}
                 style={[styles.scopeChip, active && styles.scopeChipActive]}
@@ -202,6 +209,7 @@ export default function SearchScreen() {
         </View>
       </View>
 
+      <SelectionBar selection={selection} />
       {!hasQuery ? (
         <ScrollView contentContainerStyle={[styles.browseScroll, { paddingBottom: bottomPad }]}>
           {recentSearches.length > 0 ? (
@@ -282,6 +290,7 @@ export default function SearchScreen() {
           ref={listRef}
           maintainVisibleContentPosition={{ disabled: true }}
           data={mergedResults}
+          extraData={selection.ids}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ paddingBottom: bottomPad }}
           ListEmptyComponent={
@@ -295,6 +304,7 @@ export default function SearchScreen() {
           }
           renderItem={({ item, index }) => (
             <TrackRow
+              selection={selection}
               track={item}
               playingOffset={playingIndex - index}
               isPlaying={isPlaying}
@@ -309,6 +319,7 @@ export default function SearchScreen() {
       )}
 
       <TrackOptionsSheet
+        onSelect={selection.start}
         track={selectedTrack}
         visible={Boolean(selectedTrack)}
         onClose={() => setSelectedTrack(null)}

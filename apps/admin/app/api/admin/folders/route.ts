@@ -1,6 +1,9 @@
 import { prisma } from "@workspace/db";
 import { getCurrentAdminSession } from "@/lib/auth-dal";
 
+// Match the server's hidden_track check for Windows, POSIX and S3.
+const fileSuffix = "/[^/]*$|\\\\[^/\\\\]*$";
+
 // The public music API only serves visible tracks. Keep the full index and
 // visibility mutations behind the dashboard's authenticated admin session.
 export async function GET() {
@@ -11,7 +14,7 @@ export async function GET() {
   const folders = await prisma.$queryRaw<{ path: string; count: number; enabled: boolean }[]>`
     SELECT indexed.path, indexed.count, disabled.path IS NULL AS enabled
     FROM (
-      SELECT regexp_replace(file_path, '/[^/]*$', '') AS path, count(*)::int AS count
+      SELECT regexp_replace(file_path, ${fileSuffix}, '') AS path, count(*)::int AS count
       FROM tracks GROUP BY 1
     ) indexed
     LEFT JOIN disabled_track_folders disabled ON disabled.path = indexed.path
@@ -39,7 +42,7 @@ export async function PUT(request: Request) {
     const rows = await prisma.$executeRaw`
       INSERT INTO disabled_track_folders (path)
       SELECT ${path}::text
-      WHERE EXISTS (SELECT 1 FROM tracks WHERE regexp_replace(file_path, '/[^/]*$', '') = ${path})
+      WHERE EXISTS (SELECT 1 FROM tracks WHERE regexp_replace(file_path, ${fileSuffix}, '') = ${path})
       ON CONFLICT (path) DO UPDATE SET path = EXCLUDED.path
     `;
     if (!rows) return Response.json({ error: "Folder no longer indexed" }, { status: 404 });

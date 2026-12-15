@@ -35,8 +35,9 @@ from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .db import (
-    ScanJob, SessionLocal, StorageSetting, Track, get_db, hidden_track as _hidden_track, init_db_with_retry,
+    DeletedTrack, ScanJob, SessionLocal, StorageSetting, Track, get_db, hidden_track as _hidden_track, init_db_with_retry,
 )
+from .deletions import router as deletion_router
 from .download_routes import router as download_router
 from .drives import append_s3_drive_info, discover_mounted_drives
 from .realtime import publish_event, realtime_hub
@@ -44,7 +45,6 @@ from .s3_storage import (
     AUDIO_MIME_FALLBACKS,
     EffectiveS3Config,
     create_s3_client,
-    delete_s3_object,
     encrypt_secret,
     get_effective_s3_config,
     iter_boto_body,
@@ -138,6 +138,7 @@ app = FastAPI(
 )
 
 app.include_router(download_router)
+app.include_router(deletion_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -666,30 +667,21 @@ def delete_track(
     delete_from_s3: bool = Query(default=False),
     db: Session = Depends(get_db),
 ) -> dict[str, object]:
-    """Remove an indexed track (and optionally delete the S3/R2 object)."""
+    """Remove only the catalog entry. File deletion uses the confirmed batch endpoint."""
+    if delete_from_s3:
+        raise HTTPException(403, "Use the confirmed song deletion endpoint to delete files.")
     track = db.get(Track, track_id)
     if track is None:
         raise HTTPException(status_code=404, detail="Track not found")
-
-    s3_deleted = False
-    if delete_from_s3 and track.storage_backend == "s3" and track.s3_bucket and track.s3_key:
-        cfg = get_effective_s3_config(db)
-        if not cfg.is_configured:
-            raise HTTPException(
-                status_code=400,
-                detail="S3 credentials are required to delete remote bucket objects.",
-            )
-        delete_s3_object(cfg, track.s3_bucket, track.s3_key)
-        s3_deleted = True
 
     db.delete(track)
     db.commit()
     publish_event(
         "tracks.updated",
         source="api",
-        data={"deleted_id": track_id, "s3_deleted": s3_deleted},
+        data={"deleted_id": track_id, "s3_deleted": False},
     )
-    return {"ok": True, "id": track_id, "s3_deleted": s3_deleted}
+    return {"ok": True, "id": track_id, "s3_deleted": False}
 
 
 @app.get("/api/scans")
@@ -789,7 +781,9 @@ def list_tracks(
     }
     if include_hidden_ids:
         # Mobile retains playlist entries and likes beyond the first page of results.
-        result["hidden_ids"] = db.scalars(select(Track.id).where(_hidden_track())).all()
+        result["hidden_ids"] = db.scalars(
+            select(Track.id).where(_hidden_track()).union(select(DeletedTrack.track_id))
+        ).all()
     return result
 
 

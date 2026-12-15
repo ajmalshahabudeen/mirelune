@@ -22,9 +22,10 @@ mock.module('../src/store/useLibraryStore', () => ({
 mock.module('../src/store/useSystemStore', () => ({
   useSystemStore: { getState: () => ({ lowPowerMode: false }) },
 }));
-mock.module('../src/store/useSettingsStore', () => ({ useSettingsStore: {} }));
+mock.module('../src/store/useSettingsStore', () => ({
+  useSettingsStore: { getState: () => ({ streamTimeoutSeconds: 20 }) },
+}));
 mock.module('expo-audio', () => ({
-  preload: async () => {},
   setAudioModeAsync: async () => {},
   createAudioPlaylist: ({ sources, loop }) => {
     const listeners = {};
@@ -59,6 +60,9 @@ mock.module('expo-audio', () => ({
       },
       emitTrackChanged(previousIndex, currentIndex) {
         listeners.trackChanged?.({ previousIndex, currentIndex });
+      },
+      fail() {
+        listeners.playlistStatusUpdate?.({ error: { message: 'Network failed', code: 2001 } });
       },
       next() {
         if (this.currentIndex + 1 < sources.length) this.skipTo(this.currentIndex + 1);
@@ -190,6 +194,93 @@ const large = Array.from({ length: 2500 }, (_, i) => ({
   source: 'device',
   uri: `file:///Music/${i}.mp3`,
 }));
+
+const stream = { id: 'srv:17', source: 'server', uri: 'http://server/api/tracks/17/stream' };
+
+test('an Android stream error releases the player and a device tap starts at the selected file', async () => {
+  visibleDeviceIds.add(large[0].id);
+  const queue = [stream, large[0]];
+  await engine.playInOrder(queue);
+  const failed = native;
+  failed.fail();
+  expect(state().isBuffering).toBe(false);
+  expect(state().isPlaying).toBe(false);
+  expect(state().error).toContain('retry');
+  expect(state().queue).toEqual(queue);
+  await engine.playTrack(large[0], queue);
+  expect(native).not.toBe(failed);
+  expect(native.sources[0].uri).toBe(large[0].uri);
+  native.tick(3);
+  failed.fail();
+  expect(state().isPlaying).toBe(true);
+  expect(state().positionSeconds).toBe(3);
+  expect(state().currentTrack).toEqual(large[0]);
+  expect(state().error).toBeNull();
+});
+
+test('retry and next still work when native playback fails twice', async () => {
+  visibleDeviceIds.add(large[1].id);
+  await engine.playInOrder([stream, large[1]]);
+  const first = native;
+  native.fail();
+  engine.togglePlayPause();
+  expect(native).not.toBe(first);
+  expect(native.playing).toBe(true);
+  expect(state().error).toBeNull();
+  native.fail();
+  engine.next();
+  expect(state().currentTrack).toEqual(large[1]);
+  expect(native.playing).toBe(true);
+  expect(state().error).toBeNull();
+});
+
+test('a failed player still allows queue changes before switching to device playback', async () => {
+  visibleDeviceIds.add(large[0].id);
+  await engine.playInOrder([stream]);
+  native.fail();
+  engine.appendToQueue(large[0]);
+  engine.removeFromQueue(0);
+  expect(state().queue).toEqual([large[0]]);
+  engine.togglePlayPause();
+  expect(native.sources[0].uri).toBe(large[0].uri);
+  expect(native.playing).toBe(true);
+  expect(state().error).toBeNull();
+});
+
+test('a rejected seek from a stuck stream cannot stop a new device player', async () => {
+  visibleDeviceIds.add(large[0].id);
+  await engine.playInOrder([stream, large[0]]);
+  let reject;
+  native.seekTo = () => new Promise((_, fail) => { reject = fail; });
+  const pending = engine.seekTo(5);
+  engine.next();
+  reject(new Error('Released'));
+  await pending;
+  expect(state().currentTrack).toEqual(large[0]);
+  expect(state().error).toBeNull();
+  expect(native.playing).toBe(true);
+});
+
+test('a stalled stream times out and leaves the queue playable', async () => {
+  visibleDeviceIds.add(large[0].id);
+  const schedule = globalThis.setTimeout;
+  let timeout;
+  try {
+    globalThis.setTimeout = (fn, ms, ...args) => {
+      if (ms !== 20000) return schedule(fn, ms, ...args);
+      timeout = fn;
+      return 123;
+    };
+    await engine.playInOrder([stream, large[0]]);
+    timeout();
+  } finally {
+    globalThis.setTimeout = schedule;
+  }
+  expect(state().error).toContain('retry');
+  engine.skipTo(1);
+  expect(native.playing).toBe(true);
+  expect(state().currentTrack).toEqual(large[0]);
+});
 
 test('large lists start with bounded native work, reuse nearby songs and jump directly to distant ones', async () => {
   visibleDeviceIds = new Set(ids(large));

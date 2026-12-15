@@ -18,6 +18,37 @@ class MireluneStorageModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("MireluneStorage")
 
+    AsyncFunction("remove") { original: String, name: String, folder: String?, bytes: Double ->
+      val context = requireNotNull(appContext.reactContext)
+      val uri = Uri.parse(original)
+      val resolver = context.contentResolver
+      if (uri.scheme == "file" && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        @Suppress("DEPRECATION")
+        val root = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val file = File(requireNotNull(uri.path)).canonicalFile
+        require(file.parentFile == root.canonicalFile && file.name == name && file.isFile && file.length() == bytes.toLong())
+        check(file.delete())
+        MediaScannerConnection.scanFile(context, arrayOf(file.path), null, null)
+      } else {
+        require(uri.scheme == "content")
+        val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        requireNotNull(resolver.query(uri, columns, null, null, null)).use {
+          require(it.moveToFirst() && it.getString(0) == name && it.getLong(1) == bytes.toLong())
+        }
+        if (folder != null) {
+          val tree = Uri.parse(folder)
+          require(uri.authority == tree.authority && DocumentsContract.isDocumentUri(context, uri))
+          require(DocumentsContract.getTreeDocumentId(uri) == DocumentsContract.getTreeDocumentId(tree))
+          check(DocumentsContract.deleteDocument(resolver, uri))
+        } else {
+          require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.lastPathSegment?.toLongOrNull() != null)
+          require(uri.authority == MediaStore.AUTHORITY && uri.pathSegments.size == 3 && uri.pathSegments[1] == "downloads")
+          check(resolver.delete(uri, null, null) == 1)
+        }
+      }
+      Unit
+    }
+
     // Query the exact document, not the parent tree that granted access.
     Function("restore") { original: String, _: String, _: String? ->
       val context = requireNotNull(appContext.reactContext)

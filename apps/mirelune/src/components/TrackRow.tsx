@@ -3,12 +3,14 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
+import type { SongSelection } from '@/components/SongSelection';
 import { PlaybackHighlight, PlaybackTitle } from '@/components/playback-highlight';
 import { Palette, formatDuration } from '@/constants/theme';
 import { useIsFavorite, useLibraryStore } from '@/store/useLibraryStore';
 import type { Track } from '@/types/music';
 
 interface TrackRowProps {
+  selection: SongSelection;
   track: Track;
   playingOffset: number;
   isPlaying?: boolean;
@@ -17,6 +19,7 @@ interface TrackRowProps {
 }
 
 export function TrackRow({
+  selection,
   track,
   playingOffset,
   isPlaying = false,
@@ -24,6 +27,8 @@ export function TrackRow({
   onOptions,
 }: TrackRowProps) {
   const isActive = playingOffset === 0;
+  const checked = selection.ids.has(track.id);
+  const toggle = () => selection.toggle(track);
   const isFavorite = useIsFavorite(track);
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
 
@@ -39,9 +44,11 @@ export function TrackRow({
 
   return (
     <Pressable
-      onPress={onPress}
-      onLongPress={onOptions}
-      style={({ pressed }) => [styles.row, pressed && styles.pressedRow]}
+      accessibilityRole={selection.active ? 'checkbox' : 'button'}
+      accessibilityState={selection.active ? { checked } : undefined}
+      onPress={selection.active ? toggle : onPress}
+      onLongPress={selection.active ? toggle : onOptions}
+      style={({ pressed }) => [styles.row, (checked || pressed) && styles.pressedRow]}
     >
       <PlaybackHighlight key={track.id} offset={playingOffset} />
       <ArtworkTile
@@ -89,7 +96,10 @@ export function TrackRow({
         </View>
       </View>
 
-      <View style={styles.actions}>
+      {selection.active ? (
+        <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={24}
+          color={checked ? Palette.primary : Palette.textSecondary} />
+      ) : <View style={styles.actions}>
         <Pressable
           accessibilityLabel={isFavorite ? 'Remove favorite' : 'Add favorite'}
           onPress={() => toggleFavorite(track)}
@@ -111,7 +121,7 @@ export function TrackRow({
         >
           <Ionicons name="ellipsis-vertical" size={18} color={Palette.textSecondary} />
         </Pressable>
-      </View>
+      </View>}
     </Pressable>
   );
 }

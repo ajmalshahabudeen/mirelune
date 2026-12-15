@@ -23,6 +23,22 @@ beforeEach(() => {
   usePlaylistStore.setState(usePlaylistStore.getInitialState(), true);
 });
 
+test('bulk add deduplicates offline aliases and deletion cleans all saved lists', async () => {
+  const local = { id: 'dev:1', source: 'device', uri: 'file:///Waves.mp3' };
+  const other = { ...song, id: 'srv:9', title: 'Sunrise' };
+  await state().load();
+  await state().createPlaylist('One', [song, song]);
+  const id = state().playlists[0].id;
+  await state().addTracksToPlaylist(id, [local, other, other], new Map([[song.id, local]]));
+  expect(state().playlists[0].trackIds).toEqual([song.id, other.id]);
+  await state().createPlaylist('Two', [other, local]);
+  await state().removeDeletedTracks(new Set([other.id]));
+  usePlaylistStore.setState(usePlaylistStore.getInitialState(), true);
+  await state().load();
+  expect(state().playlists.map((pl) => pl.trackIds)).toEqual([[local.id], [song.id]]);
+  expect(state().tracks[other.id]).toBeUndefined();
+});
+
 test('imports old playlists once, including when the user later deletes them all', async () => {
   await state().load(legacy);
   expect(state().playlists).toEqual(legacy);

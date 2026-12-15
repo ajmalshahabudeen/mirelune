@@ -124,6 +124,29 @@ class Track(Base):
     )
 
 
+class DeletedTrack(Base):
+    """File deletion history survives reindexing and purges."""
+
+    __tablename__ = "deleted_tracks"
+
+    track_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    title: Mapped[str] = mapped_column(Text)
+    file_path: Mapped[str] = mapped_column(Text)
+    duration_seconds: Mapped[float | None] = mapped_column(Float)
+    deleted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True,
+    )
+
+
+class TrackDeletionGrant(Base):
+    """Issued only by the authenticated dashboard, consumed once per batch."""
+
+    __tablename__ = "track_deletion_grants"
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class DisabledTrackFolder(Base):
     """Exact parent paths, independent of track IDs and scan lifetimes."""
 
@@ -134,7 +157,8 @@ class DisabledTrackFolder(Base):
 
 def hidden_track():
     """Match only the exact parent of a mounted file or S3 key."""
-    parent = func.regexp_replace(Track.file_path, "/[^/]*$", "")
+    # The server may index native Windows paths or POSIX mounts and S3 keys.
+    parent = func.regexp_replace(Track.file_path, r"/[^/]*$|\\[^/\\]*$", "")
     return parent.in_(select(DisabledTrackFolder.path))
 
 

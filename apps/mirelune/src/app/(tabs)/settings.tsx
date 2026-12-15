@@ -34,7 +34,7 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSystemStore } from '@/store/useSystemStore';
 import type { ConnectionPreference } from '@/types/music';
 
-const BUFFER_PRESETS = [5, 15, 30];
+const TIMEOUT_PRESETS = [10, 20, 30, 60];
 
 export default function SettingsScreen() {
   const serverPort = useSettingsStore((s) => s.serverPort);
@@ -44,7 +44,7 @@ export default function SettingsScreen() {
   const autoScanLanOnOpen = useSettingsStore((s) => s.autoScanLanOnOpen);
   const backgroundSyncEnabled = useSettingsStore((s) => s.backgroundSyncEnabled);
   const streamOnCellular = useSettingsStore((s) => s.streamOnCellular);
-  const forwardBufferSeconds = useSettingsStore((s) => s.forwardBufferSeconds);
+  const streamTimeoutSeconds = useSettingsStore((s) => s.streamTimeoutSeconds);
   const hapticsEnabled = useSettingsStore((s) => s.hapticsEnabled);
 
   const setServerPort = useSettingsStore((s) => s.setServerPort);
@@ -52,7 +52,7 @@ export default function SettingsScreen() {
   const setAutoScanLanOnOpen = useSettingsStore((s) => s.setAutoScanLanOnOpen);
   const setBackgroundSyncEnabled = useSettingsStore((s) => s.setBackgroundSyncEnabled);
   const setStreamOnCellular = useSettingsStore((s) => s.setStreamOnCellular);
-  const setForwardBufferSeconds = useSettingsStore((s) => s.setForwardBufferSeconds);
+  const setStreamTimeoutSeconds = useSettingsStore((s) => s.setStreamTimeoutSeconds);
   const setHapticsEnabled = useSettingsStore((s) => s.setHapticsEnabled);
   const setPermissionBannerDismissed = useSettingsStore((s) => s.setPermissionBannerDismissed);
 
@@ -606,14 +606,15 @@ export default function SettingsScreen() {
           </View>
 
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Forward Stream Buffer</Text>
+            <Text style={styles.fieldLabel}>Stream timeout</Text>
+            <Text style={styles.infoLine}>How long to wait for a stalled server song before offering a retry.</Text>
             <View style={styles.segmented}>
-              {BUFFER_PRESETS.map((secs) => {
-                const active = forwardBufferSeconds === secs;
+              {TIMEOUT_PRESETS.map((secs) => {
+                const active = streamTimeoutSeconds === secs;
                 return (
                   <Pressable
                     key={secs}
-                    onPress={() => setForwardBufferSeconds(secs)}
+                    onPress={() => setStreamTimeoutSeconds(secs)}
                     style={[styles.segItem, active && styles.segItemActive]}
                   >
                     <Text style={[styles.segText, active && styles.segTextActive]}>{secs}s</Text>

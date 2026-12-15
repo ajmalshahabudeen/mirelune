@@ -29,6 +29,12 @@ Run `Get-Content -Raw backend/tests/test_downloads.py | docker compose run --rm 
 
 `disabled_track_folders` holds exact parent paths for local files and S3 keys. The scanner keeps indexing all folders. PostgreSQL notifies connected clients when the set changes. Track queries apply visibility before searching, sorting and pagination. Stream requests for hidden tracks return 404. Clients that cache playlists can request `include_hidden_ids=true` on the first page to filter saved entries without deleting them.
 
+### File deletion
+
+`POST /api/tracks/delete` accepts a one-time Admin code and up to 1,000 indexed song IDs with their expected file paths. The API consumes a hashed grant from `track_deletion_grants`, checks the indexed files and returns successes and failures per song. The authenticated Admin dashboard reads `deleted_tracks`. Only successful server file deletions appear there. Hidden IDs include permanently deleted tracks so other clients can retire old streams. Index removals and purges preserve files and history.
+
+Restart the updated API to initialize the tables. Run `python -m unittest discover -s tests -p test_deletions.py -v` in the backend environment for isolated deletion tests.
+
 To run the PostgreSQL integration tests from the admin directory in PowerShell, use `Get-Content -Raw backend/tests/test_folders.py | docker compose run --rm --no-deps -T api python - -v` with the current backend image. Tests create session-local tables and use temporary audio data.
 
 ## Files & Purposes

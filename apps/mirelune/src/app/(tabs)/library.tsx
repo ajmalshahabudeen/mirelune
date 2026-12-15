@@ -17,6 +17,7 @@ import { MireluneHeader } from '@/components/MireluneHeader';
 import { PermissionBanner } from '@/components/PermissionBanner';
 import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
 import { PlaybackHighlight, PlaybackTitle, usePlayingIndex } from '@/components/playback-highlight';
+import { SelectionBar, useSongSelection } from '@/components/SongSelection';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette, formatBytes } from '@/constants/theme';
@@ -166,6 +167,8 @@ export default function LibraryScreen() {
   }, [allTracks]);
 
   const playingIndex = usePlayingIndex(sortedTracks, currentTrack);
+  const selection = useSongSelection(tab === 'playlists' && expandedPlaylist
+    ? playlistTracks(expandedPlaylist.trackIds) : sortedTracks);
   const bottomPad = BottomTabInset + (currentTrack ? MiniPlayerHeight + 22 : 18);
 
   const cycleSort = () => {
@@ -197,7 +200,7 @@ export default function LibraryScreen() {
           return (
             <Pressable
               key={item.key}
-              onPress={() => setTab(item.key)}
+              onPress={() => { selection.close(); setTab(item.key); }}
               style={[styles.subTab, active && styles.subTabActive]}
             >
               <Text style={[styles.subTabText, active && styles.subTabTextActive]}>
@@ -208,11 +211,13 @@ export default function LibraryScreen() {
         })}
       </ScrollView>
 
+      <SelectionBar selection={selection} />
       {tab === 'tracks' ? (
         <FlashList
           ref={listRef}
           maintainVisibleContentPosition={{ disabled: true }}
           data={sortedTracks}
+          extraData={selection.ids}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ paddingBottom: bottomPad }}
           ListHeaderComponent={
@@ -228,7 +233,7 @@ export default function LibraryScreen() {
                   return (
                     <Pressable
                       key={key}
-                      onPress={() => setSourceFilter(key)}
+                      onPress={() => { selection.close(); setSourceFilter(key); }}
                       style={[styles.filterPill, active && styles.filterPillActive]}
                     >
                       <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
@@ -302,6 +307,7 @@ export default function LibraryScreen() {
           }
           renderItem={({ item, index }) => (
             <TrackRow
+              selection={selection}
               track={item}
               playingOffset={playingIndex - index}
               isPlaying={isPlaying}
@@ -348,6 +354,7 @@ export default function LibraryScreen() {
                       onPress={() => {
                         setRenaming(false);
                         setConfirmDelete(false);
+                        selection.close();
                         setExpandedPlaylistId(expanded ? null : pl.id);
                       }}
                       style={[styles.groupHeader, { flex: 1 }]}
@@ -437,10 +444,18 @@ export default function LibraryScreen() {
                           <View key={id} style={styles.playlistTrackRow}>
                             <PlaybackHighlight offset={playlistPlayingIndex - index} />
                             <Pressable
-                              onPress={() =>
-                                playable && void audioEngine.playTrack(playable, tracks)
-                              }
-                              onLongPress={() => track && setSelectedTrack(track)}
+                              disabled={selection.active && !playable}
+                              accessibilityRole={selection.active ? 'checkbox' : 'button'}
+                              accessibilityState={selection.active ? { checked: selection.ids.has(id) } : undefined}
+                              onPress={() => {
+                                if (!playable) return;
+                                if (selection.active) selection.toggle(playable);
+                                else void audioEngine.playTrack(playable, tracks);
+                              }}
+                              onLongPress={() => {
+                                if (selection.active && playable) selection.toggle(playable);
+                                else if (track) setSelectedTrack(track);
+                              }}
                               style={styles.playlistTrackMain}
                             >
                               <PlaybackTitle
@@ -453,7 +468,13 @@ export default function LibraryScreen() {
                                 {playable ? playable.artist : 'Unavailable'}
                               </Text>
                             </Pressable>
-                            <Pressable
+                            {selection.active ? (
+                              <Pressable disabled={!playable} onPress={() => playable && selection.toggle(playable)}
+                                style={styles.iconPad} accessibilityLabel="Toggle selection">
+                                <Ionicons name={selection.ids.has(id) ? 'checkmark-circle' : 'ellipse-outline'}
+                                  size={22} color={selection.ids.has(id) ? Palette.primary : Palette.textMuted} />
+                              </Pressable>
+                            ) : <Pressable
                               accessibilityLabel={`Remove ${track?.title ?? 'song'} from playlist`}
                               disabled={saving}
                               onPress={() => void removeTrackFromPlaylist(pl.id, id, offlineCopies)}
@@ -464,7 +485,7 @@ export default function LibraryScreen() {
                                 size={19}
                                 color={Palette.textSecondary}
                               />
-                            </Pressable>
+                            </Pressable>}
                           </View>
                         );
                       })}
@@ -627,6 +648,7 @@ export default function LibraryScreen() {
       ) : null}
 
       <TrackOptionsSheet
+        onSelect={selection.start}
         track={selectedTrack}
         visible={Boolean(selectedTrack)}
         onClose={() => setSelectedTrack(null)}

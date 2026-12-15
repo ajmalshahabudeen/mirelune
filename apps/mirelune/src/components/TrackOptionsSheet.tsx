@@ -12,6 +12,7 @@ import {
 import Animated from 'react-native-reanimated';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
+import { DeleteSongsForm } from '@/components/SongSelection';
 import { trackOptionsEntrance } from '@/components/Motion';
 import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
 import { Palette, formatBytes, formatDuration } from '@/constants/theme';
@@ -28,6 +29,7 @@ interface TrackOptionsSheetProps {
   onClose: () => void;
   contextTracks?: Track[];
   playlistOnly?: boolean;
+  onSelect?: (track: Track) => void;
 }
 
 export function TrackOptionsSheet({
@@ -35,6 +37,7 @@ export function TrackOptionsSheet({
   visible,
   onClose,
   contextTracks,
+  onSelect,
   playlistOnly = false,
 }: TrackOptionsSheetProps) {
   const playlists = useVisiblePlaylists();
@@ -47,6 +50,7 @@ export function TrackOptionsSheet({
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
 
   const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<{ id: string; message: string } | null>(null);
 
   useEffect(() => {
@@ -58,6 +62,7 @@ export function TrackOptionsSheet({
   function closeAll() {
     if (usePlaylistStore.getState().saving) return;
     setShowPlaylistPicker(false);
+    setConfirmId(null);
     setSaveError(null);
     onClose();
   }
@@ -99,7 +104,11 @@ export function TrackOptionsSheet({
             </View>
           </View>
 
-          {!playlistOnly && !showPlaylistPicker ? (
+          {!playlistOnly && confirmId === track.id ? (
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <DeleteSongsForm songs={[track]} cancel={() => setConfirmId(null)} done={closeAll} />
+            </ScrollView>
+          ) : !playlistOnly && !showPlaylistPicker ? (
             <ScrollView contentContainerStyle={styles.actionList}>
               <ActionItem
                 icon="play"
@@ -159,6 +168,14 @@ export function TrackOptionsSheet({
                 label="Add to Playlist"
                 onPress={() => setShowPlaylistPicker(true)}
               />
+              {onSelect && contextTracks?.some((item) => item.id === track.id) && (
+                <ActionItem icon="checkmark-done-outline" label="Select songs" onPress={() => {
+                  closeAll();
+                  onSelect(track);
+                }} />
+              )}
+              <ActionItem icon="trash-outline" iconColor={Palette.danger} label="Delete"
+                disabled={downloading} onPress={() => setConfirmId(track.id)} />
             </ScrollView>
           ) : (
             <View style={styles.playlistPicker}>

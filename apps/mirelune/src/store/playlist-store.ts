@@ -15,23 +15,26 @@ interface PlaylistState extends PlaylistData {
   saving: boolean;
   error: string | null;
   load: (legacy?: UserPlaylist[]) => Promise<void>;
-  createPlaylist: (name: string, track?: Track) => Promise<boolean>;
+  createPlaylist: (name: string, track?: Track | Track[]) => Promise<boolean>;
   renamePlaylist: (id: string, name: string) => Promise<boolean>;
   deletePlaylist: (id: string) => Promise<boolean>;
   addTrackToPlaylist: (id: string, track: Track) => Promise<boolean>;
+  addTracksToPlaylist: (id: string, songs: Track[], copies?: Map<string, Track>) => Promise<boolean>;
+  removeDeletedTracks: (ids: Set<string>) => Promise<boolean>;
   removeTrackFromPlaylist: (id: string, trackId: string, copies?: Map<string, Track>) => Promise<boolean>;
 }
 
 export const usePlaylistStore = create<PlaylistState>((set, get) => {
   // Commit the membership and its offline metadata in the same SQLite write.
-  async function save(playlists: UserPlaylist[], added?: Track) {
+  async function save(playlists: UserPlaylist[], added: Track[] = []) {
     const state = get();
     if (state.status !== 'ready' || state.saving) return false;
     set({ saving: true, error: null });
     const tracks: Record<string, Track> = {};
+    const incoming = new Map(added.map((track) => [track.id, track]));
     for (const playlist of playlists) {
       for (const id of playlist.trackIds) {
-        const track = added?.id === id ? added : state.tracks[id];
+        const track = incoming.get(id) ?? state.tracks[id];
         if (track) tracks[id] = track;
       }
     }
@@ -45,12 +48,12 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => {
     }
   }
 
-  function update(id: string, changes: Partial<UserPlaylist>, track?: Track) {
+  function update(id: string, changes: Partial<UserPlaylist>, tracks?: Track[]) {
     return save(
       get().playlists.map((pl) =>
         pl.id === id ? { ...pl, ...changes, updatedAt: Date.now() } : pl,
       ),
-      track,
+      tracks,
     );
   }
 
@@ -77,25 +80,40 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => {
     },
     createPlaylist: async (name, track) => {
       if (!name.trim()) return false;
+      const songs = Array.isArray(track) ? track : track ? [track] : [];
       const now = Date.now();
       const playlist: UserPlaylist = {
         id: `pl-${now}-${Math.random().toString(36).slice(2, 7)}`,
         name: name.trim(),
-        trackIds: track ? [track.id] : [],
+        trackIds: [...new Set(songs.map((song) => song.id))],
         createdAt: now,
         updatedAt: now,
       };
-      return save([playlist, ...get().playlists], track);
+      return save([playlist, ...get().playlists], songs);
     },
     renamePlaylist: async (id, name) => {
       if (!name.trim()) return false;
       return update(id, { name: name.trim() });
     },
     deletePlaylist: (id) => save(get().playlists.filter((pl) => pl.id !== id)),
-    addTrackToPlaylist: async (id, track) => {
+    addTrackToPlaylist: (id, track) => get().addTracksToPlaylist(id, [track]),
+    addTracksToPlaylist: async (id, songs, copies) => {
       const pl = get().playlists.find((item) => item.id === id);
-      if (!pl || pl.trackIds.includes(track.id)) return false;
-      return update(id, { trackIds: [...pl.trackIds, track.id] }, track);
+      if (!pl) return false;
+      const included = new Set(pl.trackIds.map((key) => copies?.get(key)?.id ?? key));
+      const additions = songs.filter((song) => {
+        if (included.has(song.id)) return false;
+        included.add(song.id);
+        return true;
+      });
+      if (!additions.length) return true;
+      return update(id, { trackIds: [...pl.trackIds, ...additions.map((t) => t.id)] }, additions);
+    },
+    removeDeletedTracks: async (ids) => {
+      if (!get().playlists.some((pl) => pl.trackIds.some((id) => ids.has(id)))) return true;
+      return save(get().playlists.map((pl) => ({
+        ...pl, trackIds: pl.trackIds.filter((id) => !ids.has(id)),
+      })));
     },
     removeTrackFromPlaylist: async (id, trackId, copies) => {
       const pl = get().playlists.find((item) => item.id === id);

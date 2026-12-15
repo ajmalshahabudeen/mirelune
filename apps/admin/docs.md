@@ -12,6 +12,12 @@ Open **Settings → Folders** to search the complete index and switch individual
 
 On Windows, connect removable music drives before starting the server. If a drive was connected after Kiri started and its songs return HTTP 404, run `mirelune-server-start.bat --no-build`. The launcher mounts the drives in WSL, compares their filesystem IDs with the API and worker containers, and restarts a service if its drive bindings are stale. There is no need to purge the index.
 
+## Delete songs
+
+Open **Music Library** to delete a single server file or select multiple rows on the current page. **Remove from Index** keeps the audio file and allows a later scan to restore its entry. **Delete file** removes the file from the server drive or cloud storage for all listeners. Device copies stay on their owners’ phones.
+
+**Phone deletion code** authorizes one mobile batch for five minutes. Share it only with someone authorized to delete server files. **Deleted songs** lists successful server deletions with the song name, storage path, deletion date and time, and duration. Search by song or location. Times use the browser’s time zone.
+
 ## Ports & Network Isolation
 
 | Service | Host Exposure | Container / Internal Port | Network(s) | Purpose |

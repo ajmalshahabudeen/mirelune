@@ -26,6 +26,14 @@ Offline saving needs a native build containing the local `mirelune-storage` modu
 
 **Settings → Song filters** has two independent switches, both enabled by default. The first hides WhatsApp audio, Opus files and songs under device folders with an accessible `.nomedia` marker. The second hides songs shorter than 20 seconds. Enter a different minimum in seconds to change the cutoff. Songs with an unknown length remain visible. The device scanner can only list media exposed by the operating system.
 
+## Select and delete songs
+
+Hold a song or open its three-dot menu and tap **Select songs**. Tap rows to change the selection or use **Select all** for the current list. **Like** keeps existing likes. **Playlist** adds songs to a new or existing playlist. **Offline save** saves the selected server songs to the configured folder.
+
+Use **Delete** in the song menu or selection bar to review the files. Device files use the phone’s storage permissions. Deleting an offline copy leaves its server original available. Deleting a server file affects all listeners and needs a single-use code from **Admin → Music Library → Phone deletion code**. The code expires after five minutes and covers up to 1,000 server songs. In a mixed selection, server deletion runs first. Canceling a later device permission prompt leaves any completed server deletions in place.
+
+Install a new native build for deletion of saved downloads. If a stream fails or stalls, tap Play to retry or select another song. Mirelune keeps the queue and starts a fresh player. **Settings → Stream timeout** defaults to 20 seconds. The native playlist handles buffering without downloading extra copies of upcoming songs.
+
 ## Device folders and playback
 
 Settings → Device Folders lists each directory discovered by the device scanner. New folders start enabled. Turning a folder off hides its songs in all listening views and removes them from the active queue. Turning it back on restores the songs to the library, liked songs and saved playlists. Files without a usable directory appear under Other device audio.

@@ -4,6 +4,7 @@ import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native
 import Animated from 'react-native-reanimated';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
+import { SelectionBar, useSongSelection } from '@/components/SongSelection';
 import { queueEntrance } from '@/components/Motion';
 import { PlaybackHighlight, PlaybackTitle } from '@/components/playback-highlight';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
@@ -22,11 +23,17 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
   const currentIndex = usePlayerStore((s) => s.currentIndex);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
+  const selection = useSongSelection(queue);
+  function close() {
+    selection.close();
+    setSelectedTrack(null);
+    onClose();
+  }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} />
         <Animated.View entering={queueEntrance} style={styles.sheet}>
           <View style={styles.handle} />
 
@@ -38,24 +45,26 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
               </Text>
             </View>
             <View style={styles.headerActions}>
-              {queue.length > 0 ? (
+              {queue.length > 0 && !selection.active ? (
                 <Pressable
                   onPress={() => {
                     audioEngine.clearQueue();
-                    onClose();
+                    close();
                   }}
                   style={styles.clearBtn}
                 >
                   <Text style={styles.clearText}>Clear</Text>
                 </Pressable>
               ) : null}
-              <Pressable onPress={onClose} style={styles.closeBtn}>
+              <Pressable onPress={close} style={styles.closeBtn}>
                 <Ionicons name="close" size={20} color={Palette.text} />
               </Pressable>
             </View>
           </View>
 
+          <SelectionBar selection={selection} />
           <FlatList
+            extraData={selection.ids}
             data={queue}
             keyExtractor={(item, idx) => `${item.id}-${idx}`}
             contentContainerStyle={styles.listContent}
@@ -67,8 +76,10 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
 
               return (
                 <Pressable
-                  onPress={() => audioEngine.skipTo(index)}
-                  onLongPress={() => setSelectedTrack(item)}
+                  accessibilityRole={selection.active ? 'checkbox' : 'button'}
+                  accessibilityState={selection.active ? { checked: selection.ids.has(item.id) } : undefined}
+                  onPress={() => selection.active ? selection.toggle(item) : audioEngine.skipTo(index)}
+                  onLongPress={() => selection.active ? selection.toggle(item) : setSelectedTrack(item)}
                   style={({ pressed }) => [styles.itemRow, pressed && styles.pressed]}
                 >
                   <PlaybackHighlight offset={currentIndex - index} />
@@ -90,7 +101,10 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
                     </Text>
                   </View>
 
-                  <View style={styles.itemControls}>
+                  {selection.active ? (
+                    <Ionicons name={selection.ids.has(item.id) ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={22} color={selection.ids.has(item.id) ? Palette.primary : Palette.textMuted} />
+                  ) : <View style={styles.itemControls}>
                     {canMoveUp ? (
                       <Pressable
                         onPress={() => audioEngine.moveQueueItem(index, index - 1)}
@@ -116,13 +130,14 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
                     >
                       <Ionicons name="close-circle-outline" size={18} color={Palette.textMuted} />
                     </Pressable>
-                  </View>
+                  </View>}
                 </Pressable>
               );
             }}
           />
         </Animated.View>
         <TrackOptionsSheet
+          onSelect={selection.start}
           track={selectedTrack}
           visible={!!selectedTrack}
           onClose={() => setSelectedTrack(null)}

@@ -32,6 +32,7 @@ export default function PlayerScreen() {
   const queue = usePlayerStore((s) => s.queue);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
+  const playbackError = usePlayerStore((s) => s.error);
   const positionSeconds = usePlayerStore((s) => s.positionSeconds);
   const durationSeconds = usePlayerStore((s) => s.durationSeconds);
   const shuffle = usePlayerStore((s) => s.shuffle);
@@ -136,8 +137,8 @@ export default function PlayerScreen() {
               <Text numberOfLines={1} style={styles.trackTitle}>
                 {currentTrack.title}
               </Text>
-              <Text numberOfLines={1} style={styles.trackArtist}>
-                {currentTrack.artist}
+              <Text numberOfLines={playbackError ? 3 : 1} style={[styles.trackArtist, playbackError && { color: Palette.danger }]}>
+                {playbackError ?? currentTrack.artist}
               </Text>
             </View>
 

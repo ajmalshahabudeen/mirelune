@@ -64,14 +64,18 @@ export interface LibraryState extends ReturnType<typeof indexDeviceTracks> {
   searchServerTracks: (query: string, opts?: { drive?: string; ext?: string }) => Promise<Track[]>;
 
   toggleFavorite: (trackOrId: Track | string) => void;
+  likeTracks: (songs: Track[]) => void;
+  forgetDeleted: (songs: Track[]) => void;
   recordPlay: (trackId: string) => void;
   addSearchHistory: (query: string) => void;
   clearSearchHistory: () => void;
 }
 
 let inFlightLocalScan: Promise<void> | null = null;
+let localScanRevision = 0;
 let inFlightServerSync: Promise<void> | null = null;
 let refreshRequested = false;
+let deletionRevision = 0;
 
 type SavedLibrary = Pick<
   LibraryState,
@@ -161,8 +165,10 @@ export const useLibraryStore = create<LibraryState>()(
           return inFlightLocalScan;
         }
 
+        const revision = ++localScanRevision;
         const runner = (async () => {
           const perm = await getLocalAudioPermission();
+          if (revision !== localScanRevision) return;
           set({ localPermission: perm });
           if (!perm.granted) {
             const { deviceTracks, disabledDeviceFolders, songFilters, offlineTracks } = get();
@@ -178,6 +184,7 @@ export const useLibraryStore = create<LibraryState>()(
               lowPowerMode,
               onProgress: (count) => set({ localScannedCount: count }),
             });
+            if (revision !== localScanRevision) return;
             const { disabledDeviceFolders, songFilters, offlineTracks } = get();
             set({
               ...indexDeviceTracks(tracks, disabledDeviceFolders, songFilters, restoreOfflineTracks(offlineTracks)),
@@ -186,6 +193,7 @@ export const useLibraryStore = create<LibraryState>()(
               lastLocalScanAt: Date.now(),
             });
           } catch (error) {
+            if (revision !== localScanRevision) return;
             set({
               localScanning: false,
               localError: error instanceof Error ? error.message : 'Device scan failed',
@@ -213,6 +221,7 @@ export const useLibraryStore = create<LibraryState>()(
       },
 
       syncServerTracks: async () => {
+        const revision = deletionRevision;
         const activeUrl = get().serverUrl;
         if (!activeUrl) return;
         if (inFlightServerSync) {
@@ -225,7 +234,8 @@ export const useLibraryStore = create<LibraryState>()(
           set({ serverLoading: true, serverError: null });
           try {
             const result = await fetchAllServerTracks(activeUrl);
-            if (get().serverUrl !== activeUrl) {
+            if (get().serverUrl !== activeUrl || revision !== deletionRevision) {
+              if (revision !== deletionRevision) refreshRequested = true;
               set({ serverLoading: false });
               return;
             }
@@ -288,6 +298,45 @@ export const useLibraryStore = create<LibraryState>()(
         if (get().serverUrl !== activeUrl) return [];
         return page.tracks.map((item) => mapServerTrack(item, activeUrl));
       },
+
+      likeTracks: (songs) => set((state) => {
+        const liked = new Set(state.favoriteIds.map((id) => state.offlineCopies.get(id)?.id ?? id));
+        const added: string[] = [];
+        const favoriteTracks = { ...state.favoriteTracks };
+        for (const song of songs) {
+          if (liked.has(song.id) || !isTrackVisible(song, state)) continue;
+          liked.add(song.id);
+          added.push(song.id);
+          favoriteTracks[song.id] = song;
+        }
+        return { favoriteIds: [...added, ...state.favoriteIds], favoriteTracks };
+      }),
+
+      forgetDeleted: (songs) => set((state) => {
+        const ids = new Set(songs.map((track) => track.id));
+        const removedFiles = new Set(songs.map((track) => track.scanUri ?? track.uri));
+        const offlineTracks = { ...state.offlineTracks };
+        const hiddenServerIds = { ...state.hiddenServerIds };
+        const favoriteTracks = { ...state.favoriteTracks };
+        for (const track of songs) {
+          if (track.source === 'server') hiddenServerIds[track.id] = true;
+          delete favoriteTracks[track.id];
+        }
+        for (const [key, copy] of Object.entries(offlineTracks)) {
+          if (ids.has(copy.id)) delete offlineTracks[key];
+        }
+        deletionRevision++;
+        const deviceTracks = state.deviceTracks.filter((t) => !ids.has(t.id) && !removedFiles.has(t.uri));
+        const serverTracks = state.serverTracks.filter((t) => !ids.has(t.id));
+        return {
+          ...indexDeviceTracks(deviceTracks, state.disabledDeviceFolders, state.songFilters, offlineTracks),
+          hiddenServerIds, favoriteTracks,
+          favoriteIds: state.favoriteIds.filter((id) => !ids.has(id)),
+          recentTrackIds: state.recentTrackIds.filter((id) => !ids.has(id)),
+          serverTracks,
+          serverTotal: Math.max(0, state.serverTotal - (state.serverTracks.length - serverTracks.length)),
+        };
+      }),
 
       toggleFavorite: (trackOrId) =>
         set((state) => {

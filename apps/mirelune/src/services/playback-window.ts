@@ -11,7 +11,10 @@ export class PlaybackWindow {
   count: number;
 
   constructor(queue: Track[], index: number, repeat: RepeatMode) {
-    this.start = queue.length <= INITIAL_SIZE ? 0 : Math.max(0, index - PREVIOUS);
+    const start = queue.length <= INITIAL_SIZE ? 0 : Math.max(0, index - PREVIOUS);
+    // Native players prepare item zero before skipTo. A failed earlier stream
+    // must never be the first thing prepared when starting a different song.
+    this.start = queue.slice(start, index).some((track) => track.source === 'server') ? index : start;
     this.count = Math.min(INITIAL_SIZE, this.capacity(queue, repeat));
   }
 

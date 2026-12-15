@@ -3,24 +3,33 @@
 import asyncio
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi import HTTPException, Request
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateTable
 
-from app.db import DisabledTrackFolder, SessionLocal, Track
+from app.db import DeletedTrack, DisabledTrackFolder, Track, TrackDeletionGrant, engine
+from app.deletions import DeleteSongs, SelectedTrack, delete_songs
+from app.drives import discover_mounted_drives
 from app.main import list_tracks, stream_track
 
 
 class FolderTests(unittest.TestCase):
     def setUp(self):
-        self.db = SessionLocal()
-        self.addCleanup(self.db.close)
-        self.db.execute(text("SET LOCAL search_path TO pg_temp"))
-        for model in (Track, DisabledTrackFolder):
-            ddl = str(CreateTable(model.__table__).compile(self.db.get_bind()))
-            self.db.execute(text(ddl.replace("CREATE TABLE", "CREATE TEMP TABLE", 1)))
+        connection = self.enterContext(engine.connect())
+        self.addCleanup(connection.begin().rollback)
+        connection.execute(text("SET LOCAL search_path TO pg_temp"))
+        for model in (Track, DisabledTrackFolder, DeletedTrack, TrackDeletionGrant):
+            ddl = str(CreateTable(model.__table__).compile(engine))
+            connection.execute(text(ddl.replace("CREATE TABLE", "CREATE TEMP TABLE", 1)))
+        self.db = self.enterContext(Session(
+            bind=connection, join_transaction_mode="create_savepoint", expire_on_commit=False,
+        ))
 
     def add(self, path, storage="local"):
         track = Track(
@@ -56,6 +65,34 @@ class FolderTests(unittest.TestCase):
         self.assertEqual(self.catalog(backend="s3")["total"], 1)
         self.assertNotIn("hidden_ids", self.catalog(include_hidden_ids=False))
         self.assertEqual(self.catalog(offset=2)["tracks"][0]["title"], "D")
+
+    def test_deletion_hides_old_stream_ids_without_exposing_history(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        path = root / "e" / "song.mp3"
+        path.parent.mkdir()
+        path.write_bytes(b"song")
+        drives = discover_mounted_drives(str(root), str(root / "storage"))
+        self.enterContext(patch("app.deletions.discover_mounted_drives", return_value=drives))
+        self.enterContext(patch("app.deletions.publish_event"))
+        track_id = self.add(path.as_posix())
+        track = self.db.get(Track, track_id)
+        track.mtime_ns, track.size_bytes = path.stat().st_mtime_ns, path.stat().st_size
+        code = "123abc123abc"
+        self.db.add(TrackDeletionGrant(
+            digest=sha256(code.encode()).hexdigest(),
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+        ))
+        self.db.commit()
+        result = delete_songs(DeleteSongs(
+            code=code, tracks=[SelectedTrack(id=track_id, file_path=path.as_posix())],
+        ), self.db)
+        self.assertEqual(result["deleted_ids"], [track_id])
+        self.assertFalse(path.exists())
+        page = self.catalog()
+        self.assertEqual(page["total"], 0)
+        self.assertEqual(page["hidden_ids"], [track_id])
+        self.assertNotIn(path.name, str(page))
+        self.assertEqual(self.db.get(DeletedTrack, track_id).file_path, path.as_posix())
 
     def test_hidden_stream_is_unavailable_and_existing_id_works_when_restored(self):
         with tempfile.TemporaryDirectory() as folder:

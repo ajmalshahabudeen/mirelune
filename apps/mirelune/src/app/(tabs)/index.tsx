@@ -19,6 +19,7 @@ import { MireluneHeader } from '@/components/MireluneHeader';
 import { quickPickEntrance, useHighlightTransition } from '@/components/Motion';
 import { PermissionBanner } from '@/components/PermissionBanner';
 import { PlaybackTitle, usePlayingIndex } from '@/components/playback-highlight';
+import { SelectionBar, useSongSelection } from '@/components/SongSelection';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
@@ -77,6 +78,7 @@ export default function HomeScreen() {
   }, [allTracks, filter, likedTracks, localTracks, serverTracks]);
 
   const playingIndex = usePlayingIndex(filteredTracks, currentTrack);
+  const selection = useSongSelection(filteredTracks);
   const highlightTransition = useHighlightTransition();
 
   const recentTracks = useMemo(
@@ -321,12 +323,14 @@ export default function HomeScreen() {
         <MireluneHeader subtitle={`${allTracks.length} ${allTracks.length === 1 ? 'song' : 'songs'}`} />
       </SafeAreaView>
 
+      <SelectionBar selection={selection} />
       <FlashList
         ref={listRef}
         maintainVisibleContentPosition={{ disabled: true }}
         data={filteredTracks}
+        extraData={selection.ids}
         keyExtractor={(item) => item.id}
-        ListHeaderComponent={headerElement}
+        ListHeaderComponent={selection.active ? null : headerElement}
         ListEmptyComponent={emptyElement}
         contentContainerStyle={{ paddingBottom: listBottomPadding }}
         refreshControl={
@@ -339,6 +343,7 @@ export default function HomeScreen() {
         }
         renderItem={({ item, index }) => (
           <TrackRow
+            selection={selection}
             track={item}
             playingOffset={playingIndex - index}
             isPlaying={isPlaying}
@@ -349,6 +354,7 @@ export default function HomeScreen() {
       />
 
       <TrackOptionsSheet
+        onSelect={selection.start}
         track={selectedTrack}
         visible={Boolean(selectedTrack)}
         onClose={() => setSelectedTrack(null)}

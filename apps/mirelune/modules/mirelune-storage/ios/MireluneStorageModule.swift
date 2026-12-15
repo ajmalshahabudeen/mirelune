@@ -66,6 +66,17 @@ public final class MireluneStorageModule: Module {
   public func definition() -> ModuleDefinition {
     Name("MireluneStorage")
 
+    AsyncFunction("remove") { (original: String, name: String, token: String?, bytes: Double) throws in
+      let dir = try self.directory(token)
+      let file = dir.appendingPathComponent(name)
+      let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+      guard file.absoluteString == original, file.lastPathComponent == name,
+            info.isRegularFile == true, info.isSymbolicLink != true, info.fileSize == Int(bytes) else {
+        throw CocoaError(.fileWriteNoPermission)
+      }
+      try FileManager.default.removeItem(at: file)
+    }
+
     AsyncFunction("pickFolder") { (promise: Promise) in
       guard let parent = self.appContext?.utilities?.currentViewController(), self.picker.pending == nil else {
         promise.reject("ERR_PICKER", "Could not open the folder picker.")

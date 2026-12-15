@@ -11,7 +11,7 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 - `app/(tabs)/search.tsx`: **Search** screen performing instant local filtering plus debounced Axios `GET /api/tracks` queries, recent search history, format category tiles, and server drive filters.
 - `app/upload.tsx` and `services/song-uploads.ts` manage the multi-select upload flow and destination picker. `services/combined-tracks.ts` prefers matching device copies in mixed lists.
 - `app/(tabs)/library.tsx`: **Library** screen with `Songs` (`FlashList` with source filters, sorting, and an upload shortcut), `Playlists` (mixed server + device playlists), `Albums`, `Artists`, and `Drives` (mirroring `apps/admin` physical drives + S3 secondary storage, drive and S3 upload, and remote Dramatiq `POST /api/scans` dispatch).
-- `app/(tabs)/settings.tsx`: **Settings** screen for server port (`38468`), LAN radar scan, Private LAN URL, saved Public Server URL, live WebSocket & S3 Cloud status pills, connection priority (`Auto`, `LAN Only`, `Public Only`), local audio permissions, background task status, notifications, cellular streaming, buffer size, and Android battery optimization settings.
+- `app/(tabs)/settings.tsx` manages server connections, device permissions, song filters, offline storage, notifications, stream timeout and Android battery optimization.
 - `app/player.tsx`: Full-screen **Now Playing** modal with artwork gradient backdrop, clean source label (`PLAYING FROM DEVICE STORAGE` / `PLAYING FROM S3 CLOUD` / `PLAYING FROM SERVER`), Reanimated spring artwork animation, scrubbing slider, shuffle/repeat/playback-rate controls, favorite toggle, direct Add to Playlist button, and Up Next queue drawer.
 
 ### `components/`
@@ -20,7 +20,8 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 - `components/PermissionBanner.tsx`: Top banner displayed when device audio storage permission is missing (or showing live background scan progress).
 - `components/ArtworkTile.tsx`: Deterministic `LinearGradient` / image artwork tile with Reanimated equalizer bars for the active track.
 - `components/TrackRow.tsx`: Reusable virtualized song row displaying artwork, title, artist/album, source badge (`Device` vs `Server · Drive`), format, duration, favorite toggle, and menu trigger.
-- `components/TrackOptionsSheet.tsx`: Bottom modal sheet for Play Now, Play Next, Add to Queue, Favorite, Add to Playlist, and track technical info.
+- `components/TrackOptionsSheet.tsx` provides per-song playback, queue, like, playlist, offline save, selection and deletion actions.
+- `components/SongSelection.tsx` provides multi-select controls and deletion confirmation. `services/song-actions.ts` processes saved downloads, media library assets and confirmed server deletions separately.
 - `components/MiniPlayer.tsx`: Persistent floating glass mini-player above the tab bar with live progress bar, Add to Playlist, Play/Pause, and Next controls.
 - `components/QueueSheet.tsx`: Interactive Up Next queue drawer supporting jump-to-track, item reordering, long-press song options, removal, and clearing.
 
@@ -31,12 +32,12 @@ This directory houses the TypeScript application source for the **Mirelune** Exp
 - `services/device-library.ts` derives directory names and song counts, filters local tracks and playlist membership, and converts device duration values.
 - `services/playback-window.ts` maps native player indices to the full queue and keeps upcoming tracks available during long playback sessions.
 - `services/localScanner.ts`: Background device audio indexer (`scanDeviceAudioInBackground`) using `expo-media-library` (`Query`, `Asset`, `MediaType.AUDIO`, granular `['audio']` permission) with filename metadata parsing and frame-friendly chunk yields.
-- `services/audioEngine.ts`: Singleton `expo-audio` `AudioPlaylist` playback engine (`audioEngine`) handling synchronous stop/mute/clear/release before track changes (preventing overlap), delayed lock-screen metadata sync, Expo Go Android safe fallback, background playback, lock-screen controls, preloading, queue mutations, shuffle, repeat, and playback rate.
+- `services/audioEngine.ts` manages the native playlist, background playback, lock-screen metadata, queue edits, shuffle, repeat and playback rate. A stream error or timeout releases the failed player while keeping the logical queue for retry.
 - `services/shuffle.ts` applies Fisher–Yates to unique playable songs. Selecting a song explicitly keeps it first. During playback, the engine tracks played IDs and shuffles only the unheard songs. With Repeat All, the native player wraps to the first song and the engine reshuffles the remaining songs.
 - `services/backgroundTasks.ts`: Battery-aware `expo-task-manager` / `expo-background-task` periodic sync definition, `expo-battery` monitoring, `expo-notifications` channel/permission setup, and Android battery optimization intent launcher.
 
 ### `store/` (Zustand Global State)
-- `store/useSettingsStore.ts`: AsyncStorage-persisted settings (`serverPort`, `privateServerUrl`, `publicServerUrl`, `connectionPreference`, `autoScanLanOnOpen`, `backgroundSyncEnabled`, `streamOnCellular`, `forwardBufferSeconds`, `hapticsEnabled`).
+- `store/useSettingsStore.ts` persists server preferences, the offline folder, `streamTimeoutSeconds`, background sync and haptics in AsyncStorage.
 - `store/useConnectionStore.ts`: Live connection state, `wsStatus`, LAN scan progress, FastAPI health, mounted drives, S3 drive entry, recent server scan jobs, and discovery/realtime update actions.
 - `store/changed-storage.ts` skips unchanged writes and persists frequent history and folder changes separately from the device scan.
 - `store/useLibraryStore.ts`: Persisted on-device local tracks, per-device liked songs (`favoriteIds` + `favoriteTracks` in mobile `AsyncStorage`, isolated per device and never stored in backend DB), recent tracks, search history, plus server track sync, `mergeUnifiedTracks`, and `resolveLikedTracks`.

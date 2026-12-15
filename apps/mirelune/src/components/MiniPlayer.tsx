@@ -18,6 +18,7 @@ export function MiniPlayer() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
+  const playbackError = usePlayerStore((s) => s.error);
   const positionSeconds = usePlayerStore((s) => s.positionSeconds);
   const durationSeconds = usePlayerStore((s) => s.durationSeconds);
   const [playlistTrack, setPlaylistTrack] = useState<Track | null>(null);
@@ -66,7 +67,7 @@ export function MiniPlayer() {
                 color={currentTrack.source === 'device' ? Palette.sky : Palette.emerald}
               />
               <Text numberOfLines={1} style={styles.artist}>
-                {currentTrack.artist}
+                {playbackError ? 'Playback failed · Tap play to retry' : currentTrack.artist}
               </Text>
             </View>
           </View>

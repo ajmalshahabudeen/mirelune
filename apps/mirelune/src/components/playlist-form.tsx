@@ -37,7 +37,7 @@ export function PlaylistForm({
   onClose,
 }: {
   playlist?: UserPlaylist;
-  track?: Track;
+  track?: Track | Track[];
   onClose?: () => void;
 }) {
   const { createPlaylist, renamePlaylist, saving } = usePlaylistStore();

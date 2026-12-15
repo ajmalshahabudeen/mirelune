@@ -15,7 +15,7 @@ export interface SettingsState {
   autoScanLanOnOpen: boolean;
   backgroundSyncEnabled: boolean;
   streamOnCellular: boolean;
-  forwardBufferSeconds: number;
+  streamTimeoutSeconds: number;
   hapticsEnabled: boolean;
   permissionBannerDismissed: boolean;
   offlineFolder: OfflineFolder | null;
@@ -29,7 +29,7 @@ export interface SettingsState {
   setAutoScanLanOnOpen: (enabled: boolean) => void;
   setBackgroundSyncEnabled: (enabled: boolean) => void;
   setStreamOnCellular: (enabled: boolean) => void;
-  setForwardBufferSeconds: (seconds: number) => void;
+  setStreamTimeoutSeconds: (seconds: number) => void;
   setHapticsEnabled: (enabled: boolean) => void;
   setPermissionBannerDismissed: (dismissed: boolean) => void;
 }
@@ -45,7 +45,7 @@ export const useSettingsStore = create<SettingsState>()(
       autoScanLanOnOpen: true,
       backgroundSyncEnabled: true,
       streamOnCellular: true,
-      forwardBufferSeconds: 15,
+      streamTimeoutSeconds: 20,
       hapticsEnabled: true,
       permissionBannerDismissed: false,
       offlineFolder: null,
@@ -64,8 +64,8 @@ export const useSettingsStore = create<SettingsState>()(
       setAutoScanLanOnOpen: (autoScanLanOnOpen) => set({ autoScanLanOnOpen }),
       setBackgroundSyncEnabled: (backgroundSyncEnabled) => set({ backgroundSyncEnabled }),
       setStreamOnCellular: (streamOnCellular) => set({ streamOnCellular }),
-      setForwardBufferSeconds: (seconds) =>
-        set({ forwardBufferSeconds: Math.max(0, Math.min(60, Math.round(seconds))) }),
+      setStreamTimeoutSeconds: (seconds) =>
+        set({ streamTimeoutSeconds: Math.max(5, Math.min(60, Math.round(seconds))) }),
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
       setPermissionBannerDismissed: (permissionBannerDismissed) => set({ permissionBannerDismissed }),
     }),
@@ -80,7 +80,7 @@ export const useSettingsStore = create<SettingsState>()(
         autoScanLanOnOpen: state.autoScanLanOnOpen,
         backgroundSyncEnabled: state.backgroundSyncEnabled,
         streamOnCellular: state.streamOnCellular,
-        forwardBufferSeconds: state.forwardBufferSeconds,
+        streamTimeoutSeconds: state.streamTimeoutSeconds,
         hapticsEnabled: state.hapticsEnabled,
         permissionBannerDismissed: state.permissionBannerDismissed,
         offlineFolder: state.offlineFolder,
