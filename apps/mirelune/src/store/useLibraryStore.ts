@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { useShallow } from 'zustand/react/shallow';
 
 import {
   buildStreamUrl,
@@ -8,12 +9,16 @@ import {
   fetchServerTracksPage,
   mapServerTrack,
 } from '@/services/api';
-import { preferDeviceTracks } from '@/services/combined-tracks';
+import { deviceMatcher, mergeUnifiedTracks, preferDeviceTracks } from '@/services/combined-tracks';
 import {
   deviceDurationSeconds,
   indexDeviceTracks,
+  isTrackVisible,
+  type SongFilters,
+  type TrackVisibility,
   visiblePlaylists,
 } from '@/services/device-library';
+import { downloadOfflineSong, restoreOfflineTracks } from '@/services/offline-songs';
 import {
   getLocalAudioPermission,
   requestLocalAudioPermission,
@@ -22,10 +27,12 @@ import {
 import { changedStorage } from '@/store/changed-storage';
 import { usePlaylistStore } from '@/store/playlist-store';
 import { useConnectionStore } from '@/store/useConnectionStore';
+import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSystemStore } from '@/store/useSystemStore';
 import type { LocalPermissionState, Track, UserPlaylist } from '@/types/music';
 
 export interface LibraryState extends ReturnType<typeof indexDeviceTracks> {
+  serverUrl: string | null;
   serverTracks: Track[];
   hiddenServerIds: Record<string, boolean>;
   serverTotal: number;
@@ -35,6 +42,9 @@ export interface LibraryState extends ReturnType<typeof indexDeviceTracks> {
   lastServerSyncAt: number | null;
 
   setDeviceFolderEnabled: (path: string, enabled: boolean) => void;
+  setSongFilters: (changes: Partial<SongFilters>) => void;
+  savingOffline: Set<string>;
+  saveOffline: (track: Track) => Promise<void>;
   localPermission: LocalPermissionState;
   localScanning: boolean;
   localScannedCount: number;
@@ -73,12 +83,15 @@ type SavedLibrary = Pick<
   | 'recentSearches'
   | 'playlists'
   | 'disabledDeviceFolders'
+  | 'songFilters'
+  | 'offlineTracks'
   | 'hiddenServerIds'
 >;
 
 export const useLibraryStore = create<LibraryState>()(
   persist(
     (set, get) => ({
+      serverUrl: useConnectionStore.getState().activeUrl,
       serverTracks: [],
       hiddenServerIds: {},
       serverTotal: 0,
@@ -89,11 +102,44 @@ export const useLibraryStore = create<LibraryState>()(
 
       ...indexDeviceTracks([], []),
       setDeviceFolderEnabled: (path, enabled) => {
-        const { deviceTracks, disabledDeviceFolders } = get();
+        const { deviceTracks, disabledDeviceFolders, songFilters, offlineTracks } = get();
         const disabled = new Set(disabledDeviceFolders);
         if (enabled) disabled.delete(path);
         else disabled.add(path);
-        set(indexDeviceTracks(deviceTracks, [...disabled]));
+        set(indexDeviceTracks(deviceTracks, [...disabled], songFilters, offlineTracks));
+      },
+      setSongFilters: (changes) => {
+        const { deviceTracks, disabledDeviceFolders, songFilters, offlineTracks } = get();
+        const filters = { ...songFilters, ...changes };
+        if (!Number.isSafeInteger(filters.minimumSeconds) || filters.minimumSeconds < 1) return;
+        set(indexDeviceTracks(deviceTracks, disabledDeviceFolders, filters, offlineTracks));
+      },
+      savingOffline: new Set(),
+      saveOffline: async (track) => {
+        const state = get();
+        const url = state.serverUrl;
+        if (!url || track.source !== 'server' || !track.serverTrackId ||
+            !isTrackVisible(track, state) || state.savingOffline.has(track.id)) return;
+        const stream = buildStreamUrl(url, track.serverTrackId);
+        if (track.uri !== stream) throw new Error('The server has changed. Reopen the song.');
+        set({ savingOffline: new Set(state.savingOffline).add(track.id) });
+        try {
+          const existing = deviceMatcher(state.localTracks)(track);
+          const copy = existing ?? await downloadOfflineSong(
+            track, stream, useSettingsStore.getState().offlineFolder,
+          );
+          const { deviceTracks, disabledDeviceFolders, songFilters, offlineTracks } = get();
+          set(indexDeviceTracks(deviceTracks, disabledDeviceFolders, songFilters, {
+            ...offlineTracks, [track.id]: copy,
+          }));
+        } catch {
+          if (get().serverUrl === url) void useConnectionStore.getState().checkServer();
+          throw new Error('Could not save this song. Check the save folder, free space and connection, then retry.');
+        } finally {
+          const savingOffline = new Set(get().savingOffline);
+          savingOffline.delete(track.id);
+          set({ savingOffline });
+        }
       },
       localPermission: {
         status: 'undetermined',
@@ -119,6 +165,10 @@ export const useLibraryStore = create<LibraryState>()(
           const perm = await getLocalAudioPermission();
           set({ localPermission: perm });
           if (!perm.granted) {
+            const { deviceTracks, disabledDeviceFolders, songFilters, offlineTracks } = get();
+            if (Object.keys(offlineTracks).length) {
+              set(indexDeviceTracks(deviceTracks, disabledDeviceFolders, songFilters, restoreOfflineTracks(offlineTracks)));
+            }
             return;
           }
           set({ localScanning: true, localScannedCount: 0, localError: null });
@@ -128,8 +178,9 @@ export const useLibraryStore = create<LibraryState>()(
               lowPowerMode,
               onProgress: (count) => set({ localScannedCount: count }),
             });
+            const { disabledDeviceFolders, songFilters, offlineTracks } = get();
             set({
-              ...indexDeviceTracks(tracks, get().disabledDeviceFolders),
+              ...indexDeviceTracks(tracks, disabledDeviceFolders, songFilters, restoreOfflineTracks(offlineTracks)),
               localScanning: false,
               localScannedCount: tracks.length,
               lastLocalScanAt: Date.now(),
@@ -162,7 +213,7 @@ export const useLibraryStore = create<LibraryState>()(
       },
 
       syncServerTracks: async () => {
-        const activeUrl = useConnectionStore.getState().activeUrl;
+        const activeUrl = get().serverUrl;
         if (!activeUrl) return;
         if (inFlightServerSync) {
           // A folder change may have arrived while another page was loading.
@@ -174,7 +225,7 @@ export const useLibraryStore = create<LibraryState>()(
           set({ serverLoading: true, serverError: null });
           try {
             const result = await fetchAllServerTracks(activeUrl);
-            if (useConnectionStore.getState().activeUrl !== activeUrl) {
+            if (get().serverUrl !== activeUrl) {
               set({ serverLoading: false });
               return;
             }
@@ -199,6 +250,7 @@ export const useLibraryStore = create<LibraryState>()(
               };
             });
           } catch (error) {
+            if (get().serverUrl === activeUrl) void useConnectionStore.getState().checkServer();
             set({
               serverLoading: false,
               serverError: error instanceof Error ? error.message : 'Failed to fetch server tracks',
@@ -221,7 +273,7 @@ export const useLibraryStore = create<LibraryState>()(
       },
 
       searchServerTracks: async (query, opts) => {
-        const activeUrl = useConnectionStore.getState().activeUrl;
+        const activeUrl = get().serverUrl;
         if (!activeUrl) return [];
         const page = await fetchServerTracksPage(activeUrl, {
           q: query.trim() || undefined,
@@ -229,20 +281,26 @@ export const useLibraryStore = create<LibraryState>()(
           ext: opts?.ext,
           limit: 100,
           offset: 0,
+        }).catch((error) => {
+          if (get().serverUrl === activeUrl) void useConnectionStore.getState().checkServer();
+          throw error;
         });
+        if (get().serverUrl !== activeUrl) return [];
         return page.tracks.map((item) => mapServerTrack(item, activeUrl));
       },
 
       toggleFavorite: (trackOrId) =>
         set((state) => {
           const trackId = typeof trackOrId === 'string' ? trackOrId : trackOrId.id;
-          const exists = state.favoriteIds.includes(trackId);
+          const matchingIds = state.favoriteIds.filter(
+            (id) => id === trackId || state.offlineCopies.get(id)?.id === trackId,
+          );
           const nextFavoriteTracks = { ...state.favoriteTracks };
 
-          if (exists) {
-            delete nextFavoriteTracks[trackId];
+          if (matchingIds.length) {
+            for (const id of matchingIds) delete nextFavoriteTracks[id];
             return {
-              favoriteIds: state.favoriteIds.filter((id) => id !== trackId),
+              favoriteIds: state.favoriteIds.filter((id) => !matchingIds.includes(id)),
               favoriteTracks: nextFavoriteTracks,
             };
           }
@@ -288,6 +346,7 @@ export const useLibraryStore = create<LibraryState>()(
         'recentTrackIds',
         'recentSearches',
         'disabledDeviceFolders',
+        'songFilters',
       ]),
       version: 1,
       migrate: (old) => {
@@ -314,12 +373,19 @@ export const useLibraryStore = create<LibraryState>()(
         return {
           ...state,
           ...saved,
-          ...indexDeviceTracks(saved.localTracks ?? [], saved.disabledDeviceFolders ?? []),
+          ...indexDeviceTracks(
+            saved.localTracks ?? [],
+            saved.disabledDeviceFolders ?? [],
+            saved.songFilters,
+            restoreOfflineTracks(saved.offlineTracks ?? {}),
+          ),
         };
       },
       partialize: (state) => ({
         hiddenServerIds: state.hiddenServerIds,
         localTracks: state.cachedDeviceTracks,
+        offlineTracks: state.offlineTracks,
+        songFilters: state.songFilters,
         disabledDeviceFolders: state.disabledDeviceFolders,
         lastLocalScanAt: state.lastLocalScanAt,
         favoriteIds: state.favoriteIds,
@@ -335,47 +401,82 @@ export const useLibraryStore = create<LibraryState>()(
   ),
 );
 
+// Keep the playback guard and all views in sync even before React re-renders.
+useConnectionStore.subscribe(({ activeUrl }, previous) => {
+  if (activeUrl === previous.activeUrl) return;
+  useLibraryStore.setState({
+    serverUrl: activeUrl, serverTracks: [], serverTotal: 0, serverFormats: [],
+    serverError: null, serverLoading: false, lastServerSyncAt: null,
+  });
+});
+
+export function useTrackVisibility(): TrackVisibility {
+  return useLibraryStore(useShallow((s) => ({
+    serverUrl: s.serverUrl,
+    visibleDeviceIds: s.visibleDeviceIds,
+    hiddenServerIds: s.hiddenServerIds,
+    songFilters: s.songFilters,
+    offlineCopies: s.offlineCopies,
+    matchOffline: s.matchOffline,
+  })));
+}
+
 export function useVisiblePlaylists() {
   const playlists = usePlaylistStore((s) => s.playlists);
-  const visibleDeviceIds = useLibraryStore((s) => s.visibleDeviceIds);
-  const hiddenServerIds = useLibraryStore((s) => s.hiddenServerIds);
+  const tracks = usePlaylistStore((s) => s.tracks);
+  const visibility = useTrackVisibility();
   return useMemo(
-    () => visiblePlaylists(playlists, { visibleDeviceIds, hiddenServerIds }),
-    [playlists, visibleDeviceIds, hiddenServerIds],
+    () => visiblePlaylists(playlists, visibility, tracks),
+    [playlists, tracks, visibility],
   );
+}
+
+export function useIsFavorite(track?: Track | null) {
+  return useLibraryStore((s) => !!track && s.favoriteIds.some(
+    (id) => id === track.id || s.offlineCopies.get(id)?.id === track.id,
+  ));
+}
+
+export function useCatalog() {
+  const raw = useLibraryStore((s) => s.serverTracks);
+  const localTracks = useLibraryStore((s) => s.localTracks);
+  const favoriteIds = useLibraryStore((s) => s.favoriteIds);
+  const favoriteTracks = useLibraryStore((s) => s.favoriteTracks);
+  const visibility = useTrackVisibility();
+  const serverTracks = useMemo(
+    () => raw.filter((track) => isTrackVisible(track, visibility)),
+    [raw, visibility],
+  );
+  const allTracks = useMemo(
+    () => mergeUnifiedTracks(localTracks, serverTracks),
+    [localTracks, serverTracks],
+  );
+  const likedTracks = useMemo(
+    () => resolveLikedTracks(favoriteIds, favoriteTracks, allTracks, visibility),
+    [favoriteIds, favoriteTracks, allTracks, visibility],
+  );
+  return { localTracks, serverTracks, allTracks, likedTracks, visibility };
 }
 
 export function resolveLikedTracks(
   favoriteIds: string[],
   favoriteTracks: Record<string, Track>,
   allTracks: Track[],
-  activeUrl: string | null,
-  hiddenServerIds: Record<string, boolean>,
+  visibility: TrackVisibility,
 ): Track[] {
   const liveById = new Map(allTracks.map((t) => [t.id, t]));
   const result: Track[] = [];
-  const seen = new Set<string>();
 
   for (const id of favoriteIds) {
-    if (seen.has(id) || hiddenServerIds[id]) continue;
-    const live = liveById.get(id);
+    const live = visibility.offlineCopies.get(id) ?? liveById.get(id);
     if (live) {
-      seen.add(id);
       result.push(live);
       continue;
     }
     const cached = favoriteTracks[id];
-    // Only the live, filtered device index may supply local tracks.
-    if (cached && cached.source !== 'device') {
-      seen.add(id);
-      if (cached.source === 'server' && cached.serverTrackId && activeUrl) {
-        result.push({
-          ...cached,
-          uri: buildStreamUrl(activeUrl, cached.serverTrackId),
-        });
-      } else {
-        result.push(cached);
-      }
+    if (visibility.serverUrl && cached?.source === 'server' && cached.serverTrackId &&
+        isTrackVisible(cached, visibility)) {
+      result.push({ ...cached, uri: buildStreamUrl(visibility.serverUrl, cached.serverTrackId) });
     }
   }
 

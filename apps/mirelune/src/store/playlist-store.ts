@@ -19,7 +19,7 @@ interface PlaylistState extends PlaylistData {
   renamePlaylist: (id: string, name: string) => Promise<boolean>;
   deletePlaylist: (id: string) => Promise<boolean>;
   addTrackToPlaylist: (id: string, track: Track) => Promise<boolean>;
-  removeTrackFromPlaylist: (id: string, trackId: string) => Promise<boolean>;
+  removeTrackFromPlaylist: (id: string, trackId: string, copies?: Map<string, Track>) => Promise<boolean>;
 }
 
 export const usePlaylistStore = create<PlaylistState>((set, get) => {
@@ -97,10 +97,12 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => {
       if (!pl || pl.trackIds.includes(track.id)) return false;
       return update(id, { trackIds: [...pl.trackIds, track.id] }, track);
     },
-    removeTrackFromPlaylist: async (id, trackId) => {
+    removeTrackFromPlaylist: async (id, trackId, copies) => {
       const pl = get().playlists.find((item) => item.id === id);
       if (!pl) return false;
-      return update(id, { trackIds: pl.trackIds.filter((item) => item !== trackId) });
+      return update(id, {
+        trackIds: pl.trackIds.filter((item) => item !== trackId && copies?.get(item)?.id !== trackId),
+      });
     },
   };
 });

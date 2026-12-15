@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import {
   AssetField,
   MediaType,
@@ -8,7 +9,7 @@ import {
 } from 'expo-media-library';
 import { Platform } from 'react-native';
 
-import { deviceDurationSeconds } from '@/services/device-library';
+import { deviceDurationSeconds, deviceFolder } from '@/services/device-library';
 import type { LocalPermissionState, Track } from '@/types/music';
 
 const AUDIO_EXTENSIONS = new Set([
@@ -121,6 +122,23 @@ export async function scanDeviceAudioInBackground(options?: {
   const maxAssets = options?.maxAssets ?? Infinity;
   const seen = new Set<string>();
   const tracks: Track[] = [];
+  const markers = new Map<string, boolean>();
+  function hasNoMedia(folder: string): boolean {
+    if (!folder.startsWith('/') || folder === '/') return false;
+    const cached = markers.get(folder);
+    if (cached !== undefined) return cached;
+    let marked = hasNoMedia(folder.slice(0, folder.lastIndexOf('/')));
+    if (!marked) {
+      try {
+        const path = folder.split('/').map(encodeURIComponent).join('/');
+        marked = new File('file://' + path, '.nomedia').exists;
+      } catch {
+        // Some providers allow audio access without access to sibling files.
+      }
+    }
+    markers.set(folder, marked);
+    return marked;
+  }
   let offset = 0;
 
   while (offset < maxAssets) {
@@ -202,7 +220,9 @@ export async function scanDeviceAudioInBackground(options?: {
       );
 
       for (const item of resolved) {
-        if (item) tracks.push(item);
+        if (!item) continue;
+        if (hasNoMedia(deviceFolder(item.uri))) item.hasNoMedia = true;
+        tracks.push(item);
       }
 
       options?.onProgress?.(tracks.length);

@@ -19,7 +19,7 @@ import { QueueSheet } from '@/components/QueueSheet';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { Palette, formatDuration, getArtworkGradient } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
-import { useLibraryStore } from '@/store/useLibraryStore';
+import { useIsFavorite, useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { Track } from '@/types/music';
 
@@ -38,9 +38,7 @@ export default function PlayerScreen() {
   const repeatMode = usePlayerStore((s) => s.repeatMode);
   const playbackRate = usePlayerStore((s) => s.playbackRate);
 
-  const isFavorite = useLibraryStore((s) =>
-    currentTrack ? s.favoriteIds.includes(currentTrack.id) : false,
-  );
+  const isFavorite = useIsFavorite(currentTrack);
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
 
   const [seekingValue, setSeekingValue] = useState<number | null>(null);

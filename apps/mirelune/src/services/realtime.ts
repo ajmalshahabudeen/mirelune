@@ -144,6 +144,7 @@ class MobileRealtimeSync {
         return;
       }
       useConnectionStore.getState().setWsStatus('reconnecting');
+      if (this.retryCount === 0) void useConnectionStore.getState().checkServer();
       this.scheduleReconnect();
     };
   }

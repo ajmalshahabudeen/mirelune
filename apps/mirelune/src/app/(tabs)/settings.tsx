@@ -5,6 +5,7 @@ import { Link } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Linking,
   Platform,
   Pressable,
@@ -26,6 +27,7 @@ import {
   setupNotificationSystem,
 } from '@/services/backgroundTasks';
 import { useConnectionStore } from '@/store/useConnectionStore';
+import { canSaveOffline, pickOfflineFolder, type OfflineFolder } from '@/services/offline-songs';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -68,6 +70,10 @@ export default function SettingsScreen() {
   const localPermission = useLibraryStore((s) => s.localPermission);
   const localTracks = useLibraryStore((s) => s.localTracks);
   const deviceFolders = useLibraryStore((s) => s.deviceFolders);
+  const filters = useLibraryStore((s) => s.songFilters);
+  const setFilters = useLibraryStore((s) => s.setSongFilters);
+  const offlineFolder = useSettingsStore((s) => s.offlineFolder);
+  const setOfflineFolder = useSettingsStore((s) => s.setOfflineFolder);
   const localError = useLibraryStore((s) => s.localError);
   const setDeviceFolderEnabled = useLibraryStore((s) => s.setDeviceFolderEnabled);
   const serverTracks = useLibraryStore((s) => s.serverTracks);
@@ -85,6 +91,9 @@ export default function SettingsScreen() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
 
   const [portDraft, setPortDraft] = useState<string | null>(null);
+  const [durationDraft, setDurationDraft] = useState<string | null>(null);
+  const [choosingFolder, setChoosingFolder] = useState(false);
+  const downloadsLabel = Platform.OS === 'ios' ? 'Files / Mirelune / Downloads' : 'Downloads';
   const [privateDraft, setPrivateDraft] = useState<string | null>(null);
   const [publicDraft, setPublicDraft] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -99,6 +108,29 @@ export default function SettingsScreen() {
 
   const bottomPad = BottomTabInset + (currentTrack ? MiniPlayerHeight + 24 : 24);
   const batteryPct = batteryLevel >= 0 ? `${Math.round(batteryLevel * 100)}%` : 'N/A';
+
+  function confirmFolder(folder: OfflineFolder | null) {
+    Alert.alert(
+      'Change offline save location?',
+      `Save new songs to ${folder?.label ?? downloadsLabel}? Existing songs will stay where they are.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Use folder', onPress: () => setOfflineFolder(folder) },
+      ],
+    );
+  }
+
+  async function chooseFolder() {
+    setChoosingFolder(true);
+    try {
+      const folder = await pickOfflineFolder();
+      if (folder) confirmFolder(folder);
+    } catch {
+      Alert.alert('Could not access folder', 'Please choose a writable folder on your device.');
+    } finally {
+      setChoosingFolder(false);
+    }
+  }
 
   function commitPort() {
     const parsed = Number(portInput.replace(/[^\d]/g, ''));
@@ -220,8 +252,8 @@ export default function SettingsScreen() {
             Active endpoint: <Text style={styles.mono}>{activeUrl ?? 'None (Device only)'}</Text>
           </Text>
           <Text style={styles.infoLine}>
-            Device Wi-Fi IP: <Text style={styles.mono}>{localIp ?? 'Unavailable'}</Text> · Indexed:{' '}
-            {serverTracks.length} tracks
+            Device Wi-Fi IP: <Text style={styles.mono}>{localIp ?? 'Unavailable'}</Text>
+            {activeUrl ? ` · Indexed: ${serverTracks.length} tracks` : ''}
           </Text>
 
           {health ? (
@@ -415,6 +447,67 @@ export default function SettingsScreen() {
             value={backgroundSyncEnabled}
             onValueChange={setBackgroundSyncEnabled}
           />
+        </View>
+
+        {canSaveOffline ? (
+          <View style={styles.card}>
+            <View style={styles.titleIconWrap}>
+              <Ionicons name="download-outline" size={18} color={Palette.sky} />
+              <Text style={styles.cardTitle}>Offline save location</Text>
+            </View>
+            <Text style={styles.infoLine}>{offlineFolder?.label ?? downloadsLabel}</Text>
+            <View style={styles.inlineRow}>
+              <Pressable
+                disabled={choosingFolder}
+                onPress={() => void chooseFolder()}
+                style={[styles.secondaryBtn, styles.flexOne]}
+              >
+                <Text style={styles.secondaryBtnText}>Choose folder</Text>
+              </Pressable>
+              {offlineFolder ? (
+                <Pressable onPress={() => confirmFolder(null)} style={styles.secondaryBtn}>
+                  <Text style={styles.secondaryBtnText}>Use Downloads</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+
+        <View style={styles.card}>
+          <View style={styles.titleIconWrap}>
+            <Ionicons name="filter-outline" size={18} color={Palette.sky} />
+            <Text style={styles.cardTitle}>Song filters</Text>
+          </View>
+          <ToggleRow
+            label="Hide WhatsApp audio"
+            description="Also hides .opus files and device folders marked with .nomedia."
+            value={filters.hideWhatsAppAudio}
+            onValueChange={(hideWhatsAppAudio) => setFilters({ hideWhatsAppAudio })}
+          />
+          <ToggleRow
+            label="Hide short songs"
+            description={`Hide songs under ${filters.minimumSeconds} seconds. Keep songs with unknown lengths.`}
+            value={filters.hideShortSongs}
+            onValueChange={(hideShortSongs) => setFilters({ hideShortSongs })}
+          />
+          {filters.hideShortSongs ? (
+            <View style={styles.inlineRow}>
+              <Text style={[styles.fieldLabel, styles.flexOne]}>Minimum length in seconds</Text>
+              <TextInput
+                accessibilityLabel="Minimum length in seconds"
+                value={durationDraft ?? String(filters.minimumSeconds)}
+                keyboardType="number-pad"
+                selectTextOnFocus
+                maxLength={6}
+                onChangeText={(value) => setDurationDraft(value.replace(/\D/g, ''))}
+                onEndEditing={({ nativeEvent }) => {
+                  setFilters({ minimumSeconds: Number(nativeEvent.text) });
+                  setDurationDraft(null);
+                }}
+                style={[styles.input, styles.portInput]}
+              />
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.card}>

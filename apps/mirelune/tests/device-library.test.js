@@ -3,7 +3,10 @@ import { expect, test } from 'bun:test';
 import {
   deviceDurationSeconds,
   deviceFolder,
+  defaultSongFilters,
   indexDeviceTracks,
+  isTrackVisible,
+  passesSongFilters,
   visiblePlaylists,
 } from '../src/services/device-library';
 
@@ -39,7 +42,7 @@ test('disabled folders survive a rescan, while membership is restored when re-en
     ...tracks,
     { id: 'dev:5', uri: 'file:///storage/emulated/0/My Music/Drive/new.mp3' },
   ];
-  const hidden = indexDeviceTracks(updated, disabled);
+  const hidden = { ...indexDeviceTracks(updated, disabled), serverUrl: 'http://server' };
   expect(hidden.deviceFolders.find((folder) => !folder.enabled)?.count).toBe(3);
   expect(hidden.localTracks).toEqual(tracks.slice(2));
   const playlists = [{ trackIds: ['dev:1', 'srv:1', 'dev:3', 'dev:2'] }];
@@ -47,10 +50,64 @@ test('disabled folders survive a rescan, while membership is restored when re-en
     'srv:1',
     'dev:3',
   ]);
-  const restored = indexDeviceTracks(updated, []);
+  const restored = { ...indexDeviceTracks(updated, []), serverUrl: 'http://server' };
   expect(visiblePlaylists(playlists, { ...restored, hiddenServerIds: {} })).toEqual(playlists);
   expect(visiblePlaylists(playlists, { ...restored, hiddenServerIds: { 'srv:1': true } })).toEqual([
     { trackIds: ['dev:1', 'dev:3', 'dev:2'] },
   ]);
   expect(visiblePlaylists(playlists, { ...restored, hiddenServerIds: {} })).toEqual(playlists);
+});
+
+test('WhatsApp, Opus and .nomedia filtering is reversible without rescanning', () => {
+  const clips = [
+    { uri: 'file:///Music/WhatsApp%20Audio/Received/clip.mp3' },
+    { uri: 'file:///storage/Android/media/com.whatsapp.w4b/Media/test.ogg' },
+    { fileName: 'AUD-20261201-WA0012.mp3' },
+    { extension: '.OPUS' },
+    { fileName: 'Voice.opus' },
+    { hasNoMedia: true },
+  ].map((item, i) => ({ ...tracks[0], id: 'dev:' + i, ...item }));
+  const hidden = indexDeviceTracks(clips, []);
+  expect(hidden.localTracks).toEqual([]);
+  expect(indexDeviceTracks(hidden.deviceTracks, [], {
+    ...defaultSongFilters, hideWhatsAppAudio: false,
+  }).localTracks).toEqual(clips);
+});
+
+test('minimum duration excludes shorter known songs, independently of the other filter', () => {
+  const song = (durationSeconds) => ({ ...tracks[0], durationSeconds });
+  expect(passesSongFilters(song(19.99), defaultSongFilters)).toBe(false);
+  for (const length of [20, 21, null, 0, NaN]) {
+    expect(passesSongFilters(song(length), defaultSongFilters)).toBe(true);
+  }
+  expect(passesSongFilters(song(45), { ...defaultSongFilters, minimumSeconds: 46 })).toBe(false);
+  expect(passesSongFilters(song(1), { ...defaultSongFilters, hideShortSongs: false })).toBe(true);
+});
+
+test('a saved song survives rescans and replaces playlist membership even offline', () => {
+  const server = {
+    id: 'srv:8', source: 'server', title: 'Waves', durationSeconds: 60,
+    fileName: 'Waves.mp3', uri: 'http://server/api/tracks/8/stream',
+  };
+  const copy = {
+    ...server, source: 'device', id: 'dev:offline:8', uri: 'content://media/downloads/8',
+    scanUri: 'file:///storage/Download/Waves.mp3',
+  };
+  const scanned = { ...copy, uri: copy.scanUri, id: 'dev:42', assetId: '42' };
+  const playlists = [{ trackIds: [server.id, 'srv:9', copy.id] }];
+  const state = {
+    ...indexDeviceTracks([scanned], [], defaultSongFilters, { [server.id]: copy }),
+    hiddenServerIds: {}, serverUrl: 'http://server',
+  };
+  expect(state.localTracks).toHaveLength(1);
+  expect(state.localTracks[0].id).toBe(copy.id);
+  expect(isTrackVisible(server, state)).toBe(false);
+  expect(isTrackVisible({ ...server, durationSeconds: null }, state)).toBe(false);
+  expect(isTrackVisible({ ...server, id: 'srv:7', durationSeconds: 60.49 }, state)).toBe(false);
+  expect(isTrackVisible({ ...server, id: 'srv:7', durationSeconds: 61 }, state)).toBe(true);
+  expect(visiblePlaylists(playlists, state)).toEqual([{ trackIds: [copy.id, 'srv:9'] }]);
+  state.serverUrl = null;
+  expect(visiblePlaylists(playlists, state)).toEqual([{ trackIds: [copy.id] }]);
+  expect(isTrackVisible({ ...server, id: 'srv:7', durationSeconds: 61 }, state)).toBe(false);
+  expect(playlists[0].trackIds).toEqual(['srv:8', 'srv:9', copy.id]);
 });

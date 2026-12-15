@@ -10,7 +10,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
-import { isTrackVisible, type TrackVisibility } from '@/services/device-library';
+import { isTrackVisible, playableTrack, type TrackVisibility } from '@/services/device-library';
 import { PlaybackWindow } from '@/services/playback-window';
 import { shuffledTracks, uniqueTracks } from '@/services/shuffle';
 import { useLibraryStore } from '@/store/useLibraryStore';
@@ -361,7 +361,7 @@ class MireluneAudioEngine {
     if (seq !== this.playSeq) return;
 
     const visibility = useLibraryStore.getState();
-    const validTracks = tracks.filter((track) => track.uri && isTrackVisible(track.id, visibility));
+    const validTracks = tracks.filter((track) => track.uri && isTrackVisible(track, visibility));
     if (!validTracks.length) return;
     this.triggerHaptic('medium');
 
@@ -448,7 +448,7 @@ class MireluneAudioEngine {
   }
 
   private isVisible(track: Track): boolean {
-    return isTrackVisible(track.id, useLibraryStore.getState());
+    return isTrackVisible(track, useLibraryStore.getState());
   }
 
   async playTrack(track: Track, contextTracks?: Track[]): Promise<void> {
@@ -688,16 +688,24 @@ class MireluneAudioEngine {
 
   filterQueue(visibility: TrackVisibility): void {
     const store = usePlayerStore.getState();
-    const keep = (track: Track) => isTrackVisible(track.id, visibility);
-    const queue = store.queue.filter(keep);
-    if (queue.length === store.queue.length) return;
+    const resolve = (track: Track) => playableTrack(track, visibility) ?? [];
+    const queue = store.queue.flatMap(resolve);
+    if (queue.length === store.queue.length && queue.every((t, i) => t === store.queue[i])) return;
     if (!queue.length) return this.clearQueue();
 
-    const index = store.queue.slice(0, store.currentIndex).filter(keep).length;
+    const index = store.queue.slice(0, store.currentIndex).flatMap(resolve).length;
+    const original = store.originalQueue.flatMap(resolve);
+    for (const [id, copy] of visibility.offlineCopies) {
+      if (this.playedIds.delete(id)) this.playedIds.add(copy.id);
+    }
+    if (store.currentTrack && visibility.offlineCopies.has(store.currentTrack.id)) {
+      this.startPlaylist(queue, original, index, store.positionSeconds, store.isPlaying);
+      return;
+    }
     const hasNext = index < queue.length || store.repeatMode === 'all';
     this.updateQueue(
       queue,
-      store.originalQueue.filter(keep),
+      original,
       hasNext ? index % queue.length : queue.length - 1,
       hasNext && store.isPlaying,
     );

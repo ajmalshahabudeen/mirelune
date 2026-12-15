@@ -13,30 +13,39 @@ function duration(track: Track) {
   return seconds && seconds > 0 && Number.isFinite(seconds) ? seconds : null;
 }
 
-/** Only collapse cross-source matches within this view. Stored IDs stay intact. */
-export function preferDeviceTracks(tracks: Track[]): Track[] {
-  const local = new Map<string, number[]>();
+/** Use the same match for uploads, offline saves and combined lists. */
+export function deviceMatcher(tracks: Track[]) {
+  const local = new Map<string, Track[]>();
   for (const track of tracks) {
     if (track.source !== 'device') continue;
     const seconds = duration(track);
     if (!seconds) continue;
     for (const name of names(track)) {
-      const lengths = local.get(name);
-      if (lengths) lengths.push(seconds);
-      else local.set(name, [seconds]);
+      const matches = local.get(name);
+      if (matches) matches.push(track);
+      else local.set(name, [track]);
     }
   }
 
+  return (track: Track): Track | undefined => {
+    if (!local.size || track.source !== 'server') return;
+    const seconds = duration(track);
+    if (!seconds) return;
+    for (const name of names(track)) {
+      const match = local.get(name)?.find((item) => Math.abs(item.durationSeconds! - seconds) <= 0.5);
+      if (match) return match;
+    }
+  };
+}
+
+/** Only collapse cross-source matches within this view. Stored IDs stay intact. */
+export function preferDeviceTracks(tracks: Track[]): Track[] {
+  const match = deviceMatcher(tracks);
   const seen = new Set<string>();
   return tracks.filter((track) => {
     if (seen.has(track.id)) return false;
     seen.add(track.id);
-    if (!local.size || track.source !== 'server') return true;
-    const seconds = duration(track);
-    if (!seconds) return true;
-    return !names(track).some((name) =>
-      local.get(name)?.some((length) => Math.abs(length - seconds) <= 0.5),
-    );
+    return !match(track);
   });
 }
 

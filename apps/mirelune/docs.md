@@ -14,7 +14,17 @@ This folder contains the **Mirelune** Expo SDK 58 mobile application (`React Nat
 
 Open **Settings → Upload songs** or use the Library upload shortcut. Select scanned audio, including songs from hidden device folders, and use **+** to add more files from the system picker. Review the selection, choose a writable server drive or active S3/R2 location, then upload. Successful uploads leave the selection, so you can retry any remaining songs.
 
-Combined lists prefer the device copy when a title or filename stem matches and the two known durations differ by at most half a second. Server-only results and the upload list retain their original entries. This filter leaves files, favorites, and saved playlist memberships intact.
+Combined lists prefer the device copy when a title or filename stem matches and the two known durations differ by at most half a second. Uploads remain accessible in server-only results until you save them offline.
+
+## Offline saves and song filters
+
+Hold a server song or tap its three dots and select **Offline save**. Mirelune reuses a matching device file or downloads the song, then shows the device copy in the library, likes, playlists and queue. When the server is unreachable, server filters, drives and streams disappear. Saved playlist memberships remain intact.
+
+Android saves to the shared **Downloads** folder. On iOS, look in **Files → On My iPhone or iPad → Mirelune → Downloads**. To change where future songs go, open **Settings → Offline save location → Choose folder**, select a writable folder and confirm **Use folder**. Existing files stay in their original locations. **Use Downloads** restores the default.
+
+Offline saving needs a native build containing the local `mirelune-storage` module. Expo Go and the web preview omit this option.
+
+**Settings → Song filters** has two independent switches, both enabled by default. The first hides WhatsApp audio, Opus files and songs under device folders with an accessible `.nomedia` marker. The second hides songs shorter than 20 seconds. Enter a different minimum in seconds to change the cutoff. Songs with an unknown length remain visible. The device scanner can only list media exposed by the operating system.
 
 ## Device folders and playback
 

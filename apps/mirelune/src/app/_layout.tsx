@@ -54,6 +54,7 @@ export default function RootLayout() {
       useLibraryStore.subscribe((library, previous) => {
         if (
           library.visibleDeviceIds !== previous.visibleDeviceIds ||
+          library.serverUrl !== previous.serverUrl ||
           library.hiddenServerIds !== previous.hiddenServerIds
         ) {
           audioEngine.filterQueue(library);
@@ -144,6 +145,8 @@ export default function RootLayout() {
           .getState()
           .refreshServerMeta()
           .catch(() => {});
+      } else if (nextState === 'active') {
+        void useConnectionStore.getState().checkServer();
       } else if (nextState === 'background') {
         try {
           mobileRealtimeSync.disconnect();
@@ -152,7 +155,11 @@ export default function RootLayout() {
         }
       }
     });
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') void useConnectionStore.getState().checkServer();
+    }, 30000);
     return () => {
+      clearInterval(timer);
       sub.remove();
     };
   }, []);
@@ -163,6 +170,9 @@ export default function RootLayout() {
     try {
       unsubNet = NetInfo.addEventListener((state) => {
         const signature = `${state.type}:${String(state.isConnected)}`;
+        if (state.isConnected === false) {
+          useConnectionStore.getState().disconnect();
+        }
         if (prevNetSignatureRef.current === null) {
           prevNetSignatureRef.current = signature;
           return;
@@ -174,6 +184,8 @@ export default function RootLayout() {
               .getState()
               .connectAndScan()
               .catch(() => {});
+          } else if (state.isConnected) {
+            void useConnectionStore.getState().checkServer();
           }
         }
       });

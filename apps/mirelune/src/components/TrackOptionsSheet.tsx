@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -17,8 +17,9 @@ import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
 import { Palette, formatBytes, formatDuration } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
 import { isTrackVisible } from '@/services/device-library';
+import { canSaveOffline } from '@/services/offline-songs';
 import { usePlaylistStore } from '@/store/playlist-store';
-import { useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
+import { useIsFavorite, useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
 import type { Track } from '@/types/music';
 
 interface TrackOptionsSheetProps {
@@ -38,18 +39,26 @@ export function TrackOptionsSheet({
 }: TrackOptionsSheetProps) {
   const playlists = useVisiblePlaylists();
   const { status, saving, addTrackToPlaylist, removeTrackFromPlaylist } = usePlaylistStore();
-  const hidden = useLibraryStore((s) => track && !isTrackVisible(track.id, s));
-  const favoriteIds = useLibraryStore((s) => s.favoriteIds);
+  const hidden = useLibraryStore((s) => track && !isTrackVisible(track, s));
+  const offlineCopies = useLibraryStore((s) => s.offlineCopies);
+  const saveOffline = useLibraryStore((s) => s.saveOffline);
+  const downloading = useLibraryStore((s) => !!track && s.savingOffline.has(track.id));
+  const isFav = useIsFavorite(track);
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
 
   const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
+  const [saveError, setSaveError] = useState<{ id: string; message: string } | null>(null);
+
+  useEffect(() => {
+    if (hidden && visible) onClose();
+  }, [hidden, visible, onClose]);
 
   if (!track || hidden) return null;
-  const isFav = favoriteIds.includes(track.id);
 
   function closeAll() {
     if (usePlaylistStore.getState().saving) return;
     setShowPlaylistPicker(false);
+    setSaveError(null);
     onClose();
   }
 
@@ -116,6 +125,26 @@ export function TrackOptionsSheet({
                   closeAll();
                 }}
               />
+              {canSaveOffline && track.source === 'server' ? (
+                <>
+                  <ActionItem
+                    icon="download-outline"
+                    label={downloading ? 'Saving offline…' : 'Offline save'}
+                    disabled={downloading}
+                    onPress={() => {
+                      setSaveError(null);
+                      void saveOffline(track).catch((error: Error) =>
+                        setSaveError({ id: track.id, message: error.message }),
+                      );
+                    }}
+                  />
+                  {saveError?.id === track.id ? (
+                    <Text accessibilityRole="alert" style={{ color: Palette.danger }}>
+                      {saveError.message}
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
               <ActionItem
                 icon={isFav ? 'heart' : 'heart-outline'}
                 iconColor={isFav ? Palette.primary : Palette.text}
@@ -168,7 +197,7 @@ export function TrackOptionsSheet({
                             disabled={saving}
                             onPress={() =>
                               void (included
-                                ? removeTrackFromPlaylist(pl.id, track.id)
+                                ? removeTrackFromPlaylist(pl.id, track.id, offlineCopies)
                                 : addTrackToPlaylist(pl.id, track))
                             }
                             style={({ pressed }) => [
@@ -208,15 +237,18 @@ function ActionItem({
   icon,
   label,
   iconColor = Palette.text,
+  disabled,
   onPress,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   iconColor?: string;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.actionItem, pressed && styles.itemPressed]}
     >

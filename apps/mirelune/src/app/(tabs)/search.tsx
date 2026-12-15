@@ -21,7 +21,8 @@ import { useSongListRef } from '@/hooks/use-song-list-ref';
 import { audioEngine } from '@/services/audioEngine';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { preferDeviceTracks } from '@/services/combined-tracks';
-import { useLibraryStore } from '@/store/useLibraryStore';
+import { isTrackVisible } from '@/services/device-library';
+import { useCatalog, useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { Track } from '@/types/music';
 
@@ -35,24 +36,24 @@ const CATEGORY_CARDS = [
 ];
 
 export default function SearchScreen() {
-  const localTracks = useLibraryStore((s) => s.localTracks);
-  const serverTracks = useLibraryStore((s) => s.serverTracks);
-  const hiddenServerIds = useLibraryStore((s) => s.hiddenServerIds);
+  const { localTracks, serverTracks, visibility } = useCatalog();
+  const { hiddenServerIds, serverUrl: activeUrl } = visibility;
   const recentSearches = useLibraryStore((s) => s.recentSearches);
   const addSearchHistory = useLibraryStore((s) => s.addSearchHistory);
   const clearSearchHistory = useLibraryStore((s) => s.clearSearchHistory);
   const searchServerTracks = useLibraryStore((s) => s.searchServerTracks);
 
-  const activeUrl = useConnectionStore((s) => s.activeUrl);
   const drives = useConnectionStore((s) => s.drives);
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
 
   const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<SearchScope>('all');
+  const [selectedScope, setScope] = useState<SearchScope>('all');
+  const scope = !activeUrl && selectedScope === 'server' ? 'all' : selectedScope;
   const listRef = useSongListRef(scope);
-  const [driveFilter, setDriveFilter] = useState<string | null>(null);
+  const [selectedDrive, setDriveFilter] = useState<string | null>(null);
+  const driveFilter = activeUrl && scope === 'server' ? selectedDrive : null;
   const [remoteState, setRemoteState] = useState<{ key: string; tracks: Track[] }>({
     key: '',
     tracks: [],
@@ -129,7 +130,7 @@ export default function SearchScreen() {
     const map = new Map<string, Track>();
     if (scope !== 'device') {
       remoteMatches.forEach((t) => {
-        if (!hiddenServerIds[t.id]) map.set(t.id, t);
+        if (isTrackVisible(t, visibility)) map.set(t.id, t);
       });
     }
     localAndCachedResults.forEach((t) => {
@@ -137,7 +138,7 @@ export default function SearchScreen() {
     });
     const matches = Array.from(map.values());
     return scope === 'all' && !driveFilter ? preferDeviceTracks(matches) : matches;
-  }, [localAndCachedResults, remoteMatches, scope, hiddenServerIds, driveFilter]);
+  }, [localAndCachedResults, remoteMatches, scope, visibility, driveFilter]);
 
   const hasQuery = Boolean(query.trim()) || Boolean(driveFilter) || scope !== 'all';
   const playingIndex = usePlayingIndex(mergedResults, currentTrack);
@@ -153,7 +154,7 @@ export default function SearchScreen() {
             value={query}
             onChangeText={setQuery}
             onSubmitEditing={() => addSearchHistory(query)}
-            placeholder="Songs, artists, albums, .flac, drives..."
+            placeholder={activeUrl ? 'Songs, artists, albums, .flac, drives...' : 'Songs, artists, albums, .flac...'}
             placeholderTextColor={Palette.textMuted}
             returnKeyType="search"
             autoCorrect={false}
@@ -176,11 +177,15 @@ export default function SearchScreen() {
 
         <View style={styles.scopeRow}>
           {(['all', 'server', 'device'] as const).map((item) => {
+            if (!activeUrl && item === 'server') return null;
             const active = scope === item;
             return (
               <Pressable
                 key={item}
-                onPress={() => setScope(item)}
+                onPress={() => {
+                  setDriveFilter(null);
+                  setScope(item);
+                }}
                 style={[styles.scopeChip, active && styles.scopeChipActive]}
               >
                 <Text style={[styles.scopeText, active && styles.scopeTextActive]}>
@@ -248,7 +253,7 @@ export default function SearchScreen() {
             </View>
           </View>
 
-          {drives.length > 0 ? (
+          {activeUrl && drives.length > 0 ? (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Server Drives ({drives.length})</Text>
               <View style={styles.grid}>

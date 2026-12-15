@@ -24,12 +24,8 @@ import { TrackRow } from '@/components/TrackRow';
 import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
 import { useSongListRef } from '@/hooks/use-song-list-ref';
 import { audioEngine } from '@/services/audioEngine';
-import { mergeUnifiedTracks } from '@/services/combined-tracks';
 import { useConnectionStore } from '@/store/useConnectionStore';
-import {
-  resolveLikedTracks,
-  useLibraryStore,
-} from '@/store/useLibraryStore';
+import { useCatalog, useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { SourceFilter, Track } from '@/types/music';
 
@@ -42,18 +38,16 @@ const FILTER_CHIPS: { key: SourceFilter; label: string; icon: keyof typeof Ionic
 
 export default function HomeScreen() {
   const router = useRouter();
-  const [filter, setFilter] = useState<SourceFilter>('all');
+  const { serverTracks, localTracks, allTracks, likedTracks, visibility } = useCatalog();
+  const { serverUrl, offlineCopies } = visibility;
+  const [selectedFilter, setFilter] = useState<SourceFilter>('all');
+  const filter = !serverUrl && selectedFilter === 'server' ? 'all' : selectedFilter;
   const listRef = useSongListRef(filter);
   const homeTabRef = useRef({
     scrollToTop: () => listRef.current?.scrollToTop({ animated: true }),
   });
   useScrollToTop(homeTabRef);
 
-  const serverTracks = useLibraryStore((s) => s.serverTracks);
-  const hiddenServerIds = useLibraryStore((s) => s.hiddenServerIds);
-  const localTracks = useLibraryStore((s) => s.localTracks);
-  const favoriteIds = useLibraryStore((s) => s.favoriteIds);
-  const favoriteTracks = useLibraryStore((s) => s.favoriteTracks);
   const recentTrackIds = useLibraryStore((s) => s.recentTrackIds);
   const serverLoading = useLibraryStore((s) => s.serverLoading);
   const localScanning = useLibraryStore((s) => s.localScanning);
@@ -61,7 +55,6 @@ export default function HomeScreen() {
   const syncServerTracks = useLibraryStore((s) => s.syncServerTracks);
 
   const connectionStatus = useConnectionStore((s) => s.status);
-  const activeUrl = useConnectionStore((s) => s.activeUrl);
   const connectAndScan = useConnectionStore((s) => s.connectAndScan);
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -70,21 +63,11 @@ export default function HomeScreen() {
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const allTracks = useMemo(
-    () => mergeUnifiedTracks(localTracks, serverTracks),
-    [localTracks, serverTracks],
-  );
-
   const trackMap = useMemo(() => {
     const map = new Map<string, Track>();
     allTracks.forEach((t) => map.set(t.id, t));
     return map;
   }, [allTracks]);
-
-  const likedTracks = useMemo(
-    () => resolveLikedTracks(favoriteIds, favoriteTracks, allTracks, activeUrl, hiddenServerIds),
-    [activeUrl, allTracks, favoriteIds, favoriteTracks, hiddenServerIds],
-  );
 
   const filteredTracks = useMemo(() => {
     if (filter === 'device') return localTracks;
@@ -98,11 +81,11 @@ export default function HomeScreen() {
 
   const recentTracks = useMemo(
     () =>
-      recentTrackIds
+      [...new Set(recentTrackIds.map((id) => offlineCopies.get(id)?.id ?? id))]
         .map((id) => trackMap.get(id))
         .filter((t): t is Track => Boolean(t))
         .slice(0, 10),
-    [recentTrackIds, trackMap],
+    [recentTrackIds, trackMap, offlineCopies],
   );
 
   const quickPicks = useMemo(() => {
@@ -133,6 +116,7 @@ export default function HomeScreen() {
         contentContainerStyle={styles.chipsScroll}
       >
         {FILTER_CHIPS.map((chip) => {
+          if (!serverUrl && chip.key === 'server') return null;
           const active = filter === chip.key;
           return (
             <Pressable
@@ -287,7 +271,8 @@ export default function HomeScreen() {
           </Text>
         </View>
         <Text style={styles.statsPill}>
-          {filter === 'all' ? allTracks.length - localTracks.length : serverTracks.length} online · {localTracks.length} local
+          {serverUrl ? `${filter === 'all' ? allTracks.length - localTracks.length : serverTracks.length} online · ` : ''}
+          {localTracks.length} local
         </Text>
       </View>
     </View>

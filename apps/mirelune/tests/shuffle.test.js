@@ -1,10 +1,14 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
+import { indexDeviceTracks } from '../src/services/device-library';
 
 // Drive the real audio engine and player store with native-style track transitions.
 let native;
 let visibleDeviceIds = new Set();
 let hiddenServerIds = {};
-const visibility = () => ({ visibleDeviceIds, hiddenServerIds });
+let serverUrl;
+let offlineCopies;
+const base = indexDeviceTracks([], []);
+const visibility = () => ({ ...base, visibleDeviceIds, hiddenServerIds, serverUrl, offlineCopies });
 const writes = [];
 mock.module('expo', () => ({ isRunningInExpoGo: () => true }));
 mock.module('expo-haptics', () => ({}));
@@ -100,6 +104,8 @@ beforeEach(() => {
   usePlayerStore.setState(usePlayerStore.getInitialState(), true);
   visibleDeviceIds = new Set();
   hiddenServerIds = {};
+  serverUrl = 'http://server';
+  offlineCopies = new Map();
   writes.length = 0;
 });
 
@@ -245,7 +251,7 @@ test('folder filters prune both queues, keep the current position and skip hidde
   await engine.playTrack(list[29], list);
   expect(state().queue).toHaveLength(29);
   expect(native.sources[native.currentIndex].uri).toBe(list[30].uri);
-  engine.filterQueue({ visibleDeviceIds: new Set(), hiddenServerIds: {} });
+  engine.filterQueue({ ...visibility(), visibleDeviceIds: new Set() });
   expect(state().queue).toEqual([]);
   expect(native.playing).toBe(false);
 });
@@ -265,6 +271,27 @@ test('disabled server folders also leave mixed queues and cannot play from stale
   hiddenServerIds = {};
   await engine.playTrack(remote, list);
   expect(state().currentTrack).toEqual(remote);
+});
+
+test('a save replaces the stream at the same position and disconnect removes remaining streams', async () => {
+  const remote = { id: 'srv:1', source: 'server', uri: 'http://server/api/tracks/1/stream' };
+  const next = { ...remote, id: 'srv:2', uri: 'http://server/api/tracks/2/stream' };
+  const copy = { id: 'dev:offline:1', source: 'device', uri: 'content://media/downloads/1' };
+  visibleDeviceIds.add(large[0].id);
+  await engine.playInOrder([remote, next, large[0]]);
+  await engine.seekTo(33);
+  visibleDeviceIds.add(copy.id);
+  offlineCopies.set(remote.id, copy);
+  engine.filterQueue(visibility());
+  expect(state().currentTrack).toEqual(copy);
+  expect(native.currentTime).toBe(33);
+  serverUrl = null;
+  engine.filterQueue(visibility());
+  await engine.playTrack(next);
+  engine.addNext(next);
+  expect(state().queue).toEqual([copy, large[0]]);
+  expect(state().originalQueue).toEqual(state().queue);
+  expect(native.sources.map((s) => s.uri)).toEqual([copy.uri, large[0].uri]);
 });
 
 test('rapid taps leave only the last selected song active', async () => {

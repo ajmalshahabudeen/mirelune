@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { PlaybackHighlight, PlaybackTitle } from '@/components/playback-highlight';
 import { Palette, formatDuration } from '@/constants/theme';
-import { useLibraryStore } from '@/store/useLibraryStore';
+import { useIsFavorite, useLibraryStore } from '@/store/useLibraryStore';
 import type { Track } from '@/types/music';
 
 interface TrackRowProps {
@@ -24,7 +24,7 @@ export function TrackRow({
   onOptions,
 }: TrackRowProps) {
   const isActive = playingOffset === 0;
-  const isFavorite = useLibraryStore((s) => s.favoriteIds.includes(track.id));
+  const isFavorite = useIsFavorite(track);
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
 
   const extLabel = track.extension.replace('.', '').toUpperCase();

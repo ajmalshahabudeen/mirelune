@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { DEFAULT_SERVER_PORT, normalizeServerUrl } from '@/services/discovery';
+import type { OfflineFolder } from '@/services/offline-songs';
 import type { ConnectionPreference } from '@/types/music';
 
 export interface SettingsState {
@@ -17,6 +18,8 @@ export interface SettingsState {
   forwardBufferSeconds: number;
   hapticsEnabled: boolean;
   permissionBannerDismissed: boolean;
+  offlineFolder: OfflineFolder | null;
+  setOfflineFolder: (folder: OfflineFolder | null) => void;
 
   setHasHydrated: (hydrated: boolean) => void;
   setServerPort: (port: number) => void;
@@ -45,6 +48,8 @@ export const useSettingsStore = create<SettingsState>()(
       forwardBufferSeconds: 15,
       hapticsEnabled: true,
       permissionBannerDismissed: false,
+      offlineFolder: null,
+      setOfflineFolder: (offlineFolder) => set({ offlineFolder }),
 
       setHasHydrated: (hasHydrated) => set({ hasHydrated }),
       setServerPort: (port) => {
@@ -78,6 +83,7 @@ export const useSettingsStore = create<SettingsState>()(
         forwardBufferSeconds: state.forwardBufferSeconds,
         hapticsEnabled: state.hapticsEnabled,
         permissionBannerDismissed: state.permissionBannerDismissed,
+        offlineFolder: state.offlineFolder,
       }),
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);

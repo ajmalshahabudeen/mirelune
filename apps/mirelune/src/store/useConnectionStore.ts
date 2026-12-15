@@ -40,11 +40,13 @@ export interface ConnectionState {
   connectAndScan: (opts?: { forceLanScan?: boolean }) => Promise<string | null>;
   testAndSaveUrl: (rawUrl: string, kind: 'private' | 'public') => Promise<boolean>;
   refreshServerMeta: () => Promise<void>;
+  checkServer: () => Promise<void>;
   dispatchRemoteDriveScan: (drivePaths?: string[]) => Promise<ServerScanJob | null>;
   disconnect: () => void;
 }
 
 let inFlightDiscovery: Promise<string | null> | null = null;
+let connectionAttempt = 0;
 
 export const useConnectionStore = create<ConnectionState>()((set, get) => ({
   status: 'idle',
@@ -95,6 +97,7 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
       return inFlightDiscovery;
     }
 
+    const attempt = ++connectionAttempt;
     const runner = (async (): Promise<string | null> => {
       try {
         const settings = useSettingsStore.getState();
@@ -117,9 +120,12 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
           preference: settings.connectionPreference,
           scanLan: opts?.forceLanScan ? true : settings.autoScanLanOnOpen,
           lowPowerMode,
-          onProgress: (scanProgress) => set({ scanProgress }),
+          onProgress: (scanProgress) => {
+            if (attempt === connectionAttempt) set({ scanProgress });
+          },
         });
 
+        if (attempt !== connectionAttempt) return null;
         if (result.connected && result.url) {
           if (result.mode === 'lan') {
             settings.setPrivateServerUrl(result.url);
@@ -155,6 +161,7 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
         });
         return null;
       } catch (error) {
+        if (attempt !== connectionAttempt) return null;
         set({
           status: 'offline',
           mode: 'offline',
@@ -188,6 +195,7 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
       return false;
     }
 
+    const attempt = ++connectionAttempt;
     set({
       status: 'scanning',
       lastError: null,
@@ -200,6 +208,7 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
     });
 
     const health = await probeServerHealth(normalized, 3500);
+    if (attempt !== connectionAttempt) return false;
     if (kind === 'public') {
       settings.setPublicServerUrl(normalized);
     } else {
@@ -220,6 +229,7 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
       return true;
     }
 
+    if (get().activeUrl === normalized) get().disconnect();
     set({
       status: get().activeUrl ? 'connected' : 'offline',
       scanProgress: null,
@@ -229,18 +239,50 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
     return false;
   },
 
+  // Recheck saved endpoints without starting a new subnet scan every time.
+  checkServer: async () => {
+    const { status, activeUrl } = get();
+    if (status === 'scanning' || status === 'idle') return;
+    const settings = useSettingsStore.getState();
+    const attempt = connectionAttempt;
+    const candidates = activeUrl ? [activeUrl] : [
+      settings.connectionPreference !== 'public' && settings.privateServerUrl,
+      settings.connectionPreference !== 'private' && settings.publicServerUrl,
+    ];
+    for (const url of candidates) {
+      if (!url) continue;
+      const health = await probeServerHealth(url, 3000);
+      if (attempt !== connectionAttempt || get().activeUrl !== activeUrl) return;
+      if (!health) continue;
+      if (activeUrl) {
+        set({ health, lastCheckedAt: Date.now() });
+      } else {
+        set({
+          status: 'connected', activeUrl: url, health, lastError: null,
+          mode: url === settings.privateServerUrl ? 'lan' : 'public',
+          lastCheckedAt: Date.now(),
+        });
+        void get().refreshServerMeta();
+      }
+      return;
+    }
+    if (activeUrl) get().disconnect();
+  },
+
   refreshServerMeta: async () => {
     const url = get().activeUrl;
     if (!url) return;
+    const attempt = connectionAttempt;
     try {
       const [health, drives, recentScans] = await Promise.all([
         probeServerHealth(url, 3000),
         fetchServerDrives(url).catch(() => []),
         fetchRecentServerScans(url, 6).catch(() => []),
       ]);
+      if (get().activeUrl !== url || attempt !== connectionAttempt) return;
       if (health) {
         set({ health, drives, recentScans, lastCheckedAt: Date.now() });
-      }
+      } else if (get().status === 'connected') get().disconnect();
     } catch {
       // Keep existing state when transient refresh fails
     }
@@ -262,6 +304,8 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
   },
 
   disconnect: () => {
+    ++connectionAttempt;
+    inFlightDiscovery = null;
     set({
       status: 'offline',
       wsStatus: 'disconnected',
@@ -269,6 +313,8 @@ export const useConnectionStore = create<ConnectionState>()((set, get) => ({
       activeUrl: null,
       health: null,
       drives: [],
+      recentScans: [],
+      lastCheckedAt: Date.now(),
       scanProgress: null,
     });
   },

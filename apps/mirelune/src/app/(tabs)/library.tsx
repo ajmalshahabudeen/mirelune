@@ -25,8 +25,8 @@ import { buildStreamUrl } from '@/services/api';
 import { audioEngine } from '@/services/audioEngine';
 import { usePlaylistStore } from '@/store/playlist-store';
 import { useConnectionStore } from '@/store/useConnectionStore';
-import { mergeUnifiedTracks, preferDeviceTracks } from '@/services/combined-tracks';
-import { resolveLikedTracks, useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
+import { preferDeviceTracks } from '@/services/combined-tracks';
+import { useCatalog, useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { LibraryTab, SortField, SourceFilter, Track } from '@/types/music';
 
@@ -47,11 +47,8 @@ const SORT_OPTIONS: { key: SortField; label: string }[] = [
 ];
 
 export default function LibraryScreen() {
-  const localTracks = useLibraryStore((s) => s.localTracks);
-  const serverTracks = useLibraryStore((s) => s.serverTracks);
-  const hiddenServerIds = useLibraryStore((s) => s.hiddenServerIds);
-  const favoriteIds = useLibraryStore((s) => s.favoriteIds);
-  const favoriteTracks = useLibraryStore((s) => s.favoriteTracks);
+  const { serverTracks, localTracks, allTracks, likedTracks, visibility } = useCatalog();
+  const { serverUrl: activeUrl, offlineCopies } = visibility;
   const visiblePlaylists = useVisiblePlaylists();
   const {
     tracks: savedTracks,
@@ -65,7 +62,6 @@ export default function LibraryScreen() {
   const checkLocalPermissionAndScan = useLibraryStore((s) => s.checkLocalPermissionAndScan);
   const syncServerTracks = useLibraryStore((s) => s.syncServerTracks);
 
-  const activeUrl = useConnectionStore((s) => s.activeUrl);
   const router = useRouter();
   const drives = useConnectionStore((s) => s.drives);
   const recentScans = useConnectionStore((s) => s.recentScans);
@@ -75,24 +71,16 @@ export default function LibraryScreen() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
 
-  const [tab, setTab] = useState<LibraryTab>('tracks');
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
+  const [selectedTab, setTab] = useState<LibraryTab>('tracks');
+  const tab = !activeUrl && selectedTab === 'drives' ? 'tracks' : selectedTab;
+  const [selectedFilter, setSourceFilter] = useState<SourceFilter>('all');
+  const sourceFilter = !activeUrl && selectedFilter === 'server' ? 'all' : selectedFilter;
   const listRef = useSongListRef(sourceFilter);
   const [sortBy, setSortBy] = useState<SortField>('title');
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [expandedPlaylistId, setExpandedPlaylistId] = useState<string | null>(null);
-
-  const allTracks = useMemo(
-    () => mergeUnifiedTracks(localTracks, serverTracks),
-    [localTracks, serverTracks],
-  );
-
-  const likedTracks = useMemo(
-    () => resolveLikedTracks(favoriteIds, favoriteTracks, allTracks, activeUrl, hiddenServerIds),
-    [activeUrl, allTracks, favoriteIds, favoriteTracks, hiddenServerIds],
-  );
 
   const trackById = useMemo(() => {
     const map = new Map<string, Track>();
@@ -194,7 +182,7 @@ export default function LibraryScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={styles.container}>
-      <MireluneHeader subtitle="Songs, playlists & server drives" />
+      <MireluneHeader subtitle={activeUrl ? 'Songs, playlists & server drives' : 'Songs & playlists'} />
       <PermissionBanner />
 
       <ScrollView
@@ -204,6 +192,7 @@ export default function LibraryScreen() {
         contentContainerStyle={styles.tabStrip}
       >
         {LIBRARY_TABS.map((item) => {
+          if (!activeUrl && item.key === 'drives') return null;
           const active = tab === item.key;
           return (
             <Pressable
@@ -234,6 +223,7 @@ export default function LibraryScreen() {
                 contentContainerStyle={styles.filterChipsRow}
               >
                 {(['all', 'device', 'server', 'favorites'] as const).map((key) => {
+                  if (!activeUrl && key === 'server') return null;
                   const active = sourceFilter === key;
                   return (
                     <Pressable
@@ -297,7 +287,7 @@ export default function LibraryScreen() {
                     </Pressable>
                   ) : null}
 
-                  {uploadButton}
+                  {activeUrl ? uploadButton : null}
                 </View>
               </View>
             </View>
@@ -306,7 +296,7 @@ export default function LibraryScreen() {
             <View style={styles.emptyBox}>
               <Text style={styles.emptyTitle}>No songs in this view</Text>
               <Text style={styles.emptySub}>
-                Switch filters above or scan your device / server library.
+                Switch filters above or scan your device.
               </Text>
             </View>
           }
@@ -466,7 +456,7 @@ export default function LibraryScreen() {
                             <Pressable
                               accessibilityLabel={`Remove ${track?.title ?? 'song'} from playlist`}
                               disabled={saving}
-                              onPress={() => void removeTrackFromPlaylist(pl.id, id)}
+                              onPress={() => void removeTrackFromPlaylist(pl.id, id, offlineCopies)}
                               style={styles.iconPad}
                             >
                               <Ionicons

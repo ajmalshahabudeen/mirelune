@@ -38,6 +38,11 @@ export interface Track {
   updatedAt?: string | null;
   /** Device-only metadata */
   assetId?: string;
+  hasNoMedia?: boolean;
+  /** Original folder grant for this save, independent of the current destination. */
+  offlineFolder?: string;
+  scanUri?: string;
+  unavailable?: boolean;
   fileName?: string;
   creationTime?: number | null;
 }

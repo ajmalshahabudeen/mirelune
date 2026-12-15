@@ -86,11 +86,9 @@ export async function probeServerHealth(
   }
   try {
     const client = createApiClient(baseUrl, timeoutMs);
-    const response = await client.get<ServerHealth>('/health', {
-      validateStatus: (code) => (code >= 200 && code < 300) || code === 503,
-    });
+    const response = await client.get<ServerHealth>('/health');
     const data = response.data;
-    if (data && typeof data === 'object' && data.service === 'mirelune-fastapi') {
+    if (data?.ok === true && data.service === 'mirelune-fastapi') {
       return data;
     }
     return null;
