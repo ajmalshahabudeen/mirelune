@@ -310,7 +310,7 @@ export default function SettingsScreen() {
         </View>
 
         {manualSyncNotice || syncError ? (
-          <Text style={syncError ? styles.errorText : styles.feedbackText}>
+          <Text style={[styles.syncNotice, syncError ? styles.errorText : styles.feedbackText]}>
             {manualSyncNotice ?? syncError}
           </Text>
         ) : null}
@@ -957,7 +957,18 @@ const styles = StyleSheet.create({
     gap: 4,
     marginBottom: 4,
   },
-  musicActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginVertical: 2 },
+  musicActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    marginVertical: 2,
+    paddingBottom: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Palette.border,
+  },
+  syncNotice: { textAlign: 'center' },
   downloadSyncPair: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   uploadButton: {
     flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12,

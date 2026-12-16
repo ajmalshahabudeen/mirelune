@@ -21,6 +21,7 @@ interface UserBlobatarProps {
   animate?: boolean;
   expression?: Expression;
   title?: string;
+  plain?: boolean;
 }
 
 export function UserBlobatar({
@@ -29,6 +30,7 @@ export function UserBlobatar({
   animate = true,
   expression,
   title,
+  plain = false,
 }: UserBlobatarProps) {
   const reduceMotion = useReducedMotion();
   const safeSeed = seed.trim() || 'mirelune-guest';
@@ -90,6 +92,7 @@ export function UserBlobatar({
     <View
       style={[
         styles.frame,
+        plain ? styles.framePlain : styles.frameCard,
         {
           width: size,
           height: size,
@@ -120,12 +123,18 @@ export function UserBlobatar({
 
 const styles = StyleSheet.create({
   frame: {
-    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  frameCard: {
+    overflow: 'hidden',
     backgroundColor: AdminAuthColors.cardInner,
     borderWidth: 1,
     borderColor: AdminAuthColors.border,
+  },
+  framePlain: {
+    overflow: 'visible',
+    backgroundColor: 'transparent',
   },
   inner: {
     alignItems: 'center',
