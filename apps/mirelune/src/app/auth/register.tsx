@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -14,6 +14,7 @@ import {
 import { AuthShell } from '@/components/AuthShell';
 import { UserBlobatar } from '@/components/UserBlobatar';
 import { AdminAuthColors } from '@/constants/theme';
+import { completeAuthNavigation } from '@/services/auth-navigation';
 import {
   registerSchema,
   type RegisterFormValues,
@@ -22,6 +23,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const hasNavigatedRef = useRef(false);
   const adminUrl = useAuthStore((s) => s.adminUrl);
   const discoverAdminServer = useAuthStore((s) => s.discoverAdminServer);
   const registerNormalUser = useAuthStore((s) => s.registerNormalUser);
@@ -54,10 +56,7 @@ export default function RegisterScreen() {
   }, [adminUrl, discoverAdminServer]);
 
   function finishAuthNavigation() {
-    if (router.canDismiss()) {
-      router.dismissAll();
-    }
-    router.replace('/(tabs)/settings');
+    completeAuthNavigation(router, hasNavigatedRef);
   }
 
   const onSubmit = form.handleSubmit(async (values) => {

@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -13,6 +13,7 @@ import {
 } from '@/components/AuthFormControls';
 import { AuthShell } from '@/components/AuthShell';
 import { AdminAuthColors } from '@/constants/theme';
+import { completeAuthNavigation } from '@/services/auth-navigation';
 import {
   loginSchema,
   twoFactorSchema,
@@ -23,6 +24,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 
 export default function LoginScreen() {
   const router = useRouter();
+  const hasNavigatedRef = useRef(false);
   const adminUrl = useAuthStore((s) => s.adminUrl);
   const discoverAdminServer = useAuthStore((s) => s.discoverAdminServer);
   const signInWithPassword = useAuthStore((s) => s.signInWithPassword);
@@ -58,10 +60,7 @@ export default function LoginScreen() {
   }, [adminUrl, discoverAdminServer]);
 
   function finishLoginNavigation() {
-    if (router.canDismiss()) {
-      router.dismissAll();
-    }
-    router.replace('/(tabs)/settings');
+    completeAuthNavigation(router, hasNavigatedRef);
   }
 
   const onLoginSubmit = loginForm.handleSubmit(async (values) => {

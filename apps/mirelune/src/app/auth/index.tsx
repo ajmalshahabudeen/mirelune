@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React, { useEffect } from 'react';
+import { useIsFocused, useRouter } from 'expo-router';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -12,10 +12,13 @@ import {
 import { AuthShell } from '@/components/AuthShell';
 import { UserBlobatar } from '@/components/UserBlobatar';
 import { AdminAuthColors } from '@/constants/theme';
+import { completeAuthNavigation } from '@/services/auth-navigation';
 import { useAuthStore } from '@/store/useAuthStore';
 
 export default function AuthLandingScreen() {
   const router = useRouter();
+  const isFocused = useIsFocused();
+  const hasNavigatedRef = useRef(false);
   const guestSeed = useAuthStore((s) => s.guestSeed);
   const user = useAuthStore((s) => s.user);
   const adminUrl = useAuthStore((s) => s.adminUrl);
@@ -31,13 +34,15 @@ export default function AuthLandingScreen() {
   }, [adminUrl, discoverAdminServer]);
 
   useEffect(() => {
-    if (user) {
-      if (router.canDismiss()) {
-        router.dismissAll();
-      }
-      router.replace('/(tabs)/settings');
+    if (!user) {
+      hasNavigatedRef.current = false;
+      return;
     }
-  }, [router, user]);
+    if (!isFocused) {
+      return;
+    }
+    completeAuthNavigation(router, hasNavigatedRef);
+  }, [isFocused, router, user]);
 
   async function handleGoogleSignIn() {
     setErrorMsg(null);
@@ -48,10 +53,7 @@ export default function AuthLandingScreen() {
         setErrorMsg(res.error);
         return;
       }
-      if (router.canDismiss()) {
-        router.dismissAll();
-      }
-      router.replace('/(tabs)/settings');
+      completeAuthNavigation(router, hasNavigatedRef);
     } finally {
       setGoogleLoading(false);
     }

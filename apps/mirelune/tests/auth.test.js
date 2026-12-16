@@ -13,6 +13,10 @@ import {
   probeAdminHealth,
   resolveAdminServerFromCandidates,
 } from '../src/services/admin-urls';
+import {
+  completeAuthNavigation,
+  normalizeIncomingSystemPath,
+} from '../src/services/auth-navigation';
 
 const originalAdapter = axios.defaults.adapter;
 const probedUrls = [];
@@ -116,4 +120,56 @@ test('blobatar generates deterministic SVGs per username and distinct SVGs for d
   const guest = blobatar('mirelune-guest-abc123');
   expect(first).toBe(second);
   expect(first).not.toBe(guest);
+});
+
+test('completeAuthNavigation uses dismissTo once without triggering dismissAll', () => {
+  const calls = [];
+  const hasNavigatedRef = { current: false };
+  const router = {
+    dismissTo: (href) => calls.push(['dismissTo', href]),
+    replace: (href) => calls.push(['replace', href]),
+  };
+
+  expect(completeAuthNavigation(router, hasNavigatedRef)).toBe(true);
+  expect(completeAuthNavigation(router, hasNavigatedRef)).toBe(false);
+  expect(calls).toEqual([['dismissTo', '/(tabs)/settings']]);
+
+  const fallbackCalls = [];
+  const fallbackRef = { current: false };
+  expect(
+    completeAuthNavigation(
+      { replace: (href) => fallbackCalls.push(['replace', href]) },
+      fallbackRef,
+    ),
+  ).toBe(true);
+  expect(fallbackCalls).toEqual([['replace', '/(tabs)/settings']]);
+});
+
+test('normalizeIncomingSystemPath sanitizes OAuth cookies and malformed URLs while keeping dev URLs intact', () => {
+  expect(
+    normalizeIncomingSystemPath({
+      path: 'mirelune:///settings?cookie=session_123&tab=account',
+      initial: false,
+    }),
+  ).toBe('/settings?tab=account');
+  expect(
+    normalizeIncomingSystemPath({
+      path: 'mirelune://settings?cookie=session_123',
+      initial: true,
+    }),
+  ).toBe('/settings');
+  expect(
+    normalizeIncomingSystemPath({
+      path: 'exp://192.168.1.5:8081/--/settings?cookie=abc',
+      initial: false,
+    }),
+  ).toBe('exp://192.168.1.5:8081/--/settings');
+  expect(
+    normalizeIncomingSystemPath({
+      path: 'exp+mirelune://expo-development-client/?url=http%3A%2F%2F192.168.1.5%3A8081',
+      initial: true,
+    }),
+  ).toBe('exp+mirelune://expo-development-client/?url=http%3A%2F%2F192.168.1.5%3A8081');
+  expect(normalizeIncomingSystemPath({ path: '', initial: true })).toBe('/');
+  expect(normalizeIncomingSystemPath({ path: 'unknown-scheme://foo/bar', initial: true })).toBe('/');
 });

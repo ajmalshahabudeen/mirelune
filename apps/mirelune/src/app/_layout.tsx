@@ -30,6 +30,10 @@ import { useUpdateStore } from '@/store/useUpdateStore';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
+export const unstable_settings = {
+  anchor: '(tabs)',
+};
+
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <View style={styles.errorRoot}>
