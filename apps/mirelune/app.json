@@ -91,6 +91,9 @@
         "expo-build-properties",
         {
           "android": {
+            "minSdkVersion": 24,
+            "targetSdkVersion": 36,
+            "compileSdkVersion": 36,
             "extraProguardRules": "# Room creates the WorkManager database by reflection before React Native starts.\n-keep class androidx.work.impl.WorkDatabase_Impl { void <init>(); }"
           }
         }
