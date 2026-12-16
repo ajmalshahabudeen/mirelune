@@ -21,6 +21,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccountTopCard } from '@/components/AccountTopCard';
 import { scanProgressEntrance } from '@/components/Motion';
+import { SyncAuthPromptModal } from '@/components/SyncAuthPromptModal';
 import { BottomTabInset, MiniPlayerHeight, Palette, formatBytes } from '@/constants/theme';
 import {
   canInstallApkInApp,
@@ -112,6 +113,7 @@ export default function SettingsScreen() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const router = useRouter();
   const authUser = useAuthStore((s) => s.user);
+  const authStatus = useAuthStore((s) => s.status);
   const discoverAdminServer = useAuthStore((s) => s.discoverAdminServer);
 
   const syncingLibrary = useSyncStore((s) => s.syncing);
@@ -132,6 +134,7 @@ export default function SettingsScreen() {
   const [publicDraft, setPublicDraft] = useState<string | null>(null);
   const [adminDraft, setAdminDraft] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [syncAuthModalVisible, setSyncAuthModalVisible] = useState(false);
 
   const portInput = portDraft ?? String(serverPort);
   const privateInput = privateDraft ?? privateServerUrl;
@@ -237,16 +240,13 @@ export default function SettingsScreen() {
   }
 
   async function handleManualSync() {
+    if (!authUser && authStatus === 'unauthenticated') {
+      setSyncAuthModalVisible(true);
+      return;
+    }
     const res = await syncLibraryNow({ reason: 'manual' });
     if (res.requiresAuth) {
-      Alert.alert(
-        'Sign in to sync',
-        'Your likes and playlists are saved on this device. Sign in to sync them with your server account across devices.',
-        [
-          { text: 'Not now', style: 'cancel' },
-          { text: 'Sign In', onPress: () => router.push('/auth') },
-        ],
-      );
+      setSyncAuthModalVisible(true);
     }
   }
 
@@ -893,6 +893,14 @@ export default function SettingsScreen() {
           </View>
         </View>
       </ScrollView>
+      <SyncAuthPromptModal
+        visible={syncAuthModalVisible}
+        onClose={() => setSyncAuthModalVisible(false)}
+        onSignIn={() => {
+          setSyncAuthModalVisible(false);
+          router.push('/auth');
+        }}
+      />
     </SafeAreaView>
   );
 }

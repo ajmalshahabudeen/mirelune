@@ -462,9 +462,9 @@ export async function syncLibraryNow(opts?: {
       }
 
       if (!auth.user) {
-        const msg = 'Sign in under Account to sync your likes and playlists across devices.';
+        const msg = 'Sign in to sync your likes and playlists across devices.';
         if (reason === 'manual') {
-          syncStore.setManualNotice(msg);
+          syncStore.setManualNotice(null);
           return { ok: false, requiresAuth: true, message: msg };
         }
         return { ok: false, skipped: true, requiresAuth: true, message: msg };
