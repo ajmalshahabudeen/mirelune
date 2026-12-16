@@ -90,7 +90,7 @@ interface UserRecord {
   createdAt: string;
 }
 
-type StatusFilter = "all" | "pending" | "approved";
+type StatusFilter = "all" | "pending" | "app" | "approved";
 
 const columnHelper = createColumnHelper<DataTableFeatures, UserRecord>();
 
@@ -261,7 +261,10 @@ export function UsersManager() {
 
   const filteredByStatus = useMemo(() => {
     if (statusFilter === "pending") {
-      return users.filter((u) => u.banned || u.role !== "admin");
+      return users.filter((u) => u.banned);
+    }
+    if (statusFilter === "app") {
+      return users.filter((u) => !u.banned && u.role !== "admin");
     }
     if (statusFilter === "approved") {
       return users.filter((u) => !u.banned && u.role === "admin");
@@ -349,7 +352,8 @@ export function UsersManager() {
           ),
         }),
         columnHelper.accessor(
-          (row) => (row.banned || row.role !== "admin" ? "pending" : "approved"),
+          (row) =>
+            row.banned ? "pending" : row.role === "admin" ? "approved" : "app",
           {
             id: "status",
             sortFn: "alphanumeric",
@@ -358,12 +362,17 @@ export function UsersManager() {
             ),
             cell: ({ row }) => {
               const u = row.original;
-              const isPending = u.banned || u.role !== "admin";
-              return (
-                <Badge variant={isPending ? "secondary" : "default"}>
-                  {isPending ? u.banReason || "Pending Approval" : "Approved Admin"}
-                </Badge>
-              );
+              if (u.banned) {
+                return (
+                  <Badge variant="secondary">
+                    {u.banReason || "Pending Approval"}
+                  </Badge>
+                );
+              }
+              if (u.role === "admin") {
+                return <Badge variant="default">Approved Admin</Badge>;
+              }
+              return <Badge variant="outline">App User</Badge>;
             },
           },
         ),
@@ -399,12 +408,13 @@ export function UsersManager() {
           cell: ({ row }) => {
             const u = row.original;
             const isSelf = u.id === currentUserId;
-            const isPending = u.banned || u.role !== "admin";
+            const isBanned = u.banned;
+            const isAppUser = !u.banned && u.role !== "admin";
             const busy = busyId === u.id;
 
             return (
               <div className="inline-flex items-center justify-end gap-1.5">
-                {isPending ? (
+                {isBanned ? (
                   <Button
                     type="button"
                     size="xs"
@@ -438,19 +448,20 @@ export function UsersManager() {
                         Copy email address
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
-                      {isPending ? (
+                      {isBanned || isAppUser ? (
                         <DropdownMenuItem
                           onAction={() => runUserAction("approve", u.id)}
                         >
                           <CheckCircleIcon />
-                          Approve &amp; Grant Admin
+                          {isAppUser ? "Grant Admin Access" : "Approve & Grant Admin"}
                         </DropdownMenuItem>
-                      ) : !isSelf ? (
+                      ) : null}
+                      {!isSelf && !isBanned ? (
                         <DropdownMenuItem
                           onAction={() => runUserAction("revoke", u.id)}
                         >
                           <WarningIcon />
-                          Revoke Admin Access
+                          {isAppUser ? "Suspend App Access" : "Revoke Admin Access"}
                         </DropdownMenuItem>
                       ) : null}
                       {!isSelf ? (
@@ -522,8 +533,9 @@ export function UsersManager() {
     }
   }
 
-  const pendingCount = users.filter((u) => u.banned || u.role !== "admin").length;
-  const approvedCount = users.length - pendingCount;
+  const pendingCount = users.filter((u) => u.banned).length;
+  const appUserCount = users.filter((u) => !u.banned && u.role !== "admin").length;
+  const approvedCount = users.filter((u) => !u.banned && u.role === "admin").length;
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 text-foreground">
@@ -613,7 +625,7 @@ export function UsersManager() {
         </DialogTrigger>
       </header>
 
-      <section className="grid gap-4 sm:grid-cols-3">
+      <section className="grid gap-4 sm:grid-cols-4">
         <Card size="sm">
           <CardHeader>
             <CardTitle className="flex items-center justify-between text-sm text-muted-foreground">
@@ -633,6 +645,17 @@ export function UsersManager() {
             </CardTitle>
             <CardDescription className="text-2xl font-semibold text-foreground tabular-nums">
               {approvedCount}
+            </CardDescription>
+          </CardHeader>
+        </Card>
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between text-sm text-muted-foreground">
+              <span>App Users</span>
+              <UsersIcon className="size-4 text-primary" />
+            </CardTitle>
+            <CardDescription className="text-2xl font-semibold text-foreground tabular-nums">
+              {appUserCount}
             </CardDescription>
           </CardHeader>
         </Card>
@@ -716,8 +739,9 @@ export function UsersManager() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem id="all">{`All Statuses (${users.length})`}</SelectItem>
-                        <SelectItem id="pending">{`Pending Approval (${pendingCount})`}</SelectItem>
                         <SelectItem id="approved">{`Approved Admins (${approvedCount})`}</SelectItem>
+                        <SelectItem id="app">{`App Users (${appUserCount})`}</SelectItem>
+                        <SelectItem id="pending">{`Pending Approval (${pendingCount})`}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

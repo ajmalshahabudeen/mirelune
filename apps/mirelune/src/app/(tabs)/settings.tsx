@@ -19,6 +19,7 @@ import {
 import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AccountTopCard } from '@/components/AccountTopCard';
 import { scanProgressEntrance } from '@/components/Motion';
 import { BottomTabInset, MiniPlayerHeight, Palette, formatBytes } from '@/constants/theme';
 import {
@@ -33,6 +34,7 @@ import {
 } from '@/services/backgroundTasks';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { canSaveOffline, pickOfflineFolder, type OfflineFolder } from '@/services/offline-songs';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -46,6 +48,7 @@ export default function SettingsScreen() {
   const serverPort = useSettingsStore((s) => s.serverPort);
   const privateServerUrl = useSettingsStore((s) => s.privateServerUrl);
   const publicServerUrl = useSettingsStore((s) => s.publicServerUrl);
+  const adminServerUrl = useSettingsStore((s) => s.adminServerUrl);
   const connectionPreference = useSettingsStore((s) => s.connectionPreference);
   const autoScanLanOnOpen = useSettingsStore((s) => s.autoScanLanOnOpen);
   const backgroundSyncEnabled = useSettingsStore((s) => s.backgroundSyncEnabled);
@@ -105,6 +108,7 @@ export default function SettingsScreen() {
   const openUpdateModal = useUpdateStore((s) => s.openModal);
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const discoverAdminServer = useAuthStore((s) => s.discoverAdminServer);
 
   const [portDraft, setPortDraft] = useState<string | null>(null);
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
@@ -112,11 +116,13 @@ export default function SettingsScreen() {
   const downloadsLabel = Platform.OS === 'ios' ? 'Files / Mirelune / Downloads' : 'Downloads';
   const [privateDraft, setPrivateDraft] = useState<string | null>(null);
   const [publicDraft, setPublicDraft] = useState<string | null>(null);
+  const [adminDraft, setAdminDraft] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const portInput = portDraft ?? String(serverPort);
   const privateInput = privateDraft ?? privateServerUrl;
   const publicInput = publicDraft ?? publicServerUrl;
+  const adminInput = adminDraft ?? adminServerUrl;
 
   useEffect(() => {
     void refreshBatteryDiagnostics();
@@ -182,6 +188,18 @@ export default function SettingsScreen() {
     );
   }
 
+  async function handleSaveAdmin() {
+    const resolved = await discoverAdminServer({ customUrl: adminInput, saveUrl: true });
+    setAdminDraft(null);
+    setFeedback(
+      resolved
+        ? `Admin Auth backend connected at ${resolved}.`
+        : adminInput.trim()
+          ? 'Admin URL saved, but /api/health did not respond yet.'
+          : 'Cleared custom Admin Auth URL (using auto-discovery).',
+    );
+  }
+
   async function handleLanRadar() {
     commitPort();
     setFeedback(null);
@@ -201,6 +219,11 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomPad }]}>
         <View style={styles.pageHeader}>
           <Text style={styles.pageTitle}>Settings</Text>
+        </View>
+
+        <AccountTopCard />
+
+        <View style={styles.pageHeader}>
           <View style={styles.musicActions}>
             <Link href="/upload" asChild>
               <Pressable accessibilityLabel="Upload songs" style={styles.uploadButton}>
@@ -216,7 +239,7 @@ export default function SettingsScreen() {
             </Link>
           </View>
           <Text style={styles.pageSub}>
-            Zero-auth local LAN discovery, public remote URL, offline scanner & battery tuning
+            Local LAN discovery, public remote URL, optional account, offline scanner & battery tuning
           </Text>
         </View>
 
@@ -383,6 +406,27 @@ export default function SettingsScreen() {
               />
               <Pressable
                 onPress={() => void handleSavePublic()}
+                style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.secondaryBtnText}>Save</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Admin Auth URL (optional override)</Text>
+            <View style={styles.inlineRow}>
+              <TextInput
+                value={adminInput}
+                onChangeText={setAdminDraft}
+                placeholder="Auto from server (:38466) or https://..."
+                placeholderTextColor={Palette.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={[styles.input, styles.flexOne]}
+              />
+              <Pressable
+                onPress={() => void handleSaveAdmin()}
                 style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
               >
                 <Text style={styles.secondaryBtnText}>Save</Text>

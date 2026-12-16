@@ -3,6 +3,10 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import {
+  DEFAULT_ADMIN_PORT,
+  normalizeAdminServerUrl,
+} from '@/services/admin-urls';
+import {
   DEFAULT_SERVER_PORT,
   normalizeLanServerUrl,
   normalizePublicServerUrl,
@@ -13,8 +17,10 @@ import type { ConnectionPreference } from '@/types/music';
 export interface SettingsState {
   hasHydrated: boolean;
   serverPort: number;
+  adminPort: number;
   privateServerUrl: string;
   publicServerUrl: string;
+  adminServerUrl: string;
   connectionPreference: ConnectionPreference;
   autoScanLanOnOpen: boolean;
   backgroundSyncEnabled: boolean;
@@ -29,8 +35,10 @@ export interface SettingsState {
 
   setHasHydrated: (hydrated: boolean) => void;
   setServerPort: (port: number) => void;
+  setAdminPort: (port: number) => void;
   setPrivateServerUrl: (url: string) => void;
   setPublicServerUrl: (url: string) => void;
+  setAdminServerUrl: (url: string) => void;
   setConnectionPreference: (pref: ConnectionPreference) => void;
   setAutoScanLanOnOpen: (enabled: boolean) => void;
   setBackgroundSyncEnabled: (enabled: boolean) => void;
@@ -47,8 +55,10 @@ export const useSettingsStore = create<SettingsState>()(
     (set, get) => ({
       hasHydrated: false,
       serverPort: DEFAULT_SERVER_PORT,
+      adminPort: DEFAULT_ADMIN_PORT,
       privateServerUrl: '',
       publicServerUrl: '',
+      adminServerUrl: '',
       connectionPreference: 'auto',
       autoScanLanOnOpen: true,
       backgroundSyncEnabled: true,
@@ -66,10 +76,16 @@ export const useSettingsStore = create<SettingsState>()(
         const clamped = Number.isFinite(port) && port > 0 && port <= 65535 ? Math.floor(port) : DEFAULT_SERVER_PORT;
         set({ serverPort: clamped });
       },
+      setAdminPort: (port) => {
+        const clamped = Number.isFinite(port) && port > 0 && port <= 65535 ? Math.floor(port) : DEFAULT_ADMIN_PORT;
+        set({ adminPort: clamped });
+      },
       setPrivateServerUrl: (url) =>
         set({ privateServerUrl: normalizeLanServerUrl(url, get().serverPort) }),
       setPublicServerUrl: (url) =>
         set({ publicServerUrl: normalizePublicServerUrl(url) }),
+      setAdminServerUrl: (url) =>
+        set({ adminServerUrl: url.trim() ? normalizeAdminServerUrl(url, get().adminPort) : '' }),
       setConnectionPreference: (connectionPreference) => set({ connectionPreference }),
       setAutoScanLanOnOpen: (autoScanLanOnOpen) => set({ autoScanLanOnOpen }),
       setBackgroundSyncEnabled: (backgroundSyncEnabled) => set({ backgroundSyncEnabled }),
@@ -91,8 +107,10 @@ export const useSettingsStore = create<SettingsState>()(
       }),
       partialize: (state) => ({
         serverPort: state.serverPort,
+        adminPort: state.adminPort,
         privateServerUrl: state.privateServerUrl,
         publicServerUrl: state.publicServerUrl,
+        adminServerUrl: state.adminServerUrl,
         connectionPreference: state.connectionPreference,
         autoScanLanOnOpen: state.autoScanLanOnOpen,
         backgroundSyncEnabled: state.backgroundSyncEnabled,

@@ -17,6 +17,7 @@
     "typescript": "^5"
   },
   "dependencies": {
+    "@better-auth/expo": "^1.7.30",
     "@better-auth/passkey": "^1.7.5",
     "@workspace/db": "workspace:*",
     "@workspace/mail": "workspace:*",

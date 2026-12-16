@@ -21,6 +21,7 @@ import {
 } from '@/services/backgroundTasks';
 import { subscribeToMediaLibraryChanges } from '@/services/localScanner';
 import { mobileRealtimeSync } from '@/services/realtime';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -109,12 +110,23 @@ export default function RootLayout() {
       }, 1200);
     }
 
+    let authTimer: ReturnType<typeof setTimeout> | null = null;
+    authTimer = setTimeout(() => {
+      void useAuthStore
+        .getState()
+        .refreshSession()
+        .catch(() => {});
+    }, 550);
+
     return () => {
       if (scanTimer) {
         clearTimeout(scanTimer);
       }
       if (updateTimer) {
         clearTimeout(updateTimer);
+      }
+      if (authTimer) {
+        clearTimeout(authTimer);
       }
     };
   }, [autoScanLanOnOpen, hasHydrated]);
@@ -130,6 +142,10 @@ export default function RootLayout() {
         void useLibraryStore
           .getState()
           .syncServerTracks()
+          .catch(() => {});
+        void useAuthStore
+          .getState()
+          .refreshSession()
           .catch(() => {});
         mobileRealtimeSync.connect(activeUrl);
       } else {
@@ -236,6 +252,18 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="upload" options={{ headerShown: false }} />
           <Stack.Screen name="download" options={{ headerShown: false }} />
+          <Stack.Screen
+            name="auth/index"
+            options={{ headerShown: false, animation: 'slide_from_bottom' }}
+          />
+          <Stack.Screen
+            name="auth/login"
+            options={{ headerShown: false, animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="auth/register"
+            options={{ headerShown: false, animation: 'slide_from_right' }}
+          />
           <Stack.Screen
             name="player"
             options={{

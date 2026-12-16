@@ -1,8 +1,15 @@
 import { prisma } from "@workspace/db";
 import { sendEmail } from "@workspace/mail";
+import { expo } from "@better-auth/expo";
+import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { APIError } from "better-auth/api";
+import {
+  APIError,
+  addOAuthServerContext,
+  createAuthMiddleware,
+  getOAuthState,
+} from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import {
   admin,
@@ -13,7 +20,6 @@ import {
   twoFactor,
   username,
 } from "better-auth/plugins";
-import { passkey } from "@better-auth/passkey";
 
 const hasGoogleOAuth =
   Boolean(process.env.GOOGLE_CLIENT_ID?.trim()) &&
@@ -21,7 +27,15 @@ const hasGoogleOAuth =
 
 const adminPort = process.env.PORT || process.env.ADMIN_PORT || "38466";
 const adminUrl = process.env.BETTER_AUTH_URL?.trim();
-const trustedOrigins = [
+
+const rfc1918LanHosts = [
+  `10.*.*.*:${adminPort}`,
+  `192.168.*.*:${adminPort}`,
+  ...Array.from({ length: 16 }, (_, idx) => `172.${16 + idx}.*.*:${adminPort}`),
+  `*.local:${adminPort}`,
+];
+
+const webTrustedOrigins = [
   `http://localhost:${adminPort}`,
   `http://127.0.0.1:${adminPort}`,
   "http://*.kiri.local",
@@ -29,10 +43,65 @@ const trustedOrigins = [
   ...(adminUrl ? [new URL(adminUrl).origin] : []),
 ];
 
+const lanTrustedOrigins = rfc1918LanHosts.map((host) => `http://${host}`);
+
+const mobileTrustedOrigins = [
+  "mirelune://",
+  "mirelune://**",
+  "exp://",
+  "exp://**",
+  "exps://**",
+  "http://localhost:8081",
+  "http://127.0.0.1:8081",
+];
+
+const trustedOrigins = [
+  ...webTrustedOrigins,
+  ...lanTrustedOrigins,
+  ...mobileTrustedOrigins,
+];
+
+const allowedHosts = [
+  ...new Set([
+    ...webTrustedOrigins.map((origin) => new URL(origin).host),
+    `*.kiri.local:${adminPort}`,
+    ...rfc1918LanHosts,
+  ]),
+];
+
+function hasMobileHeaders(headers?: Headers | null): boolean {
+  if (!headers) return false;
+  if (headers.get("x-mirelune-client") === "mobile") {
+    return true;
+  }
+  const expoOrigin = headers.get("expo-origin")?.trim().toLowerCase() ?? "";
+  return (
+    expoOrigin.startsWith("mirelune://") ||
+    expoOrigin.startsWith("exp://") ||
+    expoOrigin.startsWith("exps://")
+  );
+}
+
+async function isMobileAuthContext(
+  ctx?: { headers?: Headers | null } | null,
+): Promise<boolean> {
+  if (hasMobileHeaders(ctx?.headers)) {
+    return true;
+  }
+  try {
+    const oauthState = await getOAuthState<{
+      serverContext?: { clientApp?: string };
+    }>();
+    return oauthState?.serverContext?.clientApp === "mirelune-mobile";
+  } catch {
+    return false;
+  }
+}
+
 export const auth = betterAuth({
   appName: "Mirelune",
   baseURL: {
-    allowedHosts: [...new Set(trustedOrigins.map((origin) => new URL(origin).host))],
+    allowedHosts,
   },
   advanced: { trustedProxyHeaders: true },
   secret: process.env.BETTER_AUTH_SECRET,
@@ -42,7 +111,7 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
-    // Keep autoSignIn off so subsequent non-first sign-ups stay pending admin approval.
+    // Keep autoSignIn off so subsequent non-first admin web sign-ups stay pending approval.
     autoSignIn: false,
   },
   ...(hasGoogleOAuth
@@ -55,10 +124,32 @@ export const auth = betterAuth({
         },
       }
     : {}),
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/sign-in/social" && hasMobileHeaders(ctx.headers)) {
+        await addOAuthServerContext({ clientApp: "mirelune-mobile" });
+      }
+    }),
+  },
   databaseHooks: {
     user: {
       create: {
         before: async (user, ctx) => {
+          if (ctx?.path?.startsWith("/admin/")) {
+            return { data: user };
+          }
+
+          if (await isMobileAuthContext(ctx)) {
+            return {
+              data: {
+                ...user,
+                role: "user",
+                banned: false,
+                banReason: null,
+              },
+            };
+          }
+
           const existingUsers = await prisma.user.count();
           if (existingUsers === 0) {
             return {
@@ -70,10 +161,6 @@ export const auth = betterAuth({
                 emailVerified: true,
               },
             };
-          }
-
-          if (ctx?.path?.startsWith("/admin/")) {
-            return { data: user };
           }
 
           return {
@@ -89,7 +176,7 @@ export const auth = betterAuth({
     },
     session: {
       create: {
-        before: async (session) => {
+        before: async (session, ctx) => {
           const dbUser = await prisma.user.findUnique({
             where: { id: session.userId },
             select: { role: true, banned: true, banReason: true },
@@ -106,7 +193,8 @@ export const auth = betterAuth({
                 "Your account is pending administrator approval.",
             });
           }
-          if (dbUser.role !== "admin") {
+          const isMobile = await isMobileAuthContext(ctx);
+          if (!isMobile && dbUser.role !== "admin") {
             throw new APIError("FORBIDDEN", {
               message:
                 "Administrator role is required to access Mirelune Admin.",
@@ -117,6 +205,7 @@ export const auth = betterAuth({
     },
   },
   plugins: [
+    expo(),
     admin({
       defaultRole: "user",
       adminRoles: ["admin"],

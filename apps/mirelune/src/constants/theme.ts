@@ -29,6 +29,30 @@ export const Palette = {
   tabBar: 'rgba(10, 11, 15, 0.94)',
 } as const;
 
+/** Exact dark-mode OKLCH equivalents from apps/admin (@workspace/ui globals.css) */
+export const AdminAuthColors = {
+  background: '#090b0c',
+  card: '#161b1d',
+  cardInner: '#101315',
+  foreground: '#f9fbfb',
+  primary: '#ca3500',
+  primaryDark: '#9f2d00',
+  primaryBright: '#ff6900',
+  primarySoft: 'rgba(202, 53, 0, 0.14)',
+  primaryBorder: 'rgba(202, 53, 0, 0.35)',
+  primaryForeground: '#fff7ed',
+  secondary: '#27272a',
+  secondaryForeground: '#fafafa',
+  muted: '#1d2326',
+  mutedForeground: '#9ca8ab',
+  destructive: '#ff6467',
+  destructiveBg: 'rgba(255, 100, 103, 0.10)',
+  destructiveBorder: 'rgba(255, 100, 103, 0.32)',
+  border: 'rgba(255, 255, 255, 0.10)',
+  inputBorder: 'rgba(255, 255, 255, 0.15)',
+  inputFocusBorder: '#ca3500',
+} as const;
+
 export const Colors = {
   light: {
     text: Palette.text,
