@@ -33,6 +33,8 @@ model User {
   members          Member[]
   invitations      Invitation[]
   twofactors       TwoFactor[]
+  likedTracks      UserLikedTrack[]
+  syncedPlaylists  SyncedPlaylist[]
 
   @@unique([email])
   @@unique([username])
@@ -285,4 +287,90 @@ model StorageSetting {
   updated_at        DateTime @updatedAt @db.Timestamptz(6)
 
   @@map("storage_settings")
+}
+
+model UserLikedTrack {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  canonicalKey    String
+  serverTrackId   Int?
+  clientTrackId   String
+  source          String    @default("server") @db.VarChar(16)
+  title           String    @db.Text
+  artist          String    @default("Unknown Artist") @db.Text
+  album           String    @default("Mirelune") @db.Text
+  albumArtist     String?   @db.Text
+  genre           String?   @db.VarChar(128)
+  trackNumber     Int?
+  durationSeconds Float?
+  extension       String    @default("") @db.VarChar(16)
+  bitrate         Int?
+  sampleRate      Int?
+  sizeBytes       BigInt?
+  storageBackend  String?   @db.VarChar(16)
+  driveKey        String?   @db.VarChar(32)
+  s3Bucket        String?   @db.VarChar(255)
+  s3Key           String?   @db.Text
+  filePath        String?   @db.Text
+  fileName        String?   @db.Text
+  likedAt         DateTime  @db.Timestamptz(6)
+  updatedAt       DateTime  @db.Timestamptz(6)
+  deletedAt       DateTime? @db.Timestamptz(6)
+
+  @@unique([userId, canonicalKey])
+  @@index([userId, deletedAt, likedAt])
+  @@index([serverTrackId])
+  @@map("user_liked_tracks")
+}
+
+model SyncedPlaylist {
+  id          String                @id
+  userId      String
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String                @db.Text
+  description String?               @db.Text
+  createdAt   DateTime              @db.Timestamptz(6)
+  updatedAt   DateTime              @db.Timestamptz(6)
+  deletedAt   DateTime?             @db.Timestamptz(6)
+  items       SyncedPlaylistTrack[]
+
+  @@index([userId, deletedAt, updatedAt])
+  @@map("user_playlists")
+}
+
+model SyncedPlaylistTrack {
+  id              String         @id @default(cuid())
+  playlistId      String
+  playlist        SyncedPlaylist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  canonicalKey    String
+  position        Int            @default(0)
+  serverTrackId   Int?
+  clientTrackId   String
+  source          String         @default("server") @db.VarChar(16)
+  title           String         @db.Text
+  artist          String         @default("Unknown Artist") @db.Text
+  album           String         @default("Mirelune") @db.Text
+  albumArtist     String?        @db.Text
+  genre           String?        @db.VarChar(128)
+  trackNumber     Int?
+  durationSeconds Float?
+  extension       String         @default("") @db.VarChar(16)
+  bitrate         Int?
+  sampleRate      Int?
+  sizeBytes       BigInt?
+  storageBackend  String?        @db.VarChar(16)
+  driveKey        String?        @db.VarChar(32)
+  s3Bucket        String?        @db.VarChar(255)
+  s3Key           String?        @db.Text
+  filePath        String?        @db.Text
+  fileName        String?        @db.Text
+  addedAt         DateTime       @db.Timestamptz(6)
+  updatedAt       DateTime       @db.Timestamptz(6)
+  deletedAt       DateTime?      @db.Timestamptz(6)
+
+  @@unique([playlistId, canonicalKey])
+  @@index([playlistId, deletedAt, position])
+  @@index([serverTrackId])
+  @@map("user_playlist_tracks")
 }

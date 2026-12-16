@@ -12,6 +12,8 @@ import {
 import * as TaskManager from 'expo-task-manager';
 import { Linking, Platform } from 'react-native';
 
+import { initializeLibrarySync, syncLibraryNow } from '@/services/library-sync';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -56,6 +58,7 @@ if (!TaskManager.isTaskDefined(MIRELUNE_BACKGROUND_SYNC_TASK)) {
         }
       }
 
+      initializeLibrarySync();
       const library = useLibraryStore.getState();
       await library.checkLocalPermissionAndScan();
 
@@ -63,6 +66,9 @@ if (!TaskManager.isTaskDefined(MIRELUNE_BACKGROUND_SYNC_TASK)) {
       const connectedUrl = await connection.connectAndScan();
       if (connectedUrl) {
         await library.syncServerTracks();
+      }
+      if (useAuthStore.getState().user) {
+        await syncLibraryNow({ reason: 'startup' });
       }
 
       return BackgroundTask.BackgroundTaskResult.Success;

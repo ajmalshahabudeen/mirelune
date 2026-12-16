@@ -266,6 +266,8 @@ class RealtimeHub:
                             event_type = "tracks.purged" if op == "TRUNCATE" else "tracks.db_changed"
                         elif table == "scan_jobs":
                             event_type = "scan.db_changed"
+                        elif table == "user_library":
+                            event_type = "library.user_updated"
 
                         await self.broadcast(
                             {

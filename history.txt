@@ -248,3 +248,19 @@
 - Removed Reanimated entrance/focus/press animations from auth forms and cards (`src/components/AuthShell.tsx`, `src/components/AuthFormControls.tsx`, `src/components/AccountTopCard.tsx`, `src/app/auth/index.tsx`, `src/app/auth/login.tsx`, `src/app/auth/register.tsx`) while keeping `UserBlobatar` intact.
 - Removed the descriptive `pageSub` paragraph underneath the Upload and Download buttons in `src/app/(tabs)/settings.tsx` and updated `src/docs.md`.
 - Replaced personal-name placeholder values (`"Ajmal"` / `"ajmal"`) with generic placeholders (`"Alex Rivera"` / `"alex"`) across `apps/mirelune/src/app/auth/register.tsx`, `apps/mirelune/tests/auth.test.js`, `apps/admin/components/auth/register-form.tsx`, and `apps/admin/components/users-manager.tsx`.
+
+### Intelligent Cross-Device Likes & Playlists Sync (`packages/db`, `apps/admin`, `apps/mirelune`)
+- **Database Schema (`packages/db/prisma/schema.prisma`)**:
+  - Added `UserLikedTrack` (`user_liked_tracks`), `SyncedPlaylist` (`user_playlists`), and `SyncedPlaylistTrack` (`user_playlist_tracks`) linked to `User` (`onDelete: Cascade`), storing soft-delete tombstones (`deletedAt`), timestamps (`updatedAt`/`likedAt`/`addedAt`), playlist item `position`, soft nullable `serverTrackId` (surviving `POST /api/tracks/purge`), and canonical track metadata snapshots (`canonicalKey`, `s3Key`, `filePath`, `fileName`, `title`, `artist`, `durationSeconds`).
+  - Regenerated `@workspace/db` Prisma 7 client and pushed schema to PostgreSQL (`127.0.0.1:5067`).
+- **Server Sync & Realtime API (`apps/admin`)**:
+  - Updated `apps/admin/lib/auth-dal.ts` with `getCurrentUserSession()` (allowing any non-banned authenticated listener account) alongside `getCurrentAdminSession()`.
+  - Extracted shared CORS utilities into `apps/admin/lib/cors.ts` (reused by `/api/auth/[...all]` and `/api/library/sync`).
+  - Built `apps/admin/lib/library-sync.ts` and `apps/admin/app/api/library/sync/route.ts` (`GET`/`POST`/`OPTIONS`): LWW conflict resolution, tombstone deletion propagation, pre-login same-name playlist deduplication (`remapPlaylistIds`), cross-source track matching & automatic `serverTrackId` self-healing after server re-indexes, concurrent playlist edit ordering preservation, and `pg_notify('mirelune_db_changes', ...)` realtime notifications (`table: "user_library"`).
+  - Updated `apps/admin/backend/app/realtime.py` to broadcast `library.user_updated` over `WS /ws?client=mobile` for non-echo cross-device instant sync.
+- **Intelligent Mobile Auth-Aware Sync & Settings UI (`apps/mirelune`)**:
+  - Created `src/services/library-sync-bridge.ts`, `src/services/library-sync-logic.ts`, `src/services/library-sync.ts`, and `src/store/useSyncStore.ts` (`mirelune-sync-v1`), wiring `useLibraryStore`, `usePlaylistStore`, `useAuthStore`, `services/realtime.ts`, `services/backgroundTasks.ts`, and `src/app/_layout.tsx`:
+    - Checks authentication on every like and playlist mutation: if signed in, saves to both device and server (`/api/library/sync`); if signed out, saves to device only and stages changes to sync automatically upon sign-in.
+    - Automatically pulls server likes & playlists to new devices on login, startup, resume, reconnect, background sync, or WebSocket events, matches cross-device local files by metadata (`meta:`) or upgrades unresolved `sync:` items cleanly after device/server scans, and isolates synced items cleanly across account switches.
+  - Added the **Sync** icon button (`sync-outline` with live spinner & pending edits indicator badge) next to **Download music online** below `<AccountTopCard />` in `src/app/(tabs)/settings.tsx`, plus auth-aware sync status text in `src/app/(tabs)/library.tsx`.
+  - Updated `apps/mirelune/docs.md`, `apps/mirelune/src/docs.md`, `packages/db/docs.md`, `apps/admin/docs.md`, and `apps/admin/backend/docs.md`, and added `apps/mirelune/tests/library-sync.test.js`.

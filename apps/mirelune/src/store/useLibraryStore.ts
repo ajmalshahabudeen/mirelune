@@ -24,6 +24,11 @@ import {
   requestLocalAudioPermission,
   scanDeviceAudioInBackground,
 } from '@/services/localScanner';
+import {
+  notifyCatalogUpdated,
+  notifyLikeMutation,
+  type LikeMutationEvent,
+} from '@/services/library-sync-bridge';
 import { changedStorage } from '@/store/changed-storage';
 import { usePlaylistStore } from '@/store/playlist-store';
 import { useConnectionStore } from '@/store/useConnectionStore';
@@ -65,6 +70,7 @@ export interface LibraryState extends ReturnType<typeof indexDeviceTracks> {
 
   toggleFavorite: (trackOrId: Track | string) => void;
   likeTracks: (songs: Track[]) => void;
+  applySyncedFavorites: (favoriteIds: string[], favoriteTracks: Record<string, Track>) => void;
   forgetDeleted: (songs: Track[]) => void;
   recordPlay: (trackId: string) => void;
   addSearchHistory: (query: string) => void;
@@ -192,6 +198,7 @@ export const useLibraryStore = create<LibraryState>()(
               localScannedCount: tracks.length,
               lastLocalScanAt: Date.now(),
             });
+            notifyCatalogUpdated();
           } catch (error) {
             if (revision !== localScanRevision) return;
             set({
@@ -259,6 +266,7 @@ export const useLibraryStore = create<LibraryState>()(
                 lastServerSyncAt: Date.now(),
               };
             });
+            notifyCatalogUpdated();
           } catch (error) {
             if (get().serverUrl === activeUrl) void useConnectionStore.getState().checkServer();
             set({
@@ -299,46 +307,72 @@ export const useLibraryStore = create<LibraryState>()(
         return page.tracks.map((item) => mapServerTrack(item, activeUrl));
       },
 
-      likeTracks: (songs) => set((state) => {
-        const liked = new Set(state.favoriteIds.map((id) => state.offlineCopies.get(id)?.id ?? id));
-        const added: string[] = [];
-        const favoriteTracks = { ...state.favoriteTracks };
-        for (const song of songs) {
-          if (liked.has(song.id) || !isTrackVisible(song, state)) continue;
-          liked.add(song.id);
-          added.push(song.id);
-          favoriteTracks[song.id] = song;
+      likeTracks: (songs) => {
+        const addedTracks: Track[] = [];
+        set((state) => {
+          const liked = new Set(state.favoriteIds.map((id) => state.offlineCopies.get(id)?.id ?? id));
+          const added: string[] = [];
+          const favoriteTracks = { ...state.favoriteTracks };
+          for (const song of songs) {
+            if (liked.has(song.id) || !isTrackVisible(song, state)) continue;
+            liked.add(song.id);
+            added.push(song.id);
+            favoriteTracks[song.id] = song;
+            addedTracks.push(song);
+          }
+          if (!added.length) return state;
+          return { favoriteIds: [...added, ...state.favoriteIds], favoriteTracks };
+        });
+        if (addedTracks.length) {
+          notifyLikeMutation({ added: addedTracks, removed: [] });
         }
-        return { favoriteIds: [...added, ...state.favoriteIds], favoriteTracks };
-      }),
+      },
 
-      forgetDeleted: (songs) => set((state) => {
-        const ids = new Set(songs.map((track) => track.id));
-        const removedFiles = new Set(songs.map((track) => track.scanUri ?? track.uri));
-        const offlineTracks = { ...state.offlineTracks };
-        const hiddenServerIds = { ...state.hiddenServerIds };
-        const favoriteTracks = { ...state.favoriteTracks };
-        for (const track of songs) {
-          if (track.source === 'server') hiddenServerIds[track.id] = true;
-          delete favoriteTracks[track.id];
-        }
-        for (const [key, copy] of Object.entries(offlineTracks)) {
-          if (ids.has(copy.id)) delete offlineTracks[key];
-        }
-        deletionRevision++;
-        const deviceTracks = state.deviceTracks.filter((t) => !ids.has(t.id) && !removedFiles.has(t.uri));
-        const serverTracks = state.serverTracks.filter((t) => !ids.has(t.id));
-        return {
-          ...indexDeviceTracks(deviceTracks, state.disabledDeviceFolders, state.songFilters, offlineTracks),
-          hiddenServerIds, favoriteTracks,
-          favoriteIds: state.favoriteIds.filter((id) => !ids.has(id)),
-          recentTrackIds: state.recentTrackIds.filter((id) => !ids.has(id)),
-          serverTracks,
-          serverTotal: Math.max(0, state.serverTotal - (state.serverTracks.length - serverTracks.length)),
-        };
-      }),
+      applySyncedFavorites: (favoriteIds, favoriteTracks) =>
+        set({ favoriteIds, favoriteTracks }),
 
-      toggleFavorite: (trackOrId) =>
+      forgetDeleted: (songs) => {
+        const removedServerLikes: { id: string; track?: Track }[] = [];
+        set((state) => {
+          const ids = new Set(songs.map((track) => track.id));
+          const removedFiles = new Set(songs.map((track) => track.scanUri ?? track.uri));
+          const offlineTracks = { ...state.offlineTracks };
+          const hiddenServerIds = { ...state.hiddenServerIds };
+          const favoriteTracks = { ...state.favoriteTracks };
+          for (const track of songs) {
+            if (track.source === 'server') {
+              hiddenServerIds[track.id] = true;
+              if (state.favoriteIds.includes(track.id)) {
+                removedServerLikes.push({
+                  id: track.id,
+                  track: state.favoriteTracks[track.id] ?? track,
+                });
+              }
+            }
+            delete favoriteTracks[track.id];
+          }
+          for (const [key, copy] of Object.entries(offlineTracks)) {
+            if (ids.has(copy.id)) delete offlineTracks[key];
+          }
+          deletionRevision++;
+          const deviceTracks = state.deviceTracks.filter((t) => !ids.has(t.id) && !removedFiles.has(t.uri));
+          const serverTracks = state.serverTracks.filter((t) => !ids.has(t.id));
+          return {
+            ...indexDeviceTracks(deviceTracks, state.disabledDeviceFolders, state.songFilters, offlineTracks),
+            hiddenServerIds, favoriteTracks,
+            favoriteIds: state.favoriteIds.filter((id) => !ids.has(id)),
+            recentTrackIds: state.recentTrackIds.filter((id) => !ids.has(id)),
+            serverTracks,
+            serverTotal: Math.max(0, state.serverTotal - (state.serverTracks.length - serverTracks.length)),
+          };
+        });
+        if (removedServerLikes.length) {
+          notifyLikeMutation({ added: [], removed: removedServerLikes });
+        }
+      },
+
+      toggleFavorite: (trackOrId) => {
+        let mutEvent: LikeMutationEvent | null = null;
         set((state) => {
           const trackId = typeof trackOrId === 'string' ? trackOrId : trackOrId.id;
           const matchingIds = state.favoriteIds.filter(
@@ -347,7 +381,17 @@ export const useLibraryStore = create<LibraryState>()(
           const nextFavoriteTracks = { ...state.favoriteTracks };
 
           if (matchingIds.length) {
-            for (const id of matchingIds) delete nextFavoriteTracks[id];
+            const removed: { id: string; track?: Track }[] = [];
+            for (const id of matchingIds) {
+              removed.push({
+                id,
+                track:
+                  state.favoriteTracks[id] ??
+                  (typeof trackOrId === 'object' ? trackOrId : undefined),
+              });
+              delete nextFavoriteTracks[id];
+            }
+            mutEvent = { added: [], removed };
             return {
               favoriteIds: state.favoriteIds.filter((id) => !matchingIds.includes(id)),
               favoriteTracks: nextFavoriteTracks,
@@ -364,11 +408,21 @@ export const useLibraryStore = create<LibraryState>()(
             nextFavoriteTracks[trackId] = resolved;
           }
 
+          mutEvent = {
+            added: resolved ? [resolved] : [],
+            addedIds: [trackId],
+            removed: [],
+          };
+
           return {
             favoriteIds: [trackId, ...state.favoriteIds],
             favoriteTracks: nextFavoriteTracks,
           };
-        }),
+        });
+        if (mutEvent) {
+          notifyLikeMutation(mutEvent);
+        }
+      },
 
       recordPlay: (trackId) =>
         set((state) => {

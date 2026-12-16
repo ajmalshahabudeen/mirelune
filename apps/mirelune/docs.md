@@ -54,7 +54,7 @@ In Library → Playlists, create a list or expand a saved list to rename it, rem
 
 Play All starts in order. Shuffle starts a random pass through the selected songs. Turning shuffle on midway keeps the current song and includes earlier songs you have not heard. Each playable song appears once per pass. Repeat All starts another pass and Repeat One switches shuffle off.
 
-Mobile builds need to include `expo-sqlite`. Rebuild existing native clients before running this version. Run `bun run test` (or `bun test --isolate tests`) in `apps/mirelune` for playlist and playback regression tests. The tests use storage and audio test doubles.
+Mobile builds need to include `expo-sqlite`. Rebuild existing native clients before running this version. Run `bun run test` (or `bun test --isolate tests`) in `apps/mirelune` for playlist, sync, auth, and playback regression tests. The tests use storage and audio test doubles.
 
 ## Android startup and release checks
 
@@ -77,7 +77,13 @@ Tapping **Login** opens a separate auth entry screen with **Login** and **Create
 - **Sign In**: username or email + password (including 2FA when enabled on an admin account) and Google OAuth via `@better-auth/expo` (`expo-secure-store` + `expo-web-browser`).
 - **Register**: full name, username (with live Blobatar preview), email, password, confirm password, and Google OAuth. Mobile registrations create standard active listener accounts (`role: "user"`, `banned: false`) that are blocked from signing into the Admin Web dashboard, while admins and standard users alike can sign into the mobile app.
 
-The mobile app discovers the Admin Better Auth server (`:38466` on LAN or the Admin HTTPS origin behind a reverse proxy) automatically from the connected music server or via the optional **Admin Auth URL** override in Settings and the Auth header.
+The mobile app discovers the Better Auth server (`:38466` on LAN or the server HTTPS origin behind a reverse proxy) automatically from the connected music server or via the optional **Auth Server URL** override in Settings and the Auth header.
+
+## Cross-device likes & playlists sync
+
+Likes and playlists save locally first on the device so playback and library curation always work offline and without an account. Whenever authenticated, every like/unlike and playlist action (create, rename, delete, add/remove tracks) saves on **both** the device and the Mirelune server (`/api/library/sync` backed by PostgreSQL `user_liked_tracks`, `user_playlists`, `user_playlist_tracks`). Unauthenticated edits remain on the device cleanly and automatically sync up to the server (merging with existing server items and deduplicating unlinked same-name playlists) once signed in.
+
+New devices automatically pull synced likes and playlists from the server on login, startup, foreground resume, network reconnect, or real-time WebSocket `library.user_updated` events, and resolve tracks across server IDs (`srv:`), purged/re-indexed server tracks, and cross-device local files (`meta:`) while keeping unrelated users' libraries isolated on account switches. A compact **Sync** icon button in **Settings** next to **Download music online** triggers immediate two-way synchronization and displays pending status when offline.
 
 ## Files & Folders
 

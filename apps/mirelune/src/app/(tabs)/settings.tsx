@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { isRunningInExpoGo } from 'expo';
 import { BatteryState } from 'expo-battery';
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -34,10 +34,12 @@ import {
 } from '@/services/backgroundTasks';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { canSaveOffline, pickOfflineFolder, type OfflineFolder } from '@/services/offline-songs';
+import { syncLibraryNow } from '@/services/library-sync';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { useSyncStore } from '@/store/useSyncStore';
 import { useSystemStore } from '@/store/useSystemStore';
 import { useUpdateStore } from '@/store/useUpdateStore';
 import type { ConnectionPreference } from '@/types/music';
@@ -108,7 +110,19 @@ export default function SettingsScreen() {
   const openUpdateModal = useUpdateStore((s) => s.openModal);
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const router = useRouter();
+  const authUser = useAuthStore((s) => s.user);
   const discoverAdminServer = useAuthStore((s) => s.discoverAdminServer);
+
+  const syncingLibrary = useSyncStore((s) => s.syncing);
+  const pendingLikes = useSyncStore((s) => s.pendingLikes);
+  const pendingPlaylists = useSyncStore((s) => s.pendingPlaylists);
+  const manualSyncNotice = useSyncStore((s) => s.manualNotice);
+  const syncError = useSyncStore((s) => s.lastSyncError);
+  const setManualSyncNotice = useSyncStore((s) => s.setManualNotice);
+
+  const pendingSyncCount =
+    Object.keys(pendingLikes).length + Object.keys(pendingPlaylists).length;
 
   const [portDraft, setPortDraft] = useState<string | null>(null);
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
@@ -127,6 +141,14 @@ export default function SettingsScreen() {
   useEffect(() => {
     void refreshBatteryDiagnostics();
   }, []);
+
+  useEffect(() => {
+    if (!manualSyncNotice || syncingLibrary) return;
+    const timer = setTimeout(() => {
+      setManualSyncNotice(null);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [manualSyncNotice, setManualSyncNotice, syncingLibrary]);
 
   const bottomPad = BottomTabInset + (currentTrack ? MiniPlayerHeight + 24 : 24);
   const batteryPct = batteryLevel >= 0 ? `${Math.round(batteryLevel * 100)}%` : 'N/A';
@@ -214,6 +236,20 @@ export default function SettingsScreen() {
     );
   }
 
+  async function handleManualSync() {
+    const res = await syncLibraryNow({ reason: 'manual' });
+    if (res.requiresAuth) {
+      Alert.alert(
+        'Sign in to sync',
+        'Your likes and playlists are saved on this device. Sign in to sync them with your server account across devices.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Sign In', onPress: () => router.push('/auth') },
+        ],
+      );
+    }
+  }
+
   return (
     <SafeAreaView edges={['top']} style={styles.container}>
       <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomPad }]}>
@@ -226,17 +262,58 @@ export default function SettingsScreen() {
         <View style={styles.musicActions}>
           <Link href="/upload" asChild>
             <Pressable accessibilityLabel="Upload songs" style={styles.uploadButton}>
-              <Ionicons name="cloud-upload-outline" size={18} color={Palette.primary} />
+              <Ionicons name="cloud-upload-outline" size={17} color={Palette.primary} />
               <Text style={styles.uploadLabel}>Upload songs</Text>
             </Pressable>
           </Link>
-          <Link href="/download" asChild>
-            <Pressable accessibilityLabel="Download music online" style={styles.uploadButton}>
-              <Ionicons name="cloud-download-outline" size={18} color={Palette.primary} />
-              <Text style={styles.uploadLabel}>Download music online</Text>
+          <View style={styles.downloadSyncPair}>
+            <Link href="/download" asChild>
+              <Pressable accessibilityLabel="Download music online" style={styles.uploadButton}>
+                <Ionicons name="cloud-download-outline" size={17} color={Palette.primary} />
+                <Text style={styles.uploadLabel}>Download music online</Text>
+              </Pressable>
+            </Link>
+            <Pressable
+              accessibilityLabel="Sync likes and playlists"
+              accessibilityRole="button"
+              accessibilityState={{ busy: syncingLibrary }}
+              disabled={syncingLibrary}
+              onPress={() => void handleManualSync()}
+              style={({ pressed }) => [
+                styles.syncIconButton,
+                pendingSyncCount > 0 && styles.syncIconButtonPending,
+                pressed && !syncingLibrary && styles.pressed,
+              ]}
+            >
+              {syncingLibrary ? (
+                <ActivityIndicator size="small" color={Palette.primary} />
+              ) : (
+                <Ionicons
+                  name="sync-outline"
+                  size={19}
+                  color={
+                    syncError
+                      ? Palette.danger
+                      : pendingSyncCount > 0
+                        ? Palette.amber
+                        : authUser
+                          ? Palette.primary
+                          : Palette.textSecondary
+                  }
+                />
+              )}
+              {!syncingLibrary && pendingSyncCount > 0 ? (
+                <View style={styles.syncPendingDot} />
+              ) : null}
             </Pressable>
-          </Link>
+          </View>
         </View>
+
+        {manualSyncNotice || syncError ? (
+          <Text style={syncError ? styles.errorText : styles.feedbackText}>
+            {manualSyncNotice ?? syncError}
+          </Text>
+        ) : null}
 
         <View style={styles.card}>
           <View style={styles.cardTitleRow}>
@@ -872,12 +949,35 @@ const styles = StyleSheet.create({
     gap: 4,
     marginBottom: 4,
   },
-  musicActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 2 },
+  musicActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginVertical: 2 },
+  downloadSyncPair: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   uploadButton: {
-    flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 13,
-    minHeight: 42, borderRadius: 22, backgroundColor: Palette.primarySoft,
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12,
+    minHeight: 42, borderRadius: 21, backgroundColor: Palette.primarySoft,
   },
-  uploadLabel: { color: Palette.text, fontSize: 13, fontWeight: '700' },
+  uploadLabel: { color: Palette.text, fontSize: 12.5, fontWeight: '700' },
+  syncIconButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Palette.primarySoft,
+    borderWidth: 1,
+    borderColor: Palette.borderStrong,
+  },
+  syncIconButtonPending: {
+    borderColor: Palette.amber,
+  },
+  syncPendingDot: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: Palette.amber,
+  },
   pageTitle: {
     color: Palette.text,
     fontSize: 28,

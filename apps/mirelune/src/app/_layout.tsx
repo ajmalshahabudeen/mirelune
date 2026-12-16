@@ -20,6 +20,7 @@ import {
   syncBackgroundTaskRegistration,
 } from '@/services/backgroundTasks';
 import { subscribeToMediaLibraryChanges } from '@/services/localScanner';
+import { initializeLibrarySync, syncLibraryNow } from '@/services/library-sync';
 import { mobileRealtimeSync } from '@/services/realtime';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useConnectionStore } from '@/store/useConnectionStore';
@@ -67,6 +68,7 @@ export default function RootLayout() {
   );
 
   useEffect(() => {
+    initializeLibrarySync();
     if (Platform.OS === 'android') {
       try {
         void Promise.resolve(NavigationBar.setStyle('light')).catch(() => {});
@@ -80,6 +82,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (!hasHydrated || bootStartedRef.current) return;
     bootStartedRef.current = true;
+    initializeLibrarySync();
 
     void audioEngine.init().catch(() => {});
     void setupNotificationSystem().catch(() => {});
@@ -176,8 +179,14 @@ export default function RootLayout() {
           .getState()
           .refreshServerMeta()
           .catch(() => {});
+        if (useAuthStore.getState().user) {
+          void syncLibraryNow({ reason: 'resume' });
+        }
       } else if (nextState === 'active') {
         void useConnectionStore.getState().checkServer();
+        if (useAuthStore.getState().user) {
+          void syncLibraryNow({ reason: 'resume' });
+        }
       } else if (nextState === 'background') {
         try {
           mobileRealtimeSync.disconnect();
@@ -217,6 +226,9 @@ export default function RootLayout() {
               .catch(() => {});
           } else if (state.isConnected) {
             void useConnectionStore.getState().checkServer();
+          }
+          if (state.isConnected && useAuthStore.getState().user) {
+            void syncLibraryNow({ reason: 'reconnect' });
           }
         }
       });

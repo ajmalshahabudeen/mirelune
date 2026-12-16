@@ -25,6 +25,7 @@ import { useSongListRef } from '@/hooks/use-song-list-ref';
 import { buildStreamUrl } from '@/services/api';
 import { audioEngine } from '@/services/audioEngine';
 import { usePlaylistStore } from '@/store/playlist-store';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { preferDeviceTracks } from '@/services/combined-tracks';
 import { useCatalog, useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
@@ -64,6 +65,7 @@ export default function LibraryScreen() {
   const syncServerTracks = useLibraryStore((s) => s.syncServerTracks);
 
   const router = useRouter();
+  const authUser = useAuthStore((s) => s.user);
   const drives = useConnectionStore((s) => s.drives);
   const recentScans = useConnectionStore((s) => s.recentScans);
   const remoteScanSubmitting = useConnectionStore((s) => s.remoteScanSubmitting);
@@ -327,7 +329,9 @@ export default function LibraryScreen() {
           <View style={styles.createPlaylistCard}>
             <Text style={styles.cardHeading}>Your playlists</Text>
             <Text style={styles.cardSub}>
-              Saved on this device. Hold any song to add it to a playlist.
+              {authUser
+                ? 'Saved on this device and synced with your Mirelune account.'
+                : 'Saved on this device. Sign in under Settings to sync across devices.'}
             </Text>
             <PlaylistStatus />
             {status === 'ready' ? <PlaylistForm /> : null}

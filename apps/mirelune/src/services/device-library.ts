@@ -157,6 +157,7 @@ export function visiblePlaylists(
     trackIds: [...new Set(playlist.trackIds.flatMap((id) => {
       const copy = visibility.offlineCopies.get(id);
       if (copy) return copy.id;
+      if (id.startsWith('sync:')) return [];
       if (id.startsWith('dev:')) return visibility.visibleDeviceIds.has(id) ? id : [];
       if (!visibility.serverUrl || visibility.hiddenServerIds[id]) return [];
       return !tracks[id] || isTrackVisible(tracks[id], visibility) ? id : [];

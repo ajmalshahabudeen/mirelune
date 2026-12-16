@@ -13,12 +13,14 @@ export interface AdminUserSummary {
   twoFactorEnabled: boolean;
 }
 
-export async function getCurrentAdminSession(): Promise<{
-  user: AdminUserSummary;
+export type AuthUserSummary = AdminUserSummary;
+
+export async function getCurrentUserSession(reqHeaders?: Headers): Promise<{
+  user: AuthUserSummary;
   sessionId: string;
 } | null> {
-  const reqHeaders = await headers();
-  const sessionResult = await auth.api.getSession({ headers: reqHeaders });
+  const effectiveHeaders = reqHeaders ?? (await headers());
+  const sessionResult = await auth.api.getSession({ headers: effectiveHeaders });
   if (!sessionResult?.user || !sessionResult?.session) {
     return null;
   }
@@ -36,7 +38,7 @@ export async function getCurrentAdminSession(): Promise<{
     },
   });
 
-  if (!dbUser || dbUser.banned || dbUser.role !== "admin") {
+  if (!dbUser || dbUser.banned) {
     return null;
   }
 
@@ -46,12 +48,23 @@ export async function getCurrentAdminSession(): Promise<{
       name: dbUser.name,
       email: dbUser.email,
       username: dbUser.username,
-      role: dbUser.role,
+      role: dbUser.role ?? "user",
       banned: Boolean(dbUser.banned),
       twoFactorEnabled: Boolean(dbUser.twoFactorEnabled),
     },
     sessionId: sessionResult.session.id,
   };
+}
+
+export async function getCurrentAdminSession(): Promise<{
+  user: AdminUserSummary;
+  sessionId: string;
+} | null> {
+  const result = await getCurrentUserSession();
+  if (!result || result.user.role !== "admin") {
+    return null;
+  }
+  return result;
 }
 
 export async function requireAdminSession() {

@@ -1,3 +1,4 @@
+import { notifyRealtimeLibraryUpdate } from '@/services/library-sync-bridge';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import type { ServerScanJob } from '@/types/music';
@@ -222,10 +223,19 @@ class MobileRealtimeSync {
     if (ev.type === 'hello') {
       // A folder may have changed while the app was backgrounded or disconnected.
       if (!useLibraryStore.getState().serverLoading) this.scheduleLibraryRefresh();
+      notifyRealtimeLibraryUpdate();
       const latestScan = ev.data?.latest_scan as (Partial<ServerScanJob> & { id?: string }) | null;
       if (latestScan?.id) {
         useConnectionStore.getState().applyRealtimeScanUpdate(latestScan);
       }
+      return;
+    }
+
+    if (
+      ev.type === 'library.user_updated' ||
+      (ev.type === 'db.changed' && ev.data?.table === 'user_library')
+    ) {
+      notifyRealtimeLibraryUpdate(ev.data?.user_id, ev.data?.client_id);
       return;
     }
 

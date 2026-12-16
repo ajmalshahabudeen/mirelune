@@ -11,6 +11,10 @@ import {
   type MobileAuthSession,
   type MobileAuthUser,
 } from '@/services/admin-auth';
+import {
+  notifyUserAuthenticated,
+  notifyUserSignedOut,
+} from '@/services/library-sync-bridge';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 
@@ -171,6 +175,7 @@ export const useAuthStore = create<AuthState>()(
               status: 'authenticated',
               lastError: null,
             });
+            notifyUserAuthenticated(data.user.id);
             return data.user;
           }
           set({
@@ -231,6 +236,7 @@ export const useAuthStore = create<AuthState>()(
               session: data.session ?? { id: data.user.id },
               status: 'authenticated',
             });
+            notifyUserAuthenticated(data.user.id);
             return { ok: true };
           }
           const fallbackErr = 'Sign-in did not establish an active session.';
@@ -343,6 +349,7 @@ export const useAuthStore = create<AuthState>()(
                 session: { id: created.id },
                 status: 'authenticated',
               });
+              notifyUserAuthenticated(created.id);
             }
           }
           return { ok: true };
@@ -419,6 +426,7 @@ export const useAuthStore = create<AuthState>()(
             guestSeed: createGuestSeed(),
             lastError: null,
           });
+          notifyUserSignedOut();
         }
       },
     }),
