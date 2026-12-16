@@ -112,7 +112,7 @@ export const useAuthStore = create<AuthState>()(
             set({
               adminUrl: null,
               googleOAuthEnabled: null,
-              lastError: `Could not reach Mirelune Admin at ${normalized}`,
+              lastError: `Could not reach Mirelune server at ${normalized}`,
             });
             return null;
           }
@@ -192,7 +192,7 @@ export const useAuthStore = create<AuthState>()(
         const adminUrl = await ensureAdminEndpoint(get);
         if (!adminUrl) {
           const msg =
-            'Mirelune Admin server was not found. Connect to your server or enter the Admin URL below.';
+            'Mirelune server was not found. Connect to your server or set the Server URL above.';
           set({ lastError: msg });
           return { ok: false, error: msg };
         }
@@ -247,7 +247,7 @@ export const useAuthStore = create<AuthState>()(
         set({ lastError: null });
         const adminUrl = await ensureAdminEndpoint(get);
         if (!adminUrl) {
-          const msg = 'Mirelune Admin server is unreachable.';
+          const msg = 'Mirelune server is unreachable.';
           set({ lastError: msg });
           return { ok: false, error: msg };
         }
@@ -277,7 +277,7 @@ export const useAuthStore = create<AuthState>()(
       sendTwoFactorEmailOtp: async () => {
         const adminUrl = await ensureAdminEndpoint(get);
         if (!adminUrl) {
-          return { ok: false, error: 'Mirelune Admin server is unreachable.' };
+          return { ok: false, error: 'Mirelune server is unreachable.' };
         }
         try {
           const client = getMobileAuthClient(adminUrl);
@@ -299,7 +299,7 @@ export const useAuthStore = create<AuthState>()(
         const adminUrl = await ensureAdminEndpoint(get);
         if (!adminUrl) {
           const msg =
-            'Mirelune Admin server was not found. Connect to your server or enter the Admin URL below.';
+            'Mirelune server was not found. Connect to your server or set the Server URL above.';
           set({ lastError: msg });
           return { ok: false, error: msg };
         }
@@ -358,7 +358,7 @@ export const useAuthStore = create<AuthState>()(
         const adminUrl = await ensureAdminEndpoint(get);
         if (!adminUrl) {
           const msg =
-            'Mirelune Admin server was not found. Connect to your server or enter the Admin URL below.';
+            'Mirelune server was not found. Connect to your server or set the Server URL above.';
           set({ lastError: msg });
           return { ok: false, error: msg };
         }

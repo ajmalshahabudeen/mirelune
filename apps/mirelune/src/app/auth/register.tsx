@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInUp } from 'react-native-reanimated';
 
 import {
   AuthAlert,
@@ -113,12 +112,12 @@ export default function RegisterScreen() {
         <AuthAlert variant="destructive" title="Registration Failed" message={errorMsg} />
       ) : null}
 
-      <Animated.View entering={FadeInUp.duration(220)} style={styles.form}>
+      <View style={styles.form}>
         <AuthFormField
           control={form.control}
           name="name"
           label="Full Name"
-          placeholder="Ajmal"
+          placeholder="Alex Rivera"
           autoCapitalize="words"
           autoComplete="name"
         />
@@ -127,7 +126,7 @@ export default function RegisterScreen() {
           control={form.control}
           name="username"
           label="Username"
-          placeholder="ajmal"
+          placeholder="alex"
           autoComplete="username"
           labelRight={
             <View style={styles.previewWrap}>
@@ -184,7 +183,7 @@ export default function RegisterScreen() {
           disabled={busy}
           onPress={() => void handleGoogleSignIn()}
         />
-      </Animated.View>
+      </View>
 
       <View style={styles.footerRow}>
         <Text style={styles.footerMuted}>Already have an account? </Text>

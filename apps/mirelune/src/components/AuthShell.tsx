@@ -13,7 +13,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AdminAuthColors } from '@/constants/theme';
@@ -37,7 +36,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
   const [urlDraft, setUrlDraft] = useState(savedAdminUrl || adminUrl || '');
   const [serverFeedback, setServerFeedback] = useState<string | null>(null);
 
-  async function handleConnectAdmin() {
+  async function handleConnectServer() {
     setServerFeedback(null);
     const trimmed = urlDraft.trim();
     const resolved = trimmed
@@ -47,7 +46,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
       setServerFeedback(`Connected to ${resolved}`);
       setShowServerConfig(false);
     } else {
-      setServerFeedback('Admin backend did not respond on /api/health.');
+      setServerFeedback('Server auth backend did not respond on /api/health.');
     }
   }
 
@@ -96,10 +95,10 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
             )}
             <Text style={styles.statusChipText} numberOfLines={1}>
               {discoveringAdmin
-                ? 'Finding Admin...'
+                ? 'Finding Server...'
                 : adminUrl
-                  ? 'Admin Connected'
-                  : 'Set Admin URL'}
+                  ? 'Server Connected'
+                  : 'Set Server URL'}
             </Text>
           </Pressable>
         </View>
@@ -108,13 +107,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <Animated.View
-            entering={FadeInDown.withInitialValues({ translateY: 16 })
-              .springify()
-              .damping(20)
-              .stiffness(190)}
-            style={styles.card}
-          >
+          <View style={styles.card}>
             <View style={styles.brandRow}>
               <View style={styles.logoTile}>
                 <Image
@@ -135,10 +128,10 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
             </View>
 
             {showServerConfig || !adminUrl ? (
-              <Animated.View entering={FadeInUp.duration(200)} style={styles.serverBox}>
+              <View style={styles.serverBox}>
                 <View style={styles.serverTopRow}>
                   <Text style={styles.serverTitle}>
-                    {adminUrl ? 'Admin Auth Backend' : 'Connect to Mirelune Admin Backend'}
+                    {adminUrl ? 'Auth Server Endpoint' : 'Connect to Mirelune Server'}
                   </Text>
                   {adminUrl ? (
                     <Pressable onPress={() => setShowServerConfig(false)}>
@@ -147,7 +140,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
                   ) : null}
                 </View>
                 <Text style={styles.serverHint}>
-                  Uses port 38466 on LAN (auto-detected with server) or your Admin HTTPS URL.
+                  Uses port 38466 on LAN (auto-detected with server) or your HTTPS server URL.
                 </Text>
                 <View style={styles.serverInputRow}>
                   <TextInput
@@ -161,7 +154,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
                   />
                   <Pressable
                     disabled={discoveringAdmin}
-                    onPress={() => void handleConnectAdmin()}
+                    onPress={() => void handleConnectServer()}
                     style={({ pressed }) => [
                       styles.serverConnectBtn,
                       pressed && styles.pressed,
@@ -175,11 +168,11 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
                 {serverFeedback ? (
                   <Text style={styles.serverFeedback}>{serverFeedback}</Text>
                 ) : null}
-              </Animated.View>
+              </View>
             ) : null}
 
             <View style={styles.body}>{children}</View>
-          </Animated.View>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

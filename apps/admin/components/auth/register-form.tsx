@@ -129,7 +129,7 @@ export function RegisterForm({ isFirstUser }: { isFirstUser: boolean }) {
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Ajmal"
+            placeholder="Alex Rivera"
           />
         </Field>
 
@@ -142,7 +142,7 @@ export function RegisterForm({ isFirstUser }: { isFirstUser: boolean }) {
             type="text"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="ajmal"
+            placeholder="alex"
           />
         </Field>
 

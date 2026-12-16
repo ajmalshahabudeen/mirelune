@@ -574,7 +574,7 @@ export function UsersManager() {
                   id="create-admin-name"
                   type="text"
                   required
-                  placeholder="Ajmal"
+                  placeholder="Alex Rivera"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                 />
@@ -586,7 +586,7 @@ export function UsersManager() {
                 <Input
                   id="create-admin-username"
                   type="text"
-                  placeholder="ajmal"
+                  placeholder="alex"
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
                 />

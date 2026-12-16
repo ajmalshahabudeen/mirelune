@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInUp } from 'react-native-reanimated';
 
 import {
   AuthAlert,
@@ -144,7 +143,7 @@ export default function LoginScreen() {
       ) : null}
 
       {twoFactorRequired ? (
-        <Animated.View entering={FadeInUp.duration(220)} style={styles.form}>
+        <View style={styles.form}>
           <AuthFormField
             control={twoFactorForm.control}
             name="code"
@@ -170,9 +169,9 @@ export default function LoginScreen() {
           >
             <Text style={styles.linkText}>Send 2FA code to email instead</Text>
           </Pressable>
-        </Animated.View>
+        </View>
       ) : (
-        <Animated.View entering={FadeInUp.duration(220)} style={styles.form}>
+        <View style={styles.form}>
           <AuthFormField
             control={loginForm.control}
             name="identifier"
@@ -207,7 +206,7 @@ export default function LoginScreen() {
             disabled={busy}
             onPress={() => void handleGoogleSignIn()}
           />
-        </Animated.View>
+        </View>
       )}
 
       <View style={styles.footerRow}>

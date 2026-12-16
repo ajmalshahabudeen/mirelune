@@ -193,10 +193,10 @@ export default function SettingsScreen() {
     setAdminDraft(null);
     setFeedback(
       resolved
-        ? `Admin Auth backend connected at ${resolved}.`
+        ? `Server auth connected at ${resolved}.`
         : adminInput.trim()
-          ? 'Admin URL saved, but /api/health did not respond yet.'
-          : 'Cleared custom Admin Auth URL (using auto-discovery).',
+          ? 'Auth server URL saved, but /api/health did not respond yet.'
+          : 'Cleared custom Auth server URL (using auto-discovery).',
     );
   }
 
@@ -223,24 +223,19 @@ export default function SettingsScreen() {
 
         <AccountTopCard />
 
-        <View style={styles.pageHeader}>
-          <View style={styles.musicActions}>
-            <Link href="/upload" asChild>
-              <Pressable accessibilityLabel="Upload songs" style={styles.uploadButton}>
-                <Ionicons name="cloud-upload-outline" size={18} color={Palette.primary} />
-                <Text style={styles.uploadLabel}>Upload songs</Text>
-              </Pressable>
-            </Link>
-            <Link href="/download" asChild>
-              <Pressable accessibilityLabel="Download music online" style={styles.uploadButton}>
-                <Ionicons name="cloud-download-outline" size={18} color={Palette.primary} />
-                <Text style={styles.uploadLabel}>Download music online</Text>
-              </Pressable>
-            </Link>
-          </View>
-          <Text style={styles.pageSub}>
-            Local LAN discovery, public remote URL, optional account, offline scanner & battery tuning
-          </Text>
+        <View style={styles.musicActions}>
+          <Link href="/upload" asChild>
+            <Pressable accessibilityLabel="Upload songs" style={styles.uploadButton}>
+              <Ionicons name="cloud-upload-outline" size={18} color={Palette.primary} />
+              <Text style={styles.uploadLabel}>Upload songs</Text>
+            </Pressable>
+          </Link>
+          <Link href="/download" asChild>
+            <Pressable accessibilityLabel="Download music online" style={styles.uploadButton}>
+              <Ionicons name="cloud-download-outline" size={18} color={Palette.primary} />
+              <Text style={styles.uploadLabel}>Download music online</Text>
+            </Pressable>
+          </Link>
         </View>
 
         <View style={styles.card}>
@@ -414,7 +409,7 @@ export default function SettingsScreen() {
           </View>
 
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Admin Auth URL (optional override)</Text>
+            <Text style={styles.fieldLabel}>Auth Server URL (optional override)</Text>
             <View style={styles.inlineRow}>
               <TextInput
                 value={adminInput}
@@ -877,7 +872,7 @@ const styles = StyleSheet.create({
     gap: 4,
     marginBottom: 4,
   },
-  musicActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 8 },
+  musicActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 2 },
   uploadButton: {
     flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 13,
     minHeight: 42, borderRadius: 22, backgroundColor: Palette.primarySoft,
@@ -888,11 +883,6 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '800',
     letterSpacing: -0.6,
-  },
-  pageSub: {
-    color: Palette.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
   },
   card: {
     backgroundColor: Palette.surfaceElevated,

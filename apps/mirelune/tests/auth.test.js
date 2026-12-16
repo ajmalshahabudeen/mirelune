@@ -46,34 +46,34 @@ beforeEach(() => {
 });
 
 test('auth validation schemas validate login, registration, and 2FA inputs', () => {
-  expect(loginSchema.safeParse({ identifier: 'ajmal', password: 'secret' }).success).toBe(true);
+  expect(loginSchema.safeParse({ identifier: 'alex', password: 'secret' }).success).toBe(true);
   expect(loginSchema.safeParse({ identifier: ' ', password: 'secret' }).success).toBe(false);
 
   const goodRegister = registerSchema.safeParse({
-    name: 'Ajmal Shahabudeen',
-    username: 'ajmal_01',
-    email: 'AJMAL@EXAMPLE.COM',
+    name: 'Alex Rivera',
+    username: 'alex_01',
+    email: 'ALEX@EXAMPLE.COM',
     password: 'password123',
     confirmPassword: 'password123',
   });
   expect(goodRegister.success).toBe(true);
   if (goodRegister.success) {
-    expect(goodRegister.data.email).toBe('ajmal@example.com');
+    expect(goodRegister.data.email).toBe('alex@example.com');
   }
 
   const mismatch = registerSchema.safeParse({
-    name: 'Ajmal',
-    username: 'ajmal',
-    email: 'ajmal@example.com',
+    name: 'Alex Rivera',
+    username: 'alex',
+    email: 'alex@example.com',
     password: 'password123',
     confirmPassword: 'different123',
   });
   expect(mismatch.success).toBe(false);
 
   const badUsername = registerSchema.safeParse({
-    name: 'Ajmal',
-    username: 'ajmal@bad',
-    email: 'ajmal@example.com',
+    name: 'Alex Rivera',
+    username: 'alex@bad',
+    email: 'alex@example.com',
     password: 'password123',
     confirmPassword: 'password123',
   });
@@ -111,8 +111,8 @@ test('admin URL normalization and discovery resolve LAN :38466 and public origin
 });
 
 test('blobatar generates deterministic SVGs per username and distinct SVGs for different seeds', () => {
-  const first = blobatar('ajmal');
-  const second = blobatar('ajmal');
+  const first = blobatar('alex');
+  const second = blobatar('alex');
   const guest = blobatar('mirelune-guest-abc123');
   expect(first).toBe(second);
   expect(first).not.toBe(guest);

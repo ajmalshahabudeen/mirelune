@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInUp } from 'react-native-reanimated';
 
 import {
   AuthAlert,
@@ -61,9 +60,9 @@ export default function AuthLandingScreen() {
   return (
     <AuthShell
       title="Mirelune Account"
-      subtitle="Optional sign-in using your Mirelune Admin server. Offline and server music continue working without an account."
+      subtitle="Optional sign-in using your Mirelune server. Offline and server music continue working without an account."
     >
-      <Animated.View entering={FadeInUp.duration(240)} style={styles.heroBox}>
+      <View style={styles.heroBox}>
         <UserBlobatar seed={guestSeed} size={74} animate title="Preview avatar" />
         <View style={styles.heroTextWrap}>
           <Text style={styles.heroTitle}>Your Blobatar Identity</Text>
@@ -71,7 +70,7 @@ export default function AuthLandingScreen() {
             Sign in with an existing account or register a new listener profile. Your username generates your matching Blobatar.
           </Text>
         </View>
-      </Animated.View>
+      </View>
 
       {errorMsg ? (
         <AuthAlert variant="destructive" title="Authentication Error" message={errorMsg} />

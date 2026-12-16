@@ -15,18 +15,8 @@ import {
   View,
   type TextInputProps,
 } from 'react-native';
-import Animated, {
-  FadeInUp,
-  FadeOut,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
 
 import { AdminAuthColors } from '@/constants/theme';
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export function AuthAlert({
   variant = 'info',
@@ -41,9 +31,7 @@ export function AuthAlert({
   const isWarning = variant === 'warning';
 
   return (
-    <Animated.View
-      entering={FadeInUp.duration(220)}
-      exiting={FadeOut.duration(160)}
+    <View
       style={[
         styles.alertBox,
         isError
@@ -78,7 +66,7 @@ export function AuthAlert({
         </Text>
         <Text style={styles.alertDesc}>{message}</Text>
       </View>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -114,14 +102,7 @@ export function AuthFormField<T extends FieldValues>({
   labelRight,
 }: AuthFormFieldProps<T>) {
   const [hidden, setHidden] = useState(secureTextEntry);
-  const focused = useSharedValue(0);
-
-  const inputWrapAnimStyle = useAnimatedStyle(() => ({
-    borderColor:
-      focused.get() > 0.5
-        ? AdminAuthColors.inputFocusBorder
-        : AdminAuthColors.inputBorder,
-  }));
+  const [focused, setFocused] = useState(false);
 
   return (
     <Controller
@@ -140,21 +121,19 @@ export function AuthFormField<T extends FieldValues>({
             {labelRight}
           </View>
 
-          <Animated.View
+          <View
             style={[
               styles.inputWrap,
-              inputWrapAnimStyle,
+              focused && styles.inputWrapFocused,
               error ? styles.inputWrapError : null,
             ]}
           >
             <TextInput
               value={typeof value === 'string' ? value : ''}
               onChangeText={onChange}
-              onFocus={() => {
-                focused.set(withTiming(1, { duration: 150 }));
-              }}
+              onFocus={() => setFocused(true)}
               onBlur={() => {
-                focused.set(withTiming(0, { duration: 150 }));
+                setFocused(false);
                 onBlur();
               }}
               placeholder={placeholder}
@@ -183,16 +162,10 @@ export function AuthFormField<T extends FieldValues>({
                 />
               </Pressable>
             ) : null}
-          </Animated.View>
+          </View>
 
           {error?.message ? (
-            <Animated.Text
-              entering={FadeInUp.duration(160)}
-              exiting={FadeOut.duration(120)}
-              style={styles.errorMsg}
-            >
-              {error.message}
-            </Animated.Text>
+            <Text style={styles.errorMsg}>{error.message}</Text>
           ) : null}
         </View>
       )}
@@ -215,24 +188,13 @@ export function AuthButton({
   disabled?: boolean;
   icon?: React.ReactNode;
 }) {
-  const scale = useSharedValue(1);
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.get() }],
-  }));
-
   const isDisabled = disabled || loading;
 
   return (
-    <AnimatedPressable
+    <Pressable
       disabled={isDisabled}
       onPress={onPress}
-      onPressIn={() => {
-        scale.set(withSpring(0.975, { damping: 18, stiffness: 320 }));
-      }}
-      onPressOut={() => {
-        scale.set(withSpring(1, { damping: 18, stiffness: 320 }));
-      }}
-      style={[
+      style={({ pressed }) => [
         styles.buttonBase,
         variant === 'primary'
           ? styles.buttonPrimary
@@ -240,7 +202,7 @@ export function AuthButton({
             ? styles.buttonSecondary
             : styles.buttonOutline,
         isDisabled && styles.buttonDisabled,
-        animStyle,
+        pressed && !isDisabled && styles.buttonPressed,
       ]}
     >
       {loading ? (
@@ -265,7 +227,7 @@ export function AuthButton({
       >
         {title}
       </Text>
-    </AnimatedPressable>
+    </Pressable>
   );
 }
 
@@ -379,6 +341,9 @@ const styles = StyleSheet.create({
     minHeight: 46,
     paddingHorizontal: 12,
   },
+  inputWrapFocused: {
+    borderColor: AdminAuthColors.inputFocusBorder,
+  },
   inputWrapError: {
     borderColor: AdminAuthColors.destructive,
   },
@@ -420,6 +385,9 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     opacity: 0.6,
+  },
+  buttonPressed: {
+    opacity: 0.82,
   },
   buttonText: {
     fontSize: 14,

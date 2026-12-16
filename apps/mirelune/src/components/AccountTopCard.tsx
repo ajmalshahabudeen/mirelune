@@ -3,7 +3,6 @@ import { happy } from 'blobatar/expression';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { UserBlobatar } from '@/components/UserBlobatar';
 import { AdminAuthColors, Palette } from '@/constants/theme';
@@ -31,7 +30,7 @@ export function AccountTopCard() {
   }
 
   return (
-    <Animated.View entering={FadeIn.duration(220)} style={styles.card}>
+    <View style={styles.card}>
       <View style={styles.row}>
         <UserBlobatar
           seed={avatarSeed}
@@ -97,7 +96,7 @@ export function AccountTopCard() {
           </Pressable>
         )}
       </View>
-    </Animated.View>
+    </View>
   );
 }
 
