@@ -92,8 +92,8 @@
         {
           "android": {
             "minSdkVersion": 24,
-            "targetSdkVersion": 36,
-            "compileSdkVersion": 36,
+            "targetSdkVersion": 37,
+            "compileSdkVersion": 37,
             "extraProguardRules": "# Room creates the WorkManager database by reflection before React Native starts.\n-keep class androidx.work.impl.WorkDatabase_Impl { void <init>(); }"
           }
         }
