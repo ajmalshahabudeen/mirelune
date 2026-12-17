@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { MireluneHeader } from '@/components/MireluneHeader';
@@ -52,6 +52,7 @@ const FILTER_CHIPS: { key: SourceFilter; label: string; icon: keyof typeof Ionic
 
 export default function HomeScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const { serverTracks, localTracks, allTracks, likedTracks, visibility } = useCatalog();
   const { serverUrl, offlineCopies } = visibility;
@@ -169,7 +170,14 @@ export default function HomeScreen() {
     }
   }
 
-  const listBottomPadding = BottomTabInset + (currentTrack ? MiniPlayerHeight + 22 : 18);
+  const dockBottom =
+    Math.max(BottomTabInset, 59 + Math.max(insets.bottom, 8)) +
+    (currentTrack ? MiniPlayerHeight + 6 : 0);
+  const selectionBottomOffset = dockBottom + 10;
+  const listBottomPadding =
+    BottomTabInset +
+    (currentTrack ? MiniPlayerHeight + 22 : 18) +
+    (selection.active ? selectionHeight + 16 : 0);
 
   function renderQuickPickCard(item: QuickPickCard, idx: number) {
     const active = item.kind === 'track' && currentTrack?.id === item.track.id;
@@ -464,44 +472,48 @@ export default function HomeScreen() {
       </SafeAreaView>
 
       <View style={styles.listStage}>
-        <BlurTargetView
-          ref={listTargetRef}
-          style={[styles.listStage, selection.active && styles.selectionBlurTarget]}
-        >
-          <FlashList
-            ref={listRef}
-            maintainVisibleContentPosition={{ disabled: true }}
-            data={filteredTracks}
-            extraData={selection.ids}
-            keyExtractor={(item) => item.id}
-            ListHeaderComponent={
-              selection.active ? <View style={{ height: selectionHeight + 16 }} /> : headerElement
-            }
-            ListEmptyComponent={emptyElement}
-            contentContainerStyle={{ paddingBottom: listBottomPadding }}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={() => void handleRefresh()}
-                tintColor={Palette.primary}
-                colors={[Palette.primary]}
-              />
-            }
-            renderItem={({ item, index }) => (
-              <TrackRow
-                selection={selection}
-                track={item}
-                playingOffset={playingIndex - index}
-                isPlaying={isPlaying}
-                onPress={() => void audioEngine.playTrack(item, filteredTracks)}
-                onOptions={() => setSelectedTrack(item)}
-              />
-            )}
-          />
+        <BlurTargetView ref={listTargetRef} style={styles.listStage}>
+          <View style={styles.blurTargetCanvas}>
+            <LinearGradient
+              colors={['rgba(249, 78, 38, 0.11)', 'rgba(225, 29, 72, 0.03)', Palette.bg]}
+              locations={[0, 0.35, 0.75]}
+              style={styles.listTopGlow}
+              pointerEvents="none"
+            />
+            <FlashList
+              ref={listRef}
+              maintainVisibleContentPosition={{ disabled: true }}
+              data={filteredTracks}
+              extraData={selection.ids}
+              keyExtractor={(item) => item.id}
+              ListHeaderComponent={headerElement}
+              ListEmptyComponent={emptyElement}
+              contentContainerStyle={{ paddingBottom: listBottomPadding }}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => void handleRefresh()}
+                  tintColor={Palette.primary}
+                  colors={[Palette.primary]}
+                />
+              }
+              renderItem={({ item, index }) => (
+                <TrackRow
+                  selection={selection}
+                  track={item}
+                  playingOffset={playingIndex - index}
+                  isPlaying={isPlaying}
+                  onPress={() => void audioEngine.playTrack(item, filteredTracks)}
+                  onOptions={() => setSelectedTrack(item)}
+                />
+              )}
+            />
+          </View>
         </BlurTargetView>
         <SelectionBar
           selection={selection}
           blurTarget={listTargetRef}
+          bottomOffset={selectionBottomOffset}
           onHeightChange={setSelectionHeight}
         />
       </View>
@@ -525,8 +537,16 @@ const styles = StyleSheet.create({
   listStage: {
     flex: 1,
   },
-  selectionBlurTarget: {
+  blurTargetCanvas: {
+    flex: 1,
     backgroundColor: Palette.bg,
+  },
+  listTopGlow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 210,
   },
   topGlow: {
     position: 'absolute',

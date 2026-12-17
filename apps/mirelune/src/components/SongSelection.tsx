@@ -239,16 +239,22 @@ function PlaylistPicker({ songs, done }: { songs: Track[]; done: () => void }) {
 interface SelectionBarProps {
   selection: SongSelection;
   blurTarget?: RefObject<ComponentRef<typeof View> | null> | null;
+  bottomOffset?: number;
   onHeightChange?: (height: number) => void;
 }
 
-export function SelectionBar({ selection, blurTarget, onHeightChange }: SelectionBarProps) {
+export function SelectionBar({
+  selection,
+  blurTarget,
+  bottomOffset = 12,
+  onHeightChange,
+}: SelectionBarProps) {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const { selected, panel, setPanel, progress, setProgress, close } = selection;
   const [closingPanel, setClosingPanel] = useState<SelectionPanel | null>(panel);
 
-  const slideY = useSharedValue(selection.active ? 0 : -14);
+  const slideY = useSharedValue(selection.active ? 0 : 16);
 
   if (panel && panel !== closingPanel) {
     setClosingPanel(panel);
@@ -256,14 +262,14 @@ export function SelectionBar({ selection, blurTarget, onHeightChange }: Selectio
 
   useEffect(() => {
     if (!selection.active) {
-      slideY.set(-14);
+      slideY.set(16);
       return;
     }
     if (reduceMotion) {
       slideY.set(0);
       return;
     }
-    slideY.set(-14);
+    slideY.set(16);
     slideY.set(withTiming(0, { duration: 190, easing: Easing.out(Easing.cubic) }));
   }, [reduceMotion, selection.active, slideY]);
 
@@ -309,13 +315,13 @@ export function SelectionBar({ selection, blurTarget, onHeightChange }: Selectio
     <>
       <Animated.View
         onLayout={handleLayout}
-        style={[styles.barWrap, animatedBarStyle]}
+        style={[styles.barWrap, { bottom: bottomOffset }, animatedBarStyle]}
       >
         <BlurSurface
           blurTarget={blurTarget}
           intensity={22}
-          tintColor="rgba(0, 0, 0, 0.90)"
-          style={styles.barSurfaceRadius}
+          tintColor="rgba(0, 0, 0, 0.82)"
+          borderRadius={18}
         />
 
         <View style={styles.barContent}>
@@ -385,6 +391,7 @@ export function SelectionBar({ selection, blurTarget, onHeightChange }: Selectio
             </View>
           ) : null}
         </View>
+        <View pointerEvents="none" style={styles.barBorderOverlay} />
       </Animated.View>
 
       <GlassSheet
@@ -452,19 +459,21 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   barWrap: {
     position: 'absolute',
-    top: 8,
     left: 12,
     right: 12,
     zIndex: 20,
     borderRadius: 18,
     overflow: 'hidden',
+  },
+  barBorderOverlay: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 2,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: Palette.glassSheetBorder,
   },
-  barSurfaceRadius: {
-    borderRadius: 18,
-  },
   barContent: {
+    zIndex: 1,
     paddingHorizontal: 14,
     paddingVertical: 11,
     gap: 10,

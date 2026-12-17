@@ -11,7 +11,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { BackHandler, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
+import { BackHandler, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { Palette } from '@/constants/theme';
 
@@ -121,8 +121,9 @@ export function BlurOverlayProvider({ children }: { children: ReactNode }) {
   return (
     <BlurOverlayContext.Provider value={contextValue}>
       <View style={styles.hostRoot}>
-        <BlurTargetView ref={blurTarget} style={styles.blurTargetRoot}>
-          {children}
+        <BlurTargetView ref={blurTarget} style={styles.hostRoot}>
+          {/* Keep a real dark View inside BlurTargetView so Android Dimezis BlurView never samples a white decorView background. */}
+          <View style={styles.blurTargetCanvas}>{children}</View>
         </BlurTargetView>
         <OverlayOutlet store={store} />
       </View>
@@ -134,7 +135,8 @@ interface BlurSurfaceProps {
   blurTarget?: RefObject<ComponentRef<typeof View> | null> | null;
   intensity?: number;
   tintColor?: string;
-  style?: StyleProp<ViewStyle>;
+  borderRadius?: number;
+  borderTopRadius?: number;
 }
 
 /**
@@ -144,18 +146,26 @@ export function BlurSurface({
   blurTarget,
   intensity = 24,
   tintColor = Palette.glassSheet,
-  style,
+  borderRadius,
+  borderTopRadius,
 }: BlurSurfaceProps) {
+  const radiusStyle: ViewStyle | undefined =
+    borderRadius != null
+      ? { borderRadius }
+      : borderTopRadius != null
+        ? { borderTopLeftRadius: borderTopRadius, borderTopRightRadius: borderTopRadius }
+        : undefined;
+
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.surfaceClip, style]}>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <BlurView
         intensity={intensity}
         tint="systemChromeMaterialDark"
         blurMethod={blurTarget ? 'dimezisBlurView' : 'none'}
         blurTarget={blurTarget ?? undefined}
-        style={[StyleSheet.absoluteFill, style]}
+        style={[StyleSheet.absoluteFill, radiusStyle]}
       />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: tintColor }, style]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: tintColor }]} />
     </View>
   );
 }
@@ -164,11 +174,8 @@ const styles = StyleSheet.create({
   hostRoot: {
     flex: 1,
   },
-  blurTargetRoot: {
+  blurTargetCanvas: {
     flex: 1,
     backgroundColor: Palette.bg,
-  },
-  surfaceClip: {
-    overflow: 'hidden',
   },
 });

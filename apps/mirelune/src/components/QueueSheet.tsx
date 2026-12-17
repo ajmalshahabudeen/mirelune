@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { BlurTargetView } from 'expo-blur';
 import React, { type ComponentRef, useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { GlassSheet, SheetFlatList } from '@/components/GlassSheet';
@@ -19,6 +20,7 @@ interface QueueSheetProps {
 }
 
 export function QueueSheet({ visible, onClose }: QueueSheetProps) {
+  const insets = useSafeAreaInsets();
   const queue = usePlayerStore((s) => s.queue);
   const currentIndex = usePlayerStore((s) => s.currentIndex);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -26,6 +28,8 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
   const [selectionHeight, setSelectionHeight] = useState(102);
   const listTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   const selection = useSongSelection(queue);
+  const selectionBottomOffset = Math.max(insets.bottom + 8, 12);
+  const listBottomPad = selectionBottomOffset + (selection.active ? selectionHeight + 16 : 20);
 
   const close = useCallback(() => {
     selection.close();
@@ -68,18 +72,16 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
           </View>
 
           <View style={styles.listStage}>
-            <BlurTargetView
-              ref={listTargetRef}
-              style={[styles.listStage, selection.active && styles.selectionBlurTarget]}
-            >
-              <SheetFlatList
-                extraData={selection.ids}
-                data={queue}
-                keyExtractor={(item, idx) => `${item.id}-${idx}`}
-                contentContainerStyle={[
-                  styles.listContent,
-                  selection.active && { paddingTop: selectionHeight + 16 },
-                ]}
+            <BlurTargetView ref={listTargetRef} style={styles.listStage}>
+              <View style={[styles.listStage, selection.active && styles.selectionCanvasBg]}>
+                <SheetFlatList
+                  extraData={selection.ids}
+                  data={queue}
+                  keyExtractor={(item, idx) => `${item.id}-${idx}`}
+                  contentContainerStyle={[
+                    styles.listContent,
+                    { paddingBottom: listBottomPad },
+                  ]}
                 renderItem={({ item, index }) => {
                   const isCurrent = index === currentIndex;
                   const canMoveUp = index > 0 && index !== currentIndex && index - 1 !== currentIndex;
@@ -152,10 +154,12 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
                   );
                 }}
               />
+              </View>
             </BlurTargetView>
             <SelectionBar
               selection={selection}
               blurTarget={listTargetRef}
+              bottomOffset={selectionBottomOffset}
               onHeightChange={setSelectionHeight}
             />
           </View>
@@ -232,8 +236,8 @@ const styles = StyleSheet.create({
   listStage: {
     flex: 1,
   },
-  selectionBlurTarget: {
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  selectionCanvasBg: {
+    backgroundColor: '#090A0E',
   },
   listContent: {
     paddingVertical: 8,

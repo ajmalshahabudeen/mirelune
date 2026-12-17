@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePlayingIndex } from '@/components/playback-highlight';
 import { SelectionBar, useSongSelection } from '@/components/SongSelection';
@@ -38,6 +38,7 @@ const CATEGORY_CARDS = [
 ];
 
 export default function SearchScreen() {
+  const insets = useSafeAreaInsets();
   const { localTracks, serverTracks, visibility } = useCatalog();
   const { hiddenServerIds, serverUrl: activeUrl } = visibility;
   const recentSearches = useLibraryStore((s) => s.recentSearches);
@@ -147,7 +148,14 @@ export default function SearchScreen() {
   const hasQuery = Boolean(query.trim()) || Boolean(driveFilter) || scope !== 'all';
   const playingIndex = usePlayingIndex(mergedResults, currentTrack);
   const selection = useSongSelection(mergedResults);
-  const bottomPad = BottomTabInset + (currentTrack ? MiniPlayerHeight + 20 : 18);
+  const dockBottom =
+    Math.max(BottomTabInset, 59 + Math.max(insets.bottom, 8)) +
+    (currentTrack ? MiniPlayerHeight + 6 : 0);
+  const selectionBottomOffset = dockBottom + 10;
+  const bottomPad =
+    BottomTabInset +
+    (currentTrack ? MiniPlayerHeight + 20 : 18) +
+    (selection.active ? selectionHeight + 16 : 0);
 
   return (
     <SafeAreaView edges={['top']} style={styles.container}>
@@ -214,7 +222,8 @@ export default function SearchScreen() {
 
       <View style={styles.listStage}>
         <BlurTargetView ref={listTargetRef} style={styles.listStage}>
-          {!hasQuery ? (
+          <View style={styles.blurTargetCanvas}>
+            {!hasQuery ? (
             <ScrollView contentContainerStyle={[styles.browseScroll, { paddingBottom: bottomPad }]}>
               {recentSearches.length > 0 ? (
                 <View style={styles.section}>
@@ -297,7 +306,6 @@ export default function SearchScreen() {
               extraData={selection.ids}
               keyExtractor={(item) => item.id}
               contentContainerStyle={{
-                paddingTop: selection.active ? selectionHeight + 16 : 0,
                 paddingBottom: bottomPad,
               }}
               ListEmptyComponent={
@@ -324,10 +332,12 @@ export default function SearchScreen() {
               )}
             />
           )}
+          </View>
         </BlurTargetView>
         <SelectionBar
           selection={selection}
           blurTarget={listTargetRef}
+          bottomOffset={selectionBottomOffset}
           onHeightChange={setSelectionHeight}
         />
       </View>
@@ -349,6 +359,9 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.bg,
   },
   listStage: {
+    flex: 1,
+  },
+  blurTargetCanvas: {
     flex: 1,
     backgroundColor: Palette.bg,
   },

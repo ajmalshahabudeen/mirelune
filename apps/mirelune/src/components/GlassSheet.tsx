@@ -419,10 +419,11 @@ function GlassSheetContent({
           sheetStyle,
         ]}
       >
-        <BlurSurface blurTarget={blurTarget} intensity={24} style={styles.sheetSurfaceRadius} />
+        <BlurSurface blurTarget={blurTarget} intensity={24} borderTopRadius={24} />
         <GlassSheetDragContext.Provider value={dragContextValue}>
           {children}
         </GlassSheetDragContext.Provider>
+        <View pointerEvents="none" style={styles.sheetBorderOverlay} />
       </Animated.View>
     </GestureDetector>
   );
@@ -586,13 +587,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
+  },
+  sheetBorderOverlay: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 2,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
     borderColor: Palette.glassSheetBorder,
-  },
-  sheetSurfaceRadius: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
   },
 });

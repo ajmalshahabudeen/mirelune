@@ -11,7 +11,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { MireluneHeader } from '@/components/MireluneHeader';
@@ -50,6 +50,7 @@ const SORT_OPTIONS: { key: SortField; label: string }[] = [
 ];
 
 export default function LibraryScreen() {
+  const insets = useSafeAreaInsets();
   const { serverTracks, localTracks, allTracks, likedTracks, visibility } = useCatalog();
   const { serverUrl: activeUrl, offlineCopies } = visibility;
   const visiblePlaylists = useVisiblePlaylists();
@@ -174,7 +175,14 @@ export default function LibraryScreen() {
   const playingIndex = usePlayingIndex(sortedTracks, currentTrack);
   const selection = useSongSelection(tab === 'playlists' && expandedPlaylist
     ? playlistTracks(expandedPlaylist.trackIds) : sortedTracks);
-  const bottomPad = BottomTabInset + (currentTrack ? MiniPlayerHeight + 22 : 18);
+  const dockBottom =
+    Math.max(BottomTabInset, 59 + Math.max(insets.bottom, 8)) +
+    (currentTrack ? MiniPlayerHeight + 6 : 0);
+  const selectionBottomOffset = dockBottom + 10;
+  const bottomPad =
+    BottomTabInset +
+    (currentTrack ? MiniPlayerHeight + 22 : 18) +
+    (selection.active ? selectionHeight + 16 : 0);
 
   const cycleSort = () => {
     const idx = SORT_OPTIONS.findIndex((o) => o.key === sortBy);
@@ -218,17 +226,17 @@ export default function LibraryScreen() {
 
       <View style={styles.listStage}>
         <BlurTargetView ref={listTargetRef} style={styles.listStage}>
-          {tab === 'tracks' ? (
-            <FlashList
-              ref={listRef}
-              maintainVisibleContentPosition={{ disabled: true }}
-              data={sortedTracks}
-              extraData={selection.ids}
-              keyExtractor={(item) => item.id}
-              contentContainerStyle={{
-                paddingTop: selection.active ? selectionHeight + 16 : 0,
-                paddingBottom: bottomPad,
-              }}
+          <View style={styles.blurTargetCanvas}>
+            {tab === 'tracks' ? (
+              <FlashList
+                ref={listRef}
+                maintainVisibleContentPosition={{ disabled: true }}
+                data={sortedTracks}
+                extraData={selection.ids}
+                keyExtractor={(item) => item.id}
+                contentContainerStyle={{
+                  paddingBottom: bottomPad,
+                }}
           ListHeaderComponent={
             <View style={styles.trackControls}>
               <ScrollView
@@ -334,7 +342,6 @@ export default function LibraryScreen() {
           contentContainerStyle={[
             styles.scrollContent,
             {
-              paddingTop: selection.active ? selectionHeight + 16 : 0,
               paddingBottom: bottomPad,
             },
           ]}
@@ -663,10 +670,12 @@ export default function LibraryScreen() {
           ) : null}
         </ScrollView>
       ) : null}
+          </View>
         </BlurTargetView>
         <SelectionBar
           selection={selection}
           blurTarget={listTargetRef}
+          bottomOffset={selectionBottomOffset}
           onHeightChange={setSelectionHeight}
         />
       </View>
@@ -693,6 +702,9 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.bg,
   },
   listStage: {
+    flex: 1,
+  },
+  blurTargetCanvas: {
     flex: 1,
     backgroundColor: Palette.bg,
   },
