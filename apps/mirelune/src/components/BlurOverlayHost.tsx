@@ -169,7 +169,7 @@ export function BlurSurface({
           style={[StyleSheet.absoluteFill, radiusStyle]}
         />
       ) : null}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: tintColor }]} />
+      <View style={[StyleSheet.absoluteFill, radiusStyle, { backgroundColor: tintColor }]} />
     </View>
   );
 }

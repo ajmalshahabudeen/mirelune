@@ -239,7 +239,16 @@ function Downloader({ server }: { server: string }) {
             );
           }}
         />
-        <View style={[styles.panel, { backgroundColor: Palette.surface }]}>
+        <View
+          style={[
+            styles.panel,
+            {
+              backgroundColor: 'rgba(0, 0, 0, 0.92)',
+              borderTopWidth: 1,
+              borderTopColor: Palette.glassSheetBorder,
+            },
+          ]}
+        >
           {!!error && (
             <Text accessibilityRole="alert" style={styles.error}>
               {error}
@@ -377,7 +386,9 @@ const styles = StyleSheet.create({
     borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Palette.surfaceElevated,
+    backgroundColor: Palette.glassControl,
+    borderWidth: 1,
+    borderColor: Palette.glassSheetBorder,
   },
   panel: { padding: 18, gap: 13 },
   row: {
@@ -396,7 +407,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
     alignItems: 'center',
-    backgroundColor: Palette.surfaceElevated,
+    backgroundColor: Palette.glassInput,
+    borderWidth: 1,
+    borderColor: Palette.glassSheetBorder,
     borderRadius: 15,
     paddingHorizontal: 14,
   },
@@ -426,7 +439,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     marginVertical: 4,
     overflow: 'hidden',
-    backgroundColor: Palette.cardPressed,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
   },
   fill: { height: 5, borderRadius: 5, backgroundColor: Palette.primary },
 });

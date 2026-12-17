@@ -380,13 +380,13 @@ const styles = StyleSheet.create({
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Palette.surfaceElevated,
+    backgroundColor: Palette.glassInput,
     borderRadius: 14,
     paddingHorizontal: 13,
     height: 46,
     gap: 10,
     borderWidth: 1,
-    borderColor: Palette.borderStrong,
+    borderColor: Palette.glassSheetBorder,
   },
   input: {
     flex: 1,
@@ -404,9 +404,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: Palette.surfaceElevated,
+    backgroundColor: Palette.glassCard,
     borderWidth: 1,
-    borderColor: Palette.border,
+    borderColor: Palette.glassSheetBorder,
   },
   scopeChipActive: {
     backgroundColor: Palette.text,
@@ -467,9 +467,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: Palette.surfaceElevated,
+    backgroundColor: Palette.glassCard,
     borderWidth: 1,
-    borderColor: Palette.border,
+    borderColor: Palette.glassSheetBorder,
   },
   recentPillText: {
     color: Palette.text,
@@ -489,6 +489,8 @@ const styles = StyleSheet.create({
     padding: 15,
     minHeight: 88,
     justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: Palette.glassSheetBorder,
   },
   catTitle: {
     color: '#FFFFFF',
@@ -502,11 +504,11 @@ const styles = StyleSheet.create({
   },
   driveCard: {
     width: '48.5%',
-    backgroundColor: Palette.surfaceElevated,
+    backgroundColor: Palette.glassCard,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: Palette.border,
+    borderColor: Palette.glassSheetBorder,
     gap: 4,
   },
   driveCardLabel: {

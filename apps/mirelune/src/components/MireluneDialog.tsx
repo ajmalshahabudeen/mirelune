@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { Expression } from 'blobatar/expression';
 import React from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { GlassDialog } from '@/components/GlassDialog';
 import { UserBlobatar } from '@/components/UserBlobatar';
-import { AdminAuthColors, Palette } from '@/constants/theme';
+import { Palette } from '@/constants/theme';
 
 export interface MireluneDialogSummary {
   seed: string;
@@ -58,155 +59,112 @@ export function MireluneDialog({
   const busy = closeDisabled || confirmLoading;
 
   return (
-    <Modal
+    <GlassDialog
       visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={() => {
-        if (!busy) onClose();
-      }}
+      onClose={onClose}
+      closeLabel={closeLabel}
+      closeDisabled={busy}
     >
-      <View style={styles.backdrop}>
+      <View style={styles.headerRow}>
+        <View
+          style={[
+            styles.iconCircle,
+            isDestructive ? styles.iconCircleDestructive : styles.iconCirclePrimary,
+          ]}
+        >
+          <Ionicons
+            name={icon}
+            size={20}
+            color={isDestructive ? Palette.danger : Palette.primary}
+          />
+        </View>
+        <View style={styles.headerTextWrap}>
+          <Text style={styles.title}>{title}</Text>
+          <Text
+            style={[
+              styles.subtitle,
+              isDestructive ? styles.subtitleDestructive : styles.subtitlePrimary,
+            ]}
+          >
+            {subtitle}
+          </Text>
+        </View>
         <Pressable
-          accessibilityLabel={closeLabel}
+          accessibilityLabel="Dismiss"
           disabled={busy}
-          style={StyleSheet.absoluteFill}
           onPress={onClose}
-        />
-        <View style={styles.card}>
-          <View style={styles.headerRow}>
-            <View
-              style={[
-                styles.iconCircle,
-                isDestructive ? styles.iconCircleDestructive : styles.iconCirclePrimary,
-              ]}
-            >
-              <Ionicons
-                name={icon}
-                size={20}
-                color={
-                  isDestructive ? AdminAuthColors.destructive : AdminAuthColors.primaryBright
-                }
-              />
-            </View>
-            <View style={styles.headerTextWrap}>
-              <Text style={styles.title}>{title}</Text>
-              <Text
-                style={[
-                  styles.subtitle,
-                  isDestructive ? styles.subtitleDestructive : styles.subtitlePrimary,
-                ]}
-              >
-                {subtitle}
-              </Text>
-            </View>
-            <Pressable
-              accessibilityLabel="Dismiss"
-              disabled={busy}
-              onPress={onClose}
-              style={({ pressed }) => [styles.closeBtn, pressed && !busy && styles.pressed]}
-            >
-              <Ionicons name="close" size={18} color={AdminAuthColors.mutedForeground} />
-            </Pressable>
-          </View>
+          style={({ pressed }) => [styles.closeBtn, pressed && !busy && styles.pressed]}
+        >
+          <Ionicons name="close" size={16} color={Palette.textSecondary} />
+        </Pressable>
+      </View>
 
-          <Text style={styles.bodyText}>{body}</Text>
+      <Text style={styles.bodyText}>{body}</Text>
 
-          {summary ? (
-            <View style={styles.summaryBox}>
-              <UserBlobatar
-                seed={summary.seed}
-                size={34}
-                animate={Boolean(summary.animate)}
-                expression={summary.expression}
-                title={summary.avatarTitle}
-              />
-              <View style={styles.summaryTextWrap}>
-                <Text style={styles.summaryTitle} numberOfLines={1}>
-                  {summary.title}
-                </Text>
-                <Text style={styles.summarySub} numberOfLines={2}>
-                  {summary.subtitle}
-                </Text>
-              </View>
-            </View>
-          ) : null}
-
-          <View style={styles.actionsRow}>
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={onClose}
-              style={({ pressed }) => [
-                styles.secondaryBtn,
-                styles.flexOne,
-                busy && styles.disabledBtn,
-                pressed && !busy && styles.pressed,
-              ]}
-            >
-              <Text style={styles.secondaryBtnText}>{cancelLabel}</Text>
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ busy: confirmLoading }}
-              disabled={busy}
-              onPress={onConfirm}
-              style={({ pressed }) => [
-                styles.confirmBtn,
-                isDestructive ? styles.confirmBtnDestructive : styles.confirmBtnPrimary,
-                styles.flexOne,
-                busy && styles.disabledBtn,
-                pressed && !busy && styles.pressed,
-              ]}
-            >
-              {confirmLoading ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <>
-                  <Ionicons
-                    name={confirmIcon}
-                    size={16}
-                    color={isDestructive ? '#FFFFFF' : AdminAuthColors.primaryForeground}
-                  />
-                  <Text
-                    style={[
-                      styles.confirmBtnText,
-                      isDestructive
-                        ? styles.confirmBtnTextDestructive
-                        : styles.confirmBtnTextPrimary,
-                    ]}
-                  >
-                    {confirmLabel}
-                  </Text>
-                </>
-              )}
-            </Pressable>
+      {summary ? (
+        <View style={styles.summaryBox}>
+          <UserBlobatar
+            seed={summary.seed}
+            size={34}
+            plain
+            animate={Boolean(summary.animate)}
+            expression={summary.expression}
+            title={summary.avatarTitle}
+          />
+          <View style={styles.summaryTextWrap}>
+            <Text style={styles.summaryTitle} numberOfLines={1}>
+              {summary.title}
+            </Text>
+            <Text style={styles.summarySub} numberOfLines={2}>
+              {summary.subtitle}
+            </Text>
           </View>
         </View>
+      ) : null}
+
+      <View style={styles.actionsRow}>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={onClose}
+          style={({ pressed }) => [
+            styles.secondaryBtn,
+            styles.flexOne,
+            busy && styles.disabledBtn,
+            pressed && !busy && styles.pressed,
+          ]}
+        >
+          <Text style={styles.secondaryBtnText}>{cancelLabel}</Text>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ busy: confirmLoading }}
+          disabled={busy}
+          onPress={onConfirm}
+          style={({ pressed }) => [
+            styles.confirmBtn,
+            isDestructive ? styles.confirmBtnDestructive : styles.confirmBtnPrimary,
+            styles.flexOne,
+            busy && styles.disabledBtn,
+            pressed && !busy && styles.pressed,
+          ]}
+        >
+          {confirmLoading ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <>
+              <Ionicons name={confirmIcon} size={16} color="#FFFFFF" />
+              <Text style={styles.confirmBtnText}>{confirmLabel}</Text>
+            </>
+          )}
+        </Pressable>
       </View>
-    </Modal>
+    </GlassDialog>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.74)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 420,
-    backgroundColor: AdminAuthColors.card,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: AdminAuthColors.border,
-    padding: 18,
-    gap: 14,
-  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -221,19 +179,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconCirclePrimary: {
-    backgroundColor: AdminAuthColors.primarySoft,
-    borderColor: AdminAuthColors.primaryBorder,
+    backgroundColor: Palette.primarySoft,
+    borderColor: 'rgba(249, 78, 38, 0.34)',
   },
   iconCircleDestructive: {
-    backgroundColor: AdminAuthColors.destructiveBg,
-    borderColor: AdminAuthColors.destructiveBorder,
+    backgroundColor: Palette.dangerSoft,
+    borderColor: 'rgba(251, 113, 133, 0.34)',
   },
   headerTextWrap: {
     flex: 1,
     gap: 2,
   },
   title: {
-    color: AdminAuthColors.foreground,
+    color: Palette.text,
     fontSize: 17,
     fontWeight: '800',
   },
@@ -242,17 +200,23 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   subtitlePrimary: {
-    color: AdminAuthColors.primaryBright,
+    color: Palette.primary,
   },
   subtitleDestructive: {
-    color: AdminAuthColors.destructive,
+    color: Palette.danger,
   },
   closeBtn: {
-    padding: 6,
-    borderRadius: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(0, 0, 0, 0.48)',
+    borderWidth: 1,
+    borderColor: Palette.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   bodyText: {
-    color: AdminAuthColors.mutedForeground,
+    color: Palette.textSecondary,
     fontSize: 13.5,
     lineHeight: 20,
   },
@@ -260,9 +224,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
-    backgroundColor: AdminAuthColors.cardInner,
+    backgroundColor: 'rgba(0, 0, 0, 0.46)',
     borderWidth: 1,
-    borderColor: AdminAuthColors.border,
+    borderColor: Palette.border,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -272,12 +236,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   summaryTitle: {
-    color: AdminAuthColors.foreground,
+    color: Palette.text,
     fontSize: 13,
     fontWeight: '700',
   },
   summarySub: {
-    color: AdminAuthColors.mutedForeground,
+    color: Palette.textSecondary,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -290,9 +254,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   secondaryBtn: {
-    backgroundColor: AdminAuthColors.secondary,
+    backgroundColor: 'rgba(0, 0, 0, 0.48)',
     borderWidth: 1,
-    borderColor: AdminAuthColors.inputBorder,
+    borderColor: Palette.borderStrong,
     borderRadius: 12,
     minHeight: 44,
     paddingHorizontal: 14,
@@ -300,7 +264,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   secondaryBtnText: {
-    color: AdminAuthColors.secondaryForeground,
+    color: Palette.text,
     fontSize: 13.5,
     fontWeight: '700',
   },
@@ -314,20 +278,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   confirmBtnPrimary: {
-    backgroundColor: AdminAuthColors.primary,
+    backgroundColor: Palette.primary,
   },
   confirmBtnDestructive: {
     backgroundColor: Palette.primaryDeep,
   },
   confirmBtnText: {
+    color: '#FFFFFF',
     fontSize: 13.5,
     fontWeight: '800',
-  },
-  confirmBtnTextPrimary: {
-    color: AdminAuthColors.primaryForeground,
-  },
-  confirmBtnTextDestructive: {
-    color: '#FFFFFF',
   },
   disabledBtn: {
     opacity: 0.65,

@@ -331,7 +331,7 @@ export default function SettingsScreen() {
                       ? Palette.emeraldSoft
                       : status === 'scanning'
                         ? Palette.amberSoft
-                        : Palette.card,
+                        : Palette.glassControl,
                 },
               ]}
             >
@@ -773,7 +773,7 @@ export default function SettingsScreen() {
             <View
               style={[
                 styles.statusBadge,
-                { backgroundColor: hapticsEnabled ? Palette.emeraldSoft : Palette.card },
+                { backgroundColor: hapticsEnabled ? Palette.emeraldSoft : Palette.glassControl },
               ]}
             >
               <Text
@@ -812,7 +812,7 @@ export default function SettingsScreen() {
                     ? Palette.emeraldSoft
                     : updateStatus === 'checking' || updateStatus === 'downloading'
                       ? Palette.amberSoft
-                      : Palette.card,
+                      : Palette.glassControl,
                 },
               ]}
             >
@@ -964,7 +964,7 @@ function ToggleRow({
         accessibilityHint={description}
         value={value}
         onValueChange={onValueChange}
-        trackColor={{ false: Palette.card, true: Palette.primary }}
+        trackColor={{ false: '#222226', true: Palette.primary }}
         thumbColor="#FFFFFF"
       />
     </View>
@@ -1000,7 +1000,10 @@ const styles = StyleSheet.create({
   downloadSyncPair: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   uploadButton: {
     flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12,
-    minHeight: 42, borderRadius: 21, backgroundColor: Palette.primarySoft,
+    minHeight: 42, borderRadius: 21,
+    backgroundColor: 'rgba(249, 78, 38, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(249, 78, 38, 0.28)',
   },
   uploadLabel: { color: Palette.text, fontSize: 12.5, fontWeight: '700' },
   syncIconButton: {
@@ -1009,9 +1012,9 @@ const styles = StyleSheet.create({
     borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Palette.primarySoft,
+    backgroundColor: 'rgba(249, 78, 38, 0.12)',
     borderWidth: 1,
-    borderColor: Palette.borderStrong,
+    borderColor: 'rgba(249, 78, 38, 0.28)',
   },
   syncIconButtonPending: {
     borderColor: Palette.amber,
@@ -1032,11 +1035,11 @@ const styles = StyleSheet.create({
     letterSpacing: -0.6,
   },
   card: {
-    backgroundColor: Palette.surfaceElevated,
+    backgroundColor: Palette.glassCard,
     borderRadius: 18,
     padding: 16,
     borderWidth: 1,
-    borderColor: Palette.border,
+    borderColor: Palette.glassSheetBorder,
     gap: 12,
   },
   cardTitleRow: {
@@ -1101,7 +1104,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(30, 215, 96, 0.08)',
   },
   healthMuted: {
-    backgroundColor: Palette.surface,
+    backgroundColor: Palette.glassInput,
   },
   healthDot: {
     width: 6,
@@ -1156,7 +1159,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   input: {
-    backgroundColor: Palette.surface,
+    backgroundColor: Palette.glassInput,
     borderWidth: 1,
     borderColor: Palette.borderStrong,
     borderRadius: 12,
@@ -1186,7 +1189,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   secondaryBtn: {
-    backgroundColor: Palette.card,
+    backgroundColor: Palette.glassControl,
     borderWidth: 1,
     borderColor: Palette.borderStrong,
     borderRadius: 12,
@@ -1202,7 +1205,7 @@ const styles = StyleSheet.create({
   },
   segmented: {
     flexDirection: 'row',
-    backgroundColor: Palette.surface,
+    backgroundColor: Palette.glassInput,
     borderRadius: 12,
     padding: 3,
     borderWidth: 1,
@@ -1216,7 +1219,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   segItemActive: {
-    backgroundColor: Palette.card,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
   },
   segText: {
     color: Palette.textMuted,

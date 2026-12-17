@@ -1,13 +1,13 @@
 import { Platform } from 'react-native';
 
 export const Palette = {
-  bg: '#070709',
-  surface: '#101116',
-  surfaceElevated: '#171820',
-  card: '#1E202B',
-  cardPressed: '#262938',
-  border: 'rgba(255, 255, 255, 0.08)',
-  borderStrong: 'rgba(255, 255, 255, 0.16)',
+  bg: '#000000',
+  surface: 'rgba(255, 255, 255, 0.03)',
+  surfaceElevated: 'rgba(0, 0, 0, 0.62)',
+  card: 'rgba(255, 255, 255, 0.06)',
+  cardPressed: 'rgba(255, 255, 255, 0.11)',
+  border: 'rgba(255, 255, 255, 0.11)',
+  borderStrong: 'rgba(255, 255, 255, 0.18)',
   text: '#FAFAFC',
   textSecondary: '#A1A6B3',
   textMuted: '#6E7382',
@@ -25,11 +25,14 @@ export const Palette = {
   amberSoft: 'rgba(245, 158, 11, 0.15)',
   danger: '#FB7185',
   dangerSoft: 'rgba(251, 113, 133, 0.15)',
-  glass: 'rgba(18, 19, 26, 0.88)',
+  glass: 'rgba(0, 0, 0, 0.82)',
+  glassCard: 'rgba(0, 0, 0, 0.62)',
+  glassControl: 'rgba(255, 255, 255, 0.05)',
+  glassInput: 'rgba(255, 255, 255, 0.035)',
   glassSheet: 'rgba(0, 0, 0, 0.78)',
   glassSheetBackdrop: 'rgba(0, 0, 0, 0.56)',
   glassSheetBorder: 'rgba(255, 255, 255, 0.14)',
-  tabBar: 'rgba(10, 11, 15, 0.94)',
+  tabBar: 'rgba(0, 0, 0, 0.88)',
 } as const;
 
 /** Exact dark-mode OKLCH equivalents from apps/admin (@workspace/ui globals.css) */

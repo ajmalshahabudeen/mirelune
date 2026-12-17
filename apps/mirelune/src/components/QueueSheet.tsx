@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   selectionCanvasBg: {
-    backgroundColor: '#090A0E',
+    backgroundColor: Palette.bg,
   },
   listContent: {
     paddingVertical: 8,

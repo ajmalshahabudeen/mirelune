@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   input: {
     flex: 1,
-    backgroundColor: Palette.surface,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
     borderWidth: 1,
     borderColor: Palette.borderStrong,
     borderRadius: 12,

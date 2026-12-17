@@ -10,6 +10,7 @@ import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-nat
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { BlurOverlayProvider } from '@/components/BlurOverlayHost';
 import { UpdateModal } from '@/components/UpdateModal';
 import { Palette } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
@@ -259,37 +260,39 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <StatusBar style="light" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: Palette.bg },
-          }}
-        >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="upload" options={{ headerShown: false }} />
-          <Stack.Screen name="download" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="auth/index"
-            options={{ headerShown: false, animation: 'slide_from_bottom' }}
-          />
-          <Stack.Screen
-            name="auth/login"
-            options={{ headerShown: false, animation: 'slide_from_right' }}
-          />
-          <Stack.Screen
-            name="auth/register"
-            options={{ headerShown: false, animation: 'slide_from_right' }}
-          />
-          <Stack.Screen
-            name="player"
-            options={{
+        <BlurOverlayProvider>
+          <Stack
+            screenOptions={{
               headerShown: false,
-              presentation: 'modal',
-              animation: 'slide_from_bottom',
+              contentStyle: { backgroundColor: Palette.bg },
             }}
-          />
-        </Stack>
-        <UpdateModal />
+          >
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="upload" options={{ headerShown: false }} />
+            <Stack.Screen name="download" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="auth/index"
+              options={{ headerShown: false, animation: 'slide_from_bottom' }}
+            />
+            <Stack.Screen
+              name="auth/login"
+              options={{ headerShown: false, animation: 'slide_from_right' }}
+            />
+            <Stack.Screen
+              name="auth/register"
+              options={{ headerShown: false, animation: 'slide_from_right' }}
+            />
+            <Stack.Screen
+              name="player"
+              options={{
+                headerShown: false,
+                presentation: 'modal',
+                animation: 'slide_from_bottom',
+              }}
+            />
+          </Stack>
+          <UpdateModal />
+        </BlurOverlayProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

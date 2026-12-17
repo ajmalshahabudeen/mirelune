@@ -460,63 +460,61 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      <LinearGradient
-        colors={['rgba(249, 78, 38, 0.2)', 'rgba(225, 29, 72, 0.06)', Palette.bg]}
-        locations={[0, 0.25, 0.55]}
-        style={styles.topGlow}
-        pointerEvents="none"
+      <BlurTargetView ref={listTargetRef} style={styles.listStage}>
+        <View style={styles.blurTargetCanvas}>
+          <LinearGradient
+            colors={[
+              'rgba(249, 78, 38, 0.22)',
+              'rgba(225, 29, 72, 0.08)',
+              'rgba(225, 29, 72, 0.02)',
+              Palette.bg,
+            ]}
+            locations={[0, 0.28, 0.62, 1]}
+            style={styles.topGlow}
+            pointerEvents="none"
+          />
+
+          <SafeAreaView edges={['top']} style={styles.safeTop}>
+            <MireluneHeader subtitle={`${allTracks.length} ${allTracks.length === 1 ? 'song' : 'songs'}`} />
+          </SafeAreaView>
+
+          <FlashList
+            ref={listRef}
+            maintainVisibleContentPosition={{ disabled: true }}
+            data={filteredTracks}
+            extraData={selection.ids}
+            keyExtractor={(item) => item.id}
+            ListHeaderComponent={headerElement}
+            ListEmptyComponent={emptyElement}
+            contentContainerStyle={{ paddingBottom: listBottomPadding }}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => void handleRefresh()}
+                tintColor={Palette.primary}
+                colors={[Palette.primary]}
+              />
+            }
+            renderItem={({ item, index }) => (
+              <TrackRow
+                selection={selection}
+                track={item}
+                playingOffset={playingIndex - index}
+                isPlaying={isPlaying}
+                onPress={() => void audioEngine.playTrack(item, filteredTracks)}
+                onOptions={() => setSelectedTrack(item)}
+              />
+            )}
+          />
+        </View>
+      </BlurTargetView>
+
+      <SelectionBar
+        selection={selection}
+        blurTarget={listTargetRef}
+        bottomOffset={selectionBottomOffset}
+        onHeightChange={setSelectionHeight}
       />
-
-      <SafeAreaView edges={['top']} style={styles.safeTop}>
-        <MireluneHeader subtitle={`${allTracks.length} ${allTracks.length === 1 ? 'song' : 'songs'}`} />
-      </SafeAreaView>
-
-      <View style={styles.listStage}>
-        <BlurTargetView ref={listTargetRef} style={styles.listStage}>
-          <View style={styles.blurTargetCanvas}>
-            <LinearGradient
-              colors={['rgba(249, 78, 38, 0.11)', 'rgba(225, 29, 72, 0.03)', Palette.bg]}
-              locations={[0, 0.35, 0.75]}
-              style={styles.listTopGlow}
-              pointerEvents="none"
-            />
-            <FlashList
-              ref={listRef}
-              maintainVisibleContentPosition={{ disabled: true }}
-              data={filteredTracks}
-              extraData={selection.ids}
-              keyExtractor={(item) => item.id}
-              ListHeaderComponent={headerElement}
-              ListEmptyComponent={emptyElement}
-              contentContainerStyle={{ paddingBottom: listBottomPadding }}
-              refreshControl={
-                <RefreshControl
-                  refreshing={refreshing}
-                  onRefresh={() => void handleRefresh()}
-                  tintColor={Palette.primary}
-                  colors={[Palette.primary]}
-                />
-              }
-              renderItem={({ item, index }) => (
-                <TrackRow
-                  selection={selection}
-                  track={item}
-                  playingOffset={playingIndex - index}
-                  isPlaying={isPlaying}
-                  onPress={() => void audioEngine.playTrack(item, filteredTracks)}
-                  onOptions={() => setSelectedTrack(item)}
-                />
-              )}
-            />
-          </View>
-        </BlurTargetView>
-        <SelectionBar
-          selection={selection}
-          blurTarget={listTargetRef}
-          bottomOffset={selectionBottomOffset}
-          onHeightChange={setSelectionHeight}
-        />
-      </View>
 
       <TrackOptionsSheet
         onSelect={selection.start}
@@ -541,19 +539,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Palette.bg,
   },
-  listTopGlow: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 210,
-  },
   topGlow: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 300,
+    height: 360,
   },
   safeTop: {
     backgroundColor: 'transparent',
@@ -573,9 +564,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: Palette.surfaceElevated,
+    backgroundColor: Palette.glassCard,
     borderWidth: 1,
-    borderColor: Palette.border,
+    borderColor: Palette.glassSheetBorder,
   },
   chipActive: {
     backgroundColor: Palette.text,
@@ -635,9 +626,9 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: Palette.surfaceElevated,
+    backgroundColor: Palette.glassCard,
     borderWidth: 1,
-    borderColor: Palette.border,
+    borderColor: Palette.glassSheetBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -650,10 +641,10 @@ const styles = StyleSheet.create({
   },
   quickTileBackground: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: Palette.surfaceElevated,
+    backgroundColor: Palette.glassCard,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: Palette.border,
+    borderColor: Palette.glassSheetBorder,
   },
   quickTile: {
     flexDirection: 'row',
@@ -662,8 +653,8 @@ const styles = StyleSheet.create({
     gap: 9,
   },
   quickTileActive: {
-    borderColor: 'rgba(249, 78, 38, 0.55)',
-    backgroundColor: 'rgba(249, 78, 38, 0.1)',
+    borderColor: 'rgba(249, 78, 38, 0.58)',
+    backgroundColor: 'rgba(249, 78, 38, 0.12)',
   },
   quickBadgeTile: {
     width: 48,
@@ -724,9 +715,9 @@ const styles = StyleSheet.create({
     margin: 16,
     padding: 24,
     borderRadius: 20,
-    backgroundColor: Palette.surface,
+    backgroundColor: Palette.glassCard,
     borderWidth: 1,
-    borderColor: Palette.border,
+    borderColor: Palette.glassSheetBorder,
     alignItems: 'center',
     gap: 10,
   },
@@ -751,7 +742,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: Palette.surfaceElevated,
+    backgroundColor: Palette.glassControl,
     borderWidth: 1,
     borderColor: Palette.borderStrong,
   },

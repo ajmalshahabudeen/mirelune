@@ -339,3 +339,20 @@
   - `bun run typecheck --filter=mirelune`: passed (`tsc --noEmit`, `6.522s`).
   - `bun run lint --filter=mirelune`: passed (`expo lint`, `29.928s`).
   - `bun run build --filter=mirelune`: passed (`expo export --output-dir dist`, `1m8.648s`; Web `2010` modules / `16` bundles, Android `2471` modules / `7.2MB` `.hbc`, iOS `2370` modules / `7MB` `.hbc`, `92` assets exported to `dist`).
+
+
+### Follow-Up (2026-12-17): Continuous Home Gradient, Blurred Custom Dialogs, & AMOLED Card Styling (`apps/mirelune`)
+- **Continuous Home Header-to-Body Gradient (`src/app/(tabs)/index.tsx`)**:
+  - Moved `<SafeAreaView edges={['top']}><MireluneHeader /></SafeAreaView>` inside `<BlurTargetView ref={listTargetRef}>`'s `blurTargetCanvas` alongside `<FlashList>`, removed the separate mismatched `listTopGlow`, and spanned one single `<LinearGradient>` (`topGlow`, `height: 360`) smoothly from `y = 0` behind the header into the Quick Picks & song catalog body with zero seam.
+- **Black Transparent Blur Across All Custom Dialogs (`GlassDialog.tsx`, `BlurOverlayHost.tsx`, `_layout.tsx`, `MireluneDialog.tsx`, `UpdateModal.tsx`)**:
+  - Wrapped root `<Stack>` + `<UpdateModal />` in `<BlurOverlayProvider>` (`src/app/_layout.tsx`) and updated `BlurSurface` (`src/components/BlurOverlayHost.tsx`) so the tint overlay matches `radiusStyle`.
+  - Created `src/components/GlassDialog.tsx` mirroring `GlassSheet.tsx` and `SongSelection.tsx` (`<BlurSurface blurTarget={blurTarget} intensity={22} tintColor="rgba(0, 0, 0, 0.82)" borderRadius={22} />`, uniform `Palette.glassSheetBorder` overlay, `Palette.glassSheetBackdrop`, Reanimated cubic fade/scale transitions honoring `useReducedMotion()`, LIFO Android back handling, and `<Modal>` fallback outside a provider).
+  - Updated all custom dialogs one by one onto `<GlassDialog />` with black-transparent inner controls: `src/components/MireluneDialog.tsx` (powering `LogoutConfirmModal.tsx` and `SyncAuthPromptModal.tsx`) and `src/components/UpdateModal.tsx`; updated `src/components/playlist-form.tsx` input and `src/components/QueueSheet.tsx` `selectionCanvasBg` to match.
+- **AMOLED Black & Translucent Glass Surfaces (`theme.ts`, `app.json`, Tabs, Components)**:
+  - Switched `Palette.bg` and `app.json` background colors to `#000000` AMOLED, replaced slate-grey `surface`/`surfaceElevated`/`card` values with pure black-transparent / neutral AMOLED tokens (`glassCard`, `glassControl`, `glassInput`, `glassSheetBorder`), and updated `MireluneHeader.tsx`, `PermissionBanner.tsx`, `UpdateBanner.tsx`, `AccountTopCard.tsx`, `ArtworkTile.tsx`, `src/app/(tabs)/index.tsx` (filter tags, Quick Picks, shuffle/empty buttons), `src/app/(tabs)/search.tsx` (search box, scope chips, recent pills, format/drive cards), `src/app/(tabs)/library.tsx` (tabs, filter pills, utility buttons, playlist/drive cards), `src/app/(tabs)/settings.tsx` (all settings cards, inputs, segmented selectors, buttons, badges, switches), `src/app/upload.tsx`, `src/app/download.tsx`, and `src/app/player.tsx`.
+- **Updated Docs**: Updated `apps/mirelune/docs.md` and `apps/mirelune/src/docs.md`.
+- **Verified After Final Code Edits**:
+  - `NO_PROXY=127.0.0.1,localhost bun run test --filter=mirelune`: `69 pass, 0 fail` (`1057 expect() calls` across `11` files, `2.19s`).
+  - `bun run typecheck --filter=mirelune`: passed (`tsc --noEmit`, `6.32s`).
+  - `bun run lint --filter=mirelune`: passed (`expo lint`, `14.33s`).
+  - `bun run build --filter=mirelune`: passed (`expo export --output-dir dist`, `49.164s`; Web `2011` modules / `16` bundles, Android `2472` modules / `7.2MB` `.hbc`, iOS `2371` modules / `7MB` `.hbc`, `92` assets exported to `dist`).

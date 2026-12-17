@@ -107,9 +107,9 @@ export function ArtworkTile({
 const styles = StyleSheet.create({
   container: {
     overflow: 'hidden',
-    backgroundColor: Palette.card,
+    backgroundColor: Palette.bg,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.09)',
+    borderColor: 'rgba(255,255,255,0.1)',
   },
   gradient: {
     flex: 1,

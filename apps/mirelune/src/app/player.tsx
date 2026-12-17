@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
   },
   darkScrim: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(7,7,9,0.42)',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
   },
   safeArea: {
     flex: 1,
@@ -405,7 +405,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 3.5,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(0, 0, 0, 0.46)',
+    borderWidth: 1,
+    borderColor: Palette.border,
   },
   specText: {
     color: Palette.textSecondary,
@@ -489,9 +491,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(0, 0, 0, 0.48)',
     borderWidth: 1,
-    borderColor: Palette.border,
+    borderColor: Palette.glassSheetBorder,
   },
   utilityText: {
     color: Palette.text,
