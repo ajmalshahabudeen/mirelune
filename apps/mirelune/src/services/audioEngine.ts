@@ -162,12 +162,19 @@ class MireluneAudioEngine {
 
   private stopPlaylistInstance(target: AudioPlaylist | null | undefined): void {
     if (!target) return;
-    // Silence and pause ExoPlayer/AVQueuePlayer synchronously before destroy/release
-    // because expo-audio's destroy() alone waits for JS GC before stopping playback.
+    // Silence and clear lock-screen controls before pausing/clearing ExoPlayer
+    // so AudioControlsService drops the media notification without trailing events.
     try {
       target.muted = true;
     } catch {
       // Ignore
+    }
+    if (this.canUseLockScreen()) {
+      try {
+        target.clearLockScreenControls();
+      } catch {
+        // Ignore
+      }
     }
     try {
       target.pause();
@@ -178,13 +185,6 @@ class MireluneAudioEngine {
       target.clear();
     } catch {
       // Ignore
-    }
-    if (this.canUseLockScreen()) {
-      try {
-        target.clearLockScreenControls();
-      } catch {
-        // Ignore
-      }
     }
     try {
       target.destroy();
@@ -1081,6 +1081,16 @@ class MireluneAudioEngine {
       this.playlist.playbackRate = bounded;
       this.appliedPlaybackRate = bounded;
     }
+  }
+
+  /**
+   * Immediately halts playback and removes lock-screen/notification controls
+   * while preserving store state until the MiniPlayer dismiss animation finishes.
+   */
+  stopForDismiss(): void {
+    this.playSeq += 1;
+    this.playedIds.clear();
+    this.teardownPlaylist();
   }
 
   clearQueue(): void {

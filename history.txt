@@ -356,3 +356,17 @@
   - `bun run typecheck --filter=mirelune`: passed (`tsc --noEmit`, `6.32s`).
   - `bun run lint --filter=mirelune`: passed (`expo lint`, `14.33s`).
   - `bun run build --filter=mirelune`: passed (`expo export --output-dir dist`, `49.164s`; Web `2011` modules / `16` bundles, Android `2472` modules / `7.2MB` `.hbc`, iOS `2371` modules / `7MB` `.hbc`, `92` assets exported to `dist`).
+
+### Follow-Up (2026-12-17): Smooth Intelligent Drag-Down to Close MiniPlayer (`apps/mirelune`)
+- **Immediate Playback & Notification Cleanup (`src/services/audioEngine.ts`)**:
+  - Updated `stopPlaylistInstance()` to mute and call `clearLockScreenControls()` ahead of `pause()`/`clear()`/`destroy()`/`release()` so Android's `AudioControlsService` removes the media notification before ExoPlayer playback-state events fire.
+  - Added `stopForDismiss()` to halt audio and clear lock-screen/notification controls immediately when MiniPlayer dismissal commits, while keeping store state alive for the brief slide-down animation before `clearQueue()` resets the queue and unmounts the MiniPlayer.
+- **Intelligent Smooth Drag-Down Gesture (`src/components/MiniPlayer.tsx`)**:
+  - Added UI-thread `usePanGesture` + `GestureDetector` (`activeOffsetY: 8`, `failOffsetX: [-18, 18]`) on an inner `Animated.View` separate from `entering={miniPlayerEntrance}` (avoiding layout-animation transform conflicts), preserving in-flight snap-back offsets (`dragBaseYSV = translationY - translateY`) so mid-flight catches never jump.
+  - Applied subtle upward/over-drag rubber-band cushioning (`* 0.18`), live opacity + scale feedback (`1 -> 0.28` / `1 -> 0.965`) as the bar glides behind the tab bar, velocity + distance + momentum dismiss thresholds (canceling dismissal on upward reversal `velocityY < -250`), `suppressPressRef` tap protection, track-change race guarding (`dismissingTrackIdRef`), `useReducedMotion()`, and an accessible `dismiss` action.
+- **Updated Docs & Tests**: Updated `apps/mirelune/src/docs.md` and added regression test in `apps/mirelune/tests/shuffle.test.js`.
+- **Verified After Final Code Edits**:
+  - `NO_PROXY=127.0.0.1,localhost bun run test --filter=mirelune`: `70 pass, 0 fail` (`1074 expect() calls` across `11` files, `2.57s`).
+  - `bun run typecheck --filter=mirelune`: passed (`tsc --noEmit`, `23.649s`).
+  - `bun run lint --filter=mirelune`: passed (`expo lint`, `16.134s`).
+  - `bun run build --filter=mirelune`: passed (`expo export --output-dir dist`, `41.926s`; Web `2011` / iOS `2371` / Android `2472` modules + `92` assets exported to `dist`).

@@ -14,6 +14,8 @@ let destroyCount = 0;
 let releaseCount = 0;
 let lockScreenActiveCalls = 0;
 let lockScreenMetadataCalls = 0;
+let lockScreenClearedCalls = 0;
+let cleanupEvents = [];
 const base = indexDeviceTracks([], []);
 const visibility = () => ({ ...base, visibleDeviceIds, hiddenServerIds, serverUrl, offlineCopies });
 const writes = [];
@@ -59,17 +61,21 @@ mock.module('expo-audio', () => ({
       },
       pause() {
         this.playing = false;
+        cleanupEvents.push('pause');
       },
       clear() {
         sources.length = 0;
         this.currentIndex = 0;
         this.playing = false;
+        cleanupEvents.push('clear');
       },
       destroy() {
         destroyCount += 1;
+        cleanupEvents.push('destroy');
       },
       release() {
         releaseCount += 1;
+        cleanupEvents.push('release');
       },
       setActiveForLockScreen() {
         lockScreenActiveCalls += 1;
@@ -77,7 +83,10 @@ mock.module('expo-audio', () => ({
       updateLockScreenMetadata() {
         lockScreenMetadataCalls += 1;
       },
-      clearLockScreenControls() {},
+      clearLockScreenControls() {
+        lockScreenClearedCalls += 1;
+        cleanupEvents.push('clearLockScreen');
+      },
       async seekTo(time) {
         this.currentTime = time;
       },
@@ -148,6 +157,8 @@ beforeEach(() => {
   releaseCount = 0;
   lockScreenActiveCalls = 0;
   lockScreenMetadataCalls = 0;
+  lockScreenClearedCalls = 0;
+  cleanupEvents = [];
   writes.length = 0;
 });
 
@@ -574,4 +585,39 @@ test('stale pre-clear status updates and spurious slot-0 transitions cannot corr
   native.emitTrackChanged(loopList.length - 1, 0);
   expect(state().currentIndex).toBe(0);
   expect(state().queue.map((t) => t.id)).toEqual(passOrder);
+});
+
+test('stopForDismiss halts audio and clears lock-screen notification before clearQueue unmounts MiniPlayer', async () => {
+  const list = large.slice(0, 5);
+  visibleDeviceIds = new Set(ids(list));
+  platformOs = 'android';
+  inExpoGo = false;
+
+  await engine.playInOrder(list);
+  const instance = native;
+  expect(instance.playing).toBe(true);
+  expect(state().currentTrack?.id).toBe(list[0].id);
+
+  cleanupEvents = [];
+  engine.stopForDismiss();
+
+  expect(instance.muted).toBe(true);
+  expect(instance.playing).toBe(false);
+  expect(lockScreenClearedCalls).toBe(1);
+  expect(destroyCount).toBe(1);
+  expect(releaseCount).toBe(1);
+  expect(cleanupEvents).toEqual(['clearLockScreen', 'pause', 'clear', 'destroy', 'release']);
+  expect(state().currentTrack?.id).toBe(list[0].id);
+
+  engine.clearQueue();
+  expect(destroyCount).toBe(1);
+  expect(releaseCount).toBe(1);
+  expect(state().currentTrack).toBeNull();
+  expect(state().queue).toEqual([]);
+  expect(state().isPlaying).toBe(false);
+
+  await engine.playInOrder(list.slice(1, 3));
+  expect(createCount).toBe(2);
+  expect(state().currentTrack?.id).toBe(list[1].id);
+  expect(native.playing).toBe(true);
 });
