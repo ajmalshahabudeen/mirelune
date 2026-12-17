@@ -4,7 +4,6 @@ import {
   Alert,
   type LayoutChangeEvent,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -20,7 +19,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BlurSurface } from '@/components/BlurOverlayHost';
-import { GlassSheet } from '@/components/GlassSheet';
+import { GlassSheet, SheetScrollView } from '@/components/GlassSheet';
 import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
 import { Palette } from '@/constants/theme';
 import { triggerHaptic } from '@/services/haptics';
@@ -203,7 +202,7 @@ function PlaylistPicker({ songs, done }: { songs: Track[]; done: () => void }) {
       {status === 'ready' ? (
         <>
           <PlaylistForm track={songs} onClose={done} />
-          <ScrollView style={styles.playlistScroll} keyboardShouldPersistTaps="handled">
+          <SheetScrollView style={styles.playlistScroll} keyboardShouldPersistTaps="handled">
             {playlists.length === 0 ? (
               <Text style={styles.emptyText}>Create a playlist above to add these songs.</Text>
             ) : (
@@ -230,7 +229,7 @@ function PlaylistPicker({ songs, done }: { songs: Track[]; done: () => void }) {
                 </Pressable>
               ))
             )}
-          </ScrollView>
+          </SheetScrollView>
         </>
       ) : null}
     </View>
@@ -312,7 +311,12 @@ export function SelectionBar({ selection, blurTarget, onHeightChange }: Selectio
         onLayout={handleLayout}
         style={[styles.barWrap, animatedBarStyle]}
       >
-        <BlurSurface blurTarget={blurTarget} intensity={24} style={styles.barSurfaceRadius} />
+        <BlurSurface
+          blurTarget={blurTarget}
+          intensity={22}
+          tintColor="rgba(0, 0, 0, 0.90)"
+          style={styles.barSurfaceRadius}
+        />
 
         <View style={styles.barContent}>
           <View style={styles.headerRow}>
@@ -393,7 +397,7 @@ export function SelectionBar({ selection, blurTarget, onHeightChange }: Selectio
         {activePanel ? (
           <View style={[styles.drawerInner, { paddingBottom: Math.max(insets.bottom + 14, 28) }]}>
             <View style={styles.handle} />
-            <ScrollView keyboardShouldPersistTaps="handled">
+            <SheetScrollView keyboardShouldPersistTaps="handled">
               {activePanel.type === 'delete' ? (
                 <DeleteSongsForm songs={activePanel.songs} cancel={cancel} done={close} />
               ) : (
@@ -407,7 +411,7 @@ export function SelectionBar({ selection, blurTarget, onHeightChange }: Selectio
                   </Pressable>
                 </>
               )}
-            </ScrollView>
+            </SheetScrollView>
           </View>
         ) : null}
       </GlassSheet>
@@ -474,7 +478,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: 'rgba(0, 0, 0, 0.48)',
     borderWidth: 1,
     borderColor: Palette.border,
   },
@@ -482,7 +486,9 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: 'rgba(0, 0, 0, 0.48)',
+    borderWidth: 1,
+    borderColor: Palette.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -498,7 +504,7 @@ const styles = StyleSheet.create({
   button: {
     padding: 13,
     borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: 'rgba(0, 0, 0, 0.48)',
     borderWidth: 1,
     borderColor: Palette.border,
     alignItems: 'center',
@@ -510,17 +516,20 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: 'rgba(0, 0, 0, 0.46)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   actionDanger: {
-    backgroundColor: 'rgba(251, 113, 133, 0.10)',
+    backgroundColor: 'rgba(0, 0, 0, 0.46)',
+    borderColor: 'rgba(251, 113, 133, 0.28)',
   },
   actionLabel: {
     fontWeight: '700',
     fontSize: 11.5,
   },
   input: {
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
     borderWidth: 1,
     borderColor: Palette.borderStrong,
     padding: 12,

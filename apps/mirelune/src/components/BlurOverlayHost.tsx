@@ -121,7 +121,7 @@ export function BlurOverlayProvider({ children }: { children: ReactNode }) {
   return (
     <BlurOverlayContext.Provider value={contextValue}>
       <View style={styles.hostRoot}>
-        <BlurTargetView ref={blurTarget} style={styles.hostRoot}>
+        <BlurTargetView ref={blurTarget} style={styles.blurTargetRoot}>
           {children}
         </BlurTargetView>
         <OverlayOutlet store={store} />
@@ -163,6 +163,10 @@ export function BlurSurface({
 const styles = StyleSheet.create({
   hostRoot: {
     flex: 1,
+  },
+  blurTargetRoot: {
+    flex: 1,
+    backgroundColor: Palette.bg,
   },
   surfaceClip: {
     overflow: 'hidden',

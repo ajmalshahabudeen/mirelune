@@ -464,7 +464,10 @@ export default function HomeScreen() {
       </SafeAreaView>
 
       <View style={styles.listStage}>
-        <BlurTargetView ref={listTargetRef} style={styles.listStage}>
+        <BlurTargetView
+          ref={listTargetRef}
+          style={[styles.listStage, selection.active && styles.selectionBlurTarget]}
+        >
           <FlashList
             ref={listRef}
             maintainVisibleContentPosition={{ disabled: true }}
@@ -521,6 +524,9 @@ const styles = StyleSheet.create({
   },
   listStage: {
     flex: 1,
+  },
+  selectionBlurTarget: {
+    backgroundColor: Palette.bg,
   },
   topGlow: {
     position: 'absolute',

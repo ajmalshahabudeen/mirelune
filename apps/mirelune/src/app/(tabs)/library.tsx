@@ -694,6 +694,7 @@ const styles = StyleSheet.create({
   },
   listStage: {
     flex: 1,
+    backgroundColor: Palette.bg,
   },
   tabStripScroll: {
     flexGrow: 0,

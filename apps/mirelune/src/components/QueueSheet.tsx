@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { BlurTargetView } from 'expo-blur';
 import React, { type ComponentRef, useCallback, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
-import { GlassSheet } from '@/components/GlassSheet';
+import { GlassSheet, SheetFlatList } from '@/components/GlassSheet';
 import { SelectionBar, useSongSelection } from '@/components/SongSelection';
 import { PlaybackHighlight, PlaybackTitle } from '@/components/playback-highlight';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
@@ -68,8 +68,11 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
           </View>
 
           <View style={styles.listStage}>
-            <BlurTargetView ref={listTargetRef} style={styles.listStage}>
-              <FlatList
+            <BlurTargetView
+              ref={listTargetRef}
+              style={[styles.listStage, selection.active && styles.selectionBlurTarget]}
+            >
+              <SheetFlatList
                 extraData={selection.ids}
                 data={queue}
                 keyExtractor={(item, idx) => `${item.id}-${idx}`}
@@ -228,6 +231,9 @@ const styles = StyleSheet.create({
   },
   listStage: {
     flex: 1,
+  },
+  selectionBlurTarget: {
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
   },
   listContent: {
     paddingVertical: 8,

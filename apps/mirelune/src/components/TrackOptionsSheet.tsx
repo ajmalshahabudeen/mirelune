@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -10,7 +9,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
-import { GlassSheet } from '@/components/GlassSheet';
+import { GlassSheet, SheetScrollView } from '@/components/GlassSheet';
 import { DeleteSongsForm } from '@/components/SongSelection';
 import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
 import { Palette, formatBytes, formatDuration } from '@/constants/theme';
@@ -120,11 +119,11 @@ export function TrackOptionsSheet({
         </View>
 
         {!playlistOnly && confirmId === activeTrack.id ? (
-          <ScrollView keyboardShouldPersistTaps="handled">
+          <SheetScrollView keyboardShouldPersistTaps="handled">
             <DeleteSongsForm songs={[activeTrack]} cancel={() => setConfirmId(null)} done={closeAll} />
-          </ScrollView>
+          </SheetScrollView>
         ) : !playlistOnly && !showPlaylistPicker ? (
-          <ScrollView contentContainerStyle={styles.actionList}>
+          <SheetScrollView contentContainerStyle={styles.actionList}>
             <ActionItem
               icon="play"
               label="Play Now"
@@ -209,7 +208,7 @@ export function TrackOptionsSheet({
                 setConfirmId(activeTrack.id);
               }}
             />
-          </ScrollView>
+          </SheetScrollView>
         ) : (
           <View style={styles.playlistPicker}>
             <View style={styles.pickerHeader}>
@@ -231,7 +230,7 @@ export function TrackOptionsSheet({
             {status === 'ready' ? (
               <>
                 <PlaylistForm track={activeTrack} onClose={closeAll} />
-                <ScrollView style={styles.playlistScroll} keyboardShouldPersistTaps="handled">
+                <SheetScrollView style={styles.playlistScroll} keyboardShouldPersistTaps="handled">
                   {playlists.length === 0 ? (
                     <Text style={styles.emptyText}>
                       Create your first playlist with this song.
@@ -273,7 +272,7 @@ export function TrackOptionsSheet({
                       );
                     })
                   )}
-                </ScrollView>
+                </SheetScrollView>
               </>
             ) : null}
           </View>

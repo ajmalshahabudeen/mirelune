@@ -297,3 +297,13 @@
   - `bun run typecheck --filter=mirelune`: passed (`10.469s`).
   - `bun run lint --filter=mirelune`: passed (`0` errors, `0` warnings, `5.754s`).
   - `bun run build --filter=mirelune`: passed (`1m57.372s`, Web `2010` / Android `2471` / iOS `2370` modules + `92` assets exported to `dist`).
+
+### Follow-Up (2026-12-17): True Black Blurred Selection UI & Intelligent Drag-to-Dismiss Drawers (`apps/mirelune`)
+- **True Black Transparent Blurred Selection UI**:
+  - Updated `Palette.glassSheet` to `rgba(0, 0, 0, 0.78)` (`src/constants/theme.ts`) and added `backgroundColor: Palette.bg` (`#070709`) to `BlurTargetView` in `src/components/BlurOverlayHost.tsx`, `src/app/(tabs)/search.tsx`, `src/app/(tabs)/library.tsx`, and when `selection.active` in `src/app/(tabs)/index.tsx` and `src/components/QueueSheet.tsx` (`rgba(0, 0, 0, 0.55)`) so Android `Dimezis BlurView` never clears against a light window background.
+  - Updated `SelectionBar` in `src/components/SongSelection.tsx` to use pure black blur tint (`tintColor="rgba(0, 0, 0, 0.80)"`, `intensity={22}`) and black-tinted action controls (`rgba(0, 0, 0, 0.46)` / `rgba(0, 0, 0, 0.48)`).
+- **Intelligent Drag-to-Dismiss on Menu Drawers (`GlassSheet.tsx`)**:
+  - Added UI-thread `usePanGesture` + `GestureDetector` (`react-native-gesture-handler` v3) in `src/components/GlassSheet.tsx` plus coordinated `SheetScrollView` and `SheetFlatList` wrappers (`simultaneousWith`, `disableReanimated={false}`, `disallowInterruption={false}`, `yieldsToContinuousGestures`, and `scrollOffset` / `inScrollable` worklet tracking).
+  - Dragging on handles/headers dismisses from anywhere; dragging inside lists scrolls normally while scrolled down (`scrollOffset > 2`) or swiping upward, and hands off smoothly to sheet drag once at the top (`scrollOffset <= 2`), tracking backdrop opacity live and deciding dismiss vs. snap-back using drag distance (`> 32%`) and fling velocity/momentum (`velocityY > 650` or projected `> 45%`).
+  - Wired `SheetScrollView` / `SheetFlatList` into `src/components/TrackOptionsSheet.tsx`, `src/components/QueueSheet.tsx`, and `src/components/SongSelection.tsx`, and updated `apps/mirelune/src/docs.md`.
+- **Verified**: `NO_PROXY=127.0.0.1,localhost bun run test --filter=mirelune` (`69 pass, 0 fail`, `1057 expect() calls`), `bun run typecheck --filter=mirelune` (`5.794s`), `bun run lint --filter=mirelune` (`0` errors, `0` warnings, `32.873s`), and `bun run build --filter=mirelune` (`59.73s`, Web `2010` / Android `2471` / iOS `2370` modules + `92` assets exported to `dist`) all passed.
