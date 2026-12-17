@@ -202,7 +202,11 @@ function PlaylistPicker({ songs, done }: { songs: Track[]; done: () => void }) {
       {status === 'ready' ? (
         <>
           <PlaylistForm track={songs} onClose={done} />
-          <SheetScrollView style={styles.playlistScroll} keyboardShouldPersistTaps="handled">
+          <SheetScrollView
+            style={styles.playlistScroll}
+            keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled
+          >
             {playlists.length === 0 ? (
               <Text style={styles.emptyText}>Create a playlist above to add these songs.</Text>
             ) : (

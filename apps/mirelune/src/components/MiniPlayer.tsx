@@ -5,6 +5,7 @@ import React, {
   type RefObject,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -44,6 +45,7 @@ const DISMISS_MIN_DURATION_MS = 105;
 const DISMISS_MAX_DURATION_MS = 195;
 const EASE_OUT = Easing.out(Easing.cubic);
 const EASE_IN = Easing.in(Easing.cubic);
+const MINI_FAIL_OFFSET_X: [number, number] = [-18, 18];
 
 interface MiniPlayerProps {
   blurTarget?: RefObject<ComponentRef<typeof View> | null> | null;
@@ -176,105 +178,123 @@ export function MiniPlayer({ blurTarget }: MiniPlayerProps) {
     [heightSV],
   );
 
-  const panGesture = usePanGesture({
-    activeOffsetY: 8,
-    failOffsetX: [-18, 18],
-    onBegin: () => {
-      'worklet';
-      if (dismissingSV.get()) return;
-      dragEngagedSV.set(false);
-      lastVelocityYSV.set(0);
-    },
-    onUpdate: (event) => {
-      'worklet';
-      if (dismissingSV.get()) return;
-      lastVelocityYSV.set(event.velocityY);
+  const panConfig = useMemo(
+    () => ({
+      activeOffsetY: 8,
+      failOffsetX: MINI_FAIL_OFFSET_X,
+      onBegin: () => {
+        'worklet';
+        if (dismissingSV.get()) return;
+        dragEngagedSV.set(false);
+        lastVelocityYSV.set(0);
+      },
+      onUpdate: (event: { translationY: number; velocityY: number }) => {
+        'worklet';
+        if (dismissingSV.get()) return;
+        lastVelocityYSV.set(event.velocityY);
 
-      if (!dragEngagedSV.get()) {
-        cancelAnimation(translateY);
-        cancelAnimation(dragOpacity);
-        dragEngagedSV.set(true);
-        // Preserve in-flight snap-back offset so catching the bar mid-return never jumps.
-        dragBaseYSV.set(event.translationY - translateY.get());
-        scheduleOnRN(markDragStarted);
-      }
-
-      const miniH = heightSV.get() > 0 ? heightSV.get() : MiniPlayerHeight;
-      const dismissTravel = miniH + DISMISS_EXTRA_TRAVEL;
-      const rawDelta = event.translationY - dragBaseYSV.get();
-
-      let nextY: number;
-      if (rawDelta < 0) {
-        nextY = Math.max(-8, rawDelta * 0.18);
-      } else if (rawDelta <= dismissTravel) {
-        nextY = rawDelta;
-      } else {
-        nextY = dismissTravel + (rawDelta - dismissTravel) * 0.18;
-      }
-
-      translateY.set(nextY);
-      const progress = Math.max(0, Math.min(1, nextY / dismissTravel));
-      dragOpacity.set(1 - progress * 0.72);
-    },
-    onDeactivate: (event) => {
-      'worklet';
-      lastVelocityYSV.set(event.velocityY);
-    },
-    onFinalize: () => {
-      'worklet';
-      const wasEngaged = dragEngagedSV.get();
-      dragEngagedSV.set(false);
-      if (!wasEngaged) return;
-
-      scheduleOnRN(schedulePressUnlock);
-      if (dismissingSV.get()) return;
-
-      const miniH = heightSV.get() > 0 ? heightSV.get() : MiniPlayerHeight;
-      const dismissTravel = miniH + DISMISS_EXTRA_TRAVEL;
-      const currentY = translateY.get();
-      const velocityY = lastVelocityYSV.get();
-      const projectedY = currentY + velocityY * 0.14;
-
-      const flickDown = velocityY > 450 && currentY > 8;
-      const pulledPastHalf = currentY > miniH * 0.42 && velocityY >= -250;
-      const momentumPast = projectedY > miniH * 0.58 && velocityY > 120;
-      const shouldDismiss = flickDown || pulledPastHalf || momentumPast;
-
-      if (shouldDismiss) {
-        dismissingSV.set(true);
-        scheduleOnRN(notifyDismissStarted);
-
-        const remaining = Math.max(0, dismissTravel - currentY);
-        const speed = Math.max(velocityY, 680);
-        const duration = reduceMotionSV.get()
-          ? 0
-          : Math.max(
-              DISMISS_MIN_DURATION_MS,
-              Math.min(DISMISS_MAX_DURATION_MS, Math.round((remaining / speed) * 1000)),
-            );
-
-        if (duration === 0) {
-          translateY.set(dismissTravel);
-          dragOpacity.set(0);
-          scheduleOnRN(completeDismiss);
-          return;
+        if (!dragEngagedSV.get()) {
+          cancelAnimation(translateY);
+          cancelAnimation(dragOpacity);
+          dragEngagedSV.set(true);
+          // Preserve in-flight snap-back offset so catching the bar mid-return never jumps.
+          dragBaseYSV.set(event.translationY - translateY.get());
+          scheduleOnRN(markDragStarted);
         }
 
-        dragOpacity.set(withTiming(0, { duration, easing: EASE_IN }));
-        translateY.set(
-          withTiming(dismissTravel, { duration, easing: EASE_OUT }, (finished) => {
-            if (finished) {
-              scheduleOnRN(completeDismiss);
-            }
-          }),
-        );
-      } else {
-        const duration = reduceMotionSV.get() ? 0 : SNAP_BACK_DURATION_MS;
-        dragOpacity.set(withTiming(1, { duration, easing: EASE_OUT }));
-        translateY.set(withTiming(0, { duration, easing: EASE_OUT }));
-      }
-    },
-  });
+        const miniH = heightSV.get() > 0 ? heightSV.get() : MiniPlayerHeight;
+        const dismissTravel = miniH + DISMISS_EXTRA_TRAVEL;
+        const rawDelta = event.translationY - dragBaseYSV.get();
+
+        let nextY: number;
+        if (rawDelta < 0) {
+          nextY = Math.max(-8, rawDelta * 0.18);
+        } else if (rawDelta <= dismissTravel) {
+          nextY = rawDelta;
+        } else {
+          nextY = dismissTravel + (rawDelta - dismissTravel) * 0.18;
+        }
+
+        translateY.set(nextY);
+        const progress = Math.max(0, Math.min(1, nextY / dismissTravel));
+        dragOpacity.set(1 - progress * 0.72);
+      },
+      onDeactivate: (event: { velocityY: number }) => {
+        'worklet';
+        lastVelocityYSV.set(event.velocityY);
+      },
+      onFinalize: () => {
+        'worklet';
+        const wasEngaged = dragEngagedSV.get();
+        dragEngagedSV.set(false);
+        if (!wasEngaged) return;
+
+        scheduleOnRN(schedulePressUnlock);
+        if (dismissingSV.get()) return;
+
+        const miniH = heightSV.get() > 0 ? heightSV.get() : MiniPlayerHeight;
+        const dismissTravel = miniH + DISMISS_EXTRA_TRAVEL;
+        const currentY = translateY.get();
+        const velocityY = lastVelocityYSV.get();
+        const projectedY = currentY + velocityY * 0.14;
+
+        const flickDown = velocityY > 450 && currentY > 8;
+        const pulledPastHalf = currentY > miniH * 0.42 && velocityY >= -250;
+        const momentumPast = projectedY > miniH * 0.58 && velocityY > 120;
+        const shouldDismiss = flickDown || pulledPastHalf || momentumPast;
+
+        if (shouldDismiss) {
+          dismissingSV.set(true);
+          scheduleOnRN(notifyDismissStarted);
+
+          const remaining = Math.max(0, dismissTravel - currentY);
+          const speed = Math.max(velocityY, 680);
+          const duration = reduceMotionSV.get()
+            ? 0
+            : Math.max(
+                DISMISS_MIN_DURATION_MS,
+                Math.min(DISMISS_MAX_DURATION_MS, Math.round((remaining / speed) * 1000)),
+              );
+
+          if (duration === 0) {
+            translateY.set(dismissTravel);
+            dragOpacity.set(0);
+            scheduleOnRN(completeDismiss);
+            return;
+          }
+
+          dragOpacity.set(withTiming(0, { duration, easing: EASE_IN }));
+          translateY.set(
+            withTiming(dismissTravel, { duration, easing: EASE_OUT }, (finished) => {
+              if (finished) {
+                scheduleOnRN(completeDismiss);
+              }
+            }),
+          );
+        } else {
+          const duration = reduceMotionSV.get() ? 0 : SNAP_BACK_DURATION_MS;
+          dragOpacity.set(withTiming(1, { duration, easing: EASE_OUT }));
+          translateY.set(withTiming(0, { duration, easing: EASE_OUT }));
+        }
+      },
+    }),
+    [
+      completeDismiss,
+      dismissingSV,
+      dragBaseYSV,
+      dragEngagedSV,
+      dragOpacity,
+      heightSV,
+      lastVelocityYSV,
+      markDragStarted,
+      notifyDismissStarted,
+      reduceMotionSV,
+      schedulePressUnlock,
+      translateY,
+    ],
+  );
+
+  const panGesture = usePanGesture(panConfig);
 
   const animatedDragStyle = useAnimatedStyle(() => {
     const y = translateY.get();

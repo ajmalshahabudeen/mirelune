@@ -370,3 +370,19 @@
   - `bun run typecheck --filter=mirelune`: passed (`tsc --noEmit`, `23.649s`).
   - `bun run lint --filter=mirelune`: passed (`expo lint`, `16.134s`).
   - `bun run build --filter=mirelune`: passed (`expo export --output-dir dist`, `41.926s`; Web `2011` / iOS `2371` / Android `2472` modules + `92` assets exported to `dist`).
+
+### Bug Fix (2026-12-17): `GlassSheet` Worklet Serialization Freeze & `relationUtils.ts` `TypeError` (`apps/mirelune`)
+- **Root Cause**:
+  - `SheetScrollView` in `apps/mirelune/src/components/GlassSheet.tsx` read `dragCtx = useContext(GlassSheetDragContext)` (`{ panGesture, scrollOffset, inScrollable }`) and referenced `dragCtx` directly inside `onBegin` / `onFinalize` `'worklet'` callbacks passed to `GHScrollView`.
+  - Worklets serialized `dragCtx` -> `panGesture`, triggering `WARN [Worklets] Cannot copy value of type 'WorkletEventHandler'` and calling `freezeObjectInDev` (`Object.preventExtensions`) on `panGesture.gestureRelations.simultaneousHandlers`. Subsequent `prepareRelations({ simultaneousWith: panGesture })` calls in `relationUtils.ts:50` (`simultaneousHandlers.push(handlerTag)`, e.g. nested `SheetScrollView` in `SongSelection.tsx` or switching `SheetScrollView` in `TrackOptionsSheet.tsx`) threw `TypeError: cannot add a new property` inside `<GHScrollView>` (`GestureComponents.tsx:84`).
+  - Additionally, unmemoized `usePanGesture` config in `GlassSheetContent` (and `MiniPlayer.tsx`) recreated `panGesture` on parent re-renders, resetting `scrollOffset` mid-scroll and re-flushing native gesture config.
+- **Fixes**:
+  - `apps/mirelune/src/components/GlassSheet.tsx`: Split `GlassSheetPanContext` from `GlassSheetScrollContext`, destructured only Reanimated `SharedValue`s (`activeScrollCount`, `touchActiveSV`) inside memoized `useCallback` worklets (`handleBegin`, `handleFinalize`, and `scheduleOnUI` unmount cleanup) so `panGesture` is never captured in any worklet closure, added per-instance `touchActiveSV` ref-counting (`activeScrollCount`) and `scrollOffsetsRef` `Map` tracking for nested/switching `SheetScrollView`s, memoized `panConfig` via `useMemo` and `SheetFlatList`'s `renderScrollComponent` via `useCallback`, and reset scroll state only when `visible` transitions to `true`.
+  - `apps/mirelune/src/components/SongSelection.tsx`: Added `nestedScrollEnabled` on `PlaylistPicker`'s inner `SheetScrollView`.
+  - `apps/mirelune/src/components/MiniPlayer.tsx`: Memoized `panConfig` passed to `usePanGesture` via `useMemo` so 1-second playback progress updates do not re-create the gesture config.
+  - `apps/mirelune/tests/glass-sheet.test.js` & `apps/mirelune/src/docs.md`: Added Worklets Babel closure verification + nested `SheetScrollView` / `SheetFlatList` RNGH `prepareRelations` & scroll-handoff regression tests, and updated component docs.
+- **Verified After Final Code Edits**:
+  - `bun run typecheck --filter=mirelune`: passed (`tsc --noEmit`, `3.583s`).
+  - `bun run lint --filter=mirelune`: passed (`expo lint`, `1.536s`).
+  - `NO_PROXY=127.0.0.1,localhost bun run test --filter=mirelune`: `72 pass, 0 fail` (`1199 expect() calls` across `12` files, `2.62s`).
+  - `bun run build --filter=mirelune`: passed (`expo export --output-dir dist`, `29.739s`; Web `2011` / iOS `2371` / Android `2472` modules + `92` assets exported to `dist`).

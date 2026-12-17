@@ -1,4 +1,4 @@
-import React, {
+import {
   type ComponentProps,
   type ComponentRef,
   createContext,
@@ -19,8 +19,11 @@ import {
   KeyboardAvoidingView,
   type LayoutChangeEvent,
   Modal,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   Pressable,
+  type ScrollViewProps as RNScrollViewProps,
   type StyleProp,
   StyleSheet,
   useWindowDimensions,
@@ -41,7 +44,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { BlurSurface, useBlurOverlay } from '@/components/BlurOverlayHost';
 import { Palette } from '@/constants/theme';
@@ -51,14 +54,20 @@ const CLOSE_DURATION_MS = 190;
 const SNAP_BACK_DURATION_MS = 210;
 const OPEN_EASING = Easing.out(Easing.cubic);
 const CLOSE_EASING = Easing.in(Easing.cubic);
+const SHEET_FAIL_OFFSET_X: [number, number] = [-24, 24];
 
-interface GlassSheetDragContextValue {
-  panGesture: PanGesture;
-  scrollOffset: SharedValue<number>;
-  inScrollable: SharedValue<boolean>;
+interface GlassSheetScrollContextValue {
+  activeScrollCount: SharedValue<number>;
+  reportScrollOffset: (scrollId: string, offsetY: number) => void;
+  clearScrollOffset: (scrollId: string) => void;
 }
 
-const GlassSheetDragContext = createContext<GlassSheetDragContextValue | null>(null);
+// Keep PanGesture in its own context so worklet closures inside SheetScrollView never capture
+// the gesture object (which carries a non-copyable WorkletEventHandler and freezes relations).
+const GlassSheetPanContext = createContext<PanGesture | undefined>(undefined);
+const GlassSheetScrollContext = createContext<GlassSheetScrollContextValue | null>(null);
+
+type SheetScrollViewProps = Omit<ComponentProps<typeof GHScrollView>, 'onBegin' | 'onFinalize'>;
 
 /**
  * ScrollView inside a GlassSheet that coordinates vertical scrolling with intelligent
@@ -67,21 +76,67 @@ const GlassSheetDragContext = createContext<GlassSheetDragContextValue | null>(n
  */
 export function SheetScrollView({
   onScroll,
+  simultaneousWith,
   scrollEventThrottle = 16,
   bounces = false,
   overScrollMode = 'never',
   ...rest
-}: ComponentProps<typeof GHScrollView>) {
-  const dragCtx = useContext(GlassSheetDragContext);
+}: SheetScrollViewProps) {
+  const scrollId = useId();
+  const panGesture = useContext(GlassSheetPanContext);
+  const scrollCtx = useContext(GlassSheetScrollContext);
+  const activeScrollCount = scrollCtx?.activeScrollCount;
+  const reportScrollOffset = scrollCtx?.reportScrollOffset;
+  const clearScrollOffset = scrollCtx?.clearScrollOffset;
+  const touchActiveSV = useSharedValue(false);
+
+  const mergedSimultaneous = useMemo(() => {
+    if (!panGesture) return simultaneousWith;
+    if (!simultaneousWith) return panGesture;
+    return Array.isArray(simultaneousWith)
+      ? [panGesture, ...simultaneousWith]
+      : [panGesture, simultaneousWith];
+  }, [panGesture, simultaneousWith]);
+
+  const handleBegin = useCallback(() => {
+    'worklet';
+    if (activeScrollCount && !touchActiveSV.get()) {
+      touchActiveSV.set(true);
+      activeScrollCount.set(activeScrollCount.get() + 1);
+    }
+  }, [activeScrollCount, touchActiveSV]);
+
+  const handleFinalize = useCallback(() => {
+    'worklet';
+    if (activeScrollCount && touchActiveSV.get()) {
+      touchActiveSV.set(false);
+      activeScrollCount.set(Math.max(0, activeScrollCount.get() - 1));
+    }
+  }, [activeScrollCount, touchActiveSV]);
+
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      reportScrollOffset?.(scrollId, event.nativeEvent.contentOffset.y);
+      onScroll?.(event);
+    },
+    [onScroll, reportScrollOffset, scrollId],
+  );
 
   useEffect(() => {
-    if (!dragCtx) return;
-    dragCtx.scrollOffset.set(0);
+    if (!clearScrollOffset && !activeScrollCount) return;
     return () => {
-      dragCtx.inScrollable.set(false);
-      dragCtx.scrollOffset.set(0);
+      clearScrollOffset?.(scrollId);
+      if (activeScrollCount) {
+        scheduleOnUI(() => {
+          'worklet';
+          if (touchActiveSV.get()) {
+            touchActiveSV.set(false);
+            activeScrollCount.set(Math.max(0, activeScrollCount.get() - 1));
+          }
+        });
+      }
     };
-  }, [dragCtx]);
+  }, [activeScrollCount, clearScrollOffset, scrollId, touchActiveSV]);
 
   return (
     <GHScrollView
@@ -92,25 +147,10 @@ export function SheetScrollView({
       disableReanimated={false}
       disallowInterruption={false}
       yieldsToContinuousGestures
-      simultaneousWith={dragCtx?.panGesture}
-      onBegin={() => {
-        'worklet';
-        if (dragCtx) {
-          dragCtx.inScrollable.set(true);
-        }
-      }}
-      onFinalize={() => {
-        'worklet';
-        if (dragCtx) {
-          dragCtx.inScrollable.set(false);
-        }
-      }}
-      onScroll={(event) => {
-        if (dragCtx) {
-          dragCtx.scrollOffset.set(event.nativeEvent.contentOffset.y);
-        }
-        onScroll?.(event);
-      }}
+      simultaneousWith={mergedSimultaneous}
+      onBegin={handleBegin}
+      onFinalize={handleFinalize}
+      onScroll={handleScroll}
     />
   );
 }
@@ -124,13 +164,18 @@ export function SheetFlatList<ItemT>({
   scrollEventThrottle = 16,
   ...rest
 }: Omit<RNFlatListProps<ItemT>, 'renderScrollComponent'>) {
+  const renderScrollComponent = useCallback(
+    (scrollProps: RNScrollViewProps) => <SheetScrollView {...scrollProps} />,
+    [],
+  );
+
   return (
     <RNFlatList
       {...rest}
       bounces={bounces}
       overScrollMode={overScrollMode}
       scrollEventThrottle={scrollEventThrottle}
-      renderScrollComponent={(scrollProps) => <SheetScrollView {...scrollProps} />}
+      renderScrollComponent={renderScrollComponent}
     />
   );
 }
@@ -179,7 +224,7 @@ function GlassSheetContent({
   const reduceMotionSV = useSharedValue(reduceMotion);
 
   const scrollOffsetSV = useSharedValue(0);
-  const inScrollableSV = useSharedValue(false);
+  const activeScrollCountSV = useSharedValue(0);
   const dragEngagedSV = useSharedValue(false);
   const dragBaseYSV = useSharedValue(0);
   const lastVelocityYSV = useSharedValue(0);
@@ -188,6 +233,8 @@ function GlassSheetContent({
   const enteredRef = useRef(false);
   const measuredHeightRef = useRef(0);
   const visibleRef = useRef(visible);
+  const prevVisibleRef = useRef(visible);
+  const scrollOffsetsRef = useRef(new Map<string, number>());
   const onCloseRef = useRef(onClose);
   const onFinishCloseRef = useRef(onFinishClose);
 
@@ -222,100 +269,144 @@ function GlassSheetContent({
     onCloseRef.current();
   }, []);
 
-  const panGesture = usePanGesture({
-    activeOffsetY: 8,
-    failOffsetX: [-24, 24],
-    onBegin: () => {
-      'worklet';
-      if (dismissingByDragSV.get()) return;
-      dragEngagedSV.set(false);
-      dragBaseYSV.set(0);
-      lastVelocityYSV.set(0);
-    },
-    onUpdate: (event) => {
-      'worklet';
-      if (dismissingByDragSV.get() || !visibleSV.get()) return;
-      lastVelocityYSV.set(event.velocityY);
-      const sheetH = measuredHeightSV.get() > 0 ? measuredHeightSV.get() : windowHeightSV.get();
+  const panConfig = useMemo(
+    () => ({
+      activeOffsetY: 8,
+      failOffsetX: SHEET_FAIL_OFFSET_X,
+      onBegin: () => {
+        'worklet';
+        if (dismissingByDragSV.get()) return;
+        dragEngagedSV.set(false);
+        dragBaseYSV.set(0);
+        lastVelocityYSV.set(0);
+      },
+      onUpdate: (event: { translationY: number; changeY: number; velocityY: number }) => {
+        'worklet';
+        if (dismissingByDragSV.get() || !visibleSV.get()) return;
+        lastVelocityYSV.set(event.velocityY);
+        const sheetH = measuredHeightSV.get() > 0 ? measuredHeightSV.get() : windowHeightSV.get();
 
-      if (!dragEngagedSV.get()) {
-        if (inScrollableSV.get()) {
-          // Wait until the inner scroll reaches the top and the user pulls downward.
-          if (scrollOffsetSV.get() > 2 || event.changeY <= 0) {
+        if (!dragEngagedSV.get()) {
+          if (activeScrollCountSV.get() > 0) {
+            // Wait until the inner scroll reaches the top and the user pulls downward.
+            if (scrollOffsetSV.get() > 2 || event.changeY <= 0) {
+              return;
+            }
+          } else if (event.translationY <= 2) {
             return;
           }
-        } else if (event.translationY <= 2) {
-          return;
+          dragEngagedSV.set(true);
+          dragBaseYSV.set(event.translationY);
         }
-        dragEngagedSV.set(true);
-        dragBaseYSV.set(event.translationY);
-      }
 
-      const rawDelta = event.translationY - dragBaseYSV.get();
-      const resistedY = closeDisabledSV.get()
-        ? Math.max(0, rawDelta * 0.22)
-        : Math.max(0, rawDelta);
+        const rawDelta = event.translationY - dragBaseYSV.get();
+        const resistedY = closeDisabledSV.get()
+          ? Math.max(0, rawDelta * 0.22)
+          : Math.max(0, rawDelta);
 
-      const clampedY = Math.min(sheetH, resistedY);
-      translateY.set(clampedY);
-      backdropOpacity.set(Math.max(0, Math.min(1, 1 - clampedY / Math.max(sheetH, 1))));
-    },
-    onDeactivate: (event) => {
-      'worklet';
-      lastVelocityYSV.set(event.velocityY);
-    },
-    onFinalize: () => {
-      'worklet';
-      const wasEngaged = dragEngagedSV.get();
-      dragEngagedSV.set(false);
-      inScrollableSV.set(false);
+        const clampedY = Math.min(sheetH, resistedY);
+        translateY.set(clampedY);
+        backdropOpacity.set(Math.max(0, Math.min(1, 1 - clampedY / Math.max(sheetH, 1))));
+      },
+      onDeactivate: (event: { velocityY: number }) => {
+        'worklet';
+        lastVelocityYSV.set(event.velocityY);
+      },
+      onFinalize: () => {
+        'worklet';
+        const wasEngaged = dragEngagedSV.get();
+        dragEngagedSV.set(false);
 
-      if (!wasEngaged || dismissingByDragSV.get()) return;
+        if (!wasEngaged || dismissingByDragSV.get()) return;
 
-      const sheetH = measuredHeightSV.get() > 0 ? measuredHeightSV.get() : windowHeightSV.get();
-      const currentY = translateY.get();
-      const velocityY = lastVelocityYSV.get();
-      const projectedY = currentY + velocityY * 0.18;
+        const sheetH = measuredHeightSV.get() > 0 ? measuredHeightSV.get() : windowHeightSV.get();
+        const currentY = translateY.get();
+        const velocityY = lastVelocityYSV.get();
+        const projectedY = currentY + velocityY * 0.18;
 
-      const shouldDismiss =
-        !closeDisabledSV.get() &&
-        ((velocityY > 650 && currentY > 12) ||
-          currentY > sheetH * 0.32 ||
-          (projectedY > sheetH * 0.45 && velocityY > 150));
+        const shouldDismiss =
+          !closeDisabledSV.get() &&
+          ((velocityY > 650 && currentY > 12) ||
+            currentY > sheetH * 0.32 ||
+            (projectedY > sheetH * 0.45 && velocityY > 150));
 
-      if (shouldDismiss) {
-        dismissingByDragSV.set(true);
-        scheduleOnRN(notifyDragCloseOnJS);
+        if (shouldDismiss) {
+          dismissingByDragSV.set(true);
+          scheduleOnRN(notifyDragCloseOnJS);
 
-        const remaining = Math.max(0, sheetH - currentY);
-        const speed = Math.max(velocityY, 950);
-        const duration = reduceMotionSV.get()
-          ? 0
-          : Math.max(105, Math.min(210, Math.round((remaining / speed) * 1000)));
+          const remaining = Math.max(0, sheetH - currentY);
+          const speed = Math.max(velocityY, 950);
+          const duration = reduceMotionSV.get()
+            ? 0
+            : Math.max(105, Math.min(210, Math.round((remaining / speed) * 1000)));
 
-        backdropOpacity.set(withTiming(0, { duration, easing: CLOSE_EASING }));
-        translateY.set(
-          withTiming(sheetH, { duration, easing: Easing.out(Easing.quad) }, (finished) => {
-            if (finished) {
-              scheduleOnRN(handleClosedOnJS);
-            }
-          }),
-        );
-      } else {
-        const duration = reduceMotionSV.get() ? 0 : SNAP_BACK_DURATION_MS;
-        backdropOpacity.set(withTiming(1, { duration, easing: OPEN_EASING }));
-        translateY.set(withTiming(0, { duration, easing: OPEN_EASING }));
-      }
-    },
-  });
-
-  const dragContextValue = useMemo<GlassSheetDragContextValue>(
-    () => ({
-      panGesture,
-      scrollOffset: scrollOffsetSV,
-      inScrollable: inScrollableSV,
+          backdropOpacity.set(withTiming(0, { duration, easing: CLOSE_EASING }));
+          translateY.set(
+            withTiming(sheetH, { duration, easing: Easing.out(Easing.quad) }, (finished) => {
+              if (finished) {
+                scheduleOnRN(handleClosedOnJS);
+              }
+            }),
+          );
+        } else {
+          const duration = reduceMotionSV.get() ? 0 : SNAP_BACK_DURATION_MS;
+          backdropOpacity.set(withTiming(1, { duration, easing: OPEN_EASING }));
+          translateY.set(withTiming(0, { duration, easing: OPEN_EASING }));
+        }
+      },
     }),
-    [inScrollableSV, panGesture, scrollOffsetSV],
+    [
+      activeScrollCountSV,
+      backdropOpacity,
+      closeDisabledSV,
+      dismissingByDragSV,
+      dragBaseYSV,
+      dragEngagedSV,
+      handleClosedOnJS,
+      lastVelocityYSV,
+      measuredHeightSV,
+      notifyDragCloseOnJS,
+      reduceMotionSV,
+      scrollOffsetSV,
+      translateY,
+      visibleSV,
+      windowHeightSV,
+    ],
+  );
+
+  const panGesture = usePanGesture(panConfig);
+
+  const reportScrollOffset = useCallback(
+    (scrollId: string, offsetY: number) => {
+      scrollOffsetsRef.current.set(scrollId, offsetY);
+      let maxOffset = 0;
+      for (const value of scrollOffsetsRef.current.values()) {
+        if (value > maxOffset) maxOffset = value;
+      }
+      scrollOffsetSV.set(maxOffset);
+    },
+    [scrollOffsetSV],
+  );
+
+  const clearScrollOffset = useCallback(
+    (scrollId: string) => {
+      if (!scrollOffsetsRef.current.delete(scrollId)) return;
+      let maxOffset = 0;
+      for (const value of scrollOffsetsRef.current.values()) {
+        if (value > maxOffset) maxOffset = value;
+      }
+      scrollOffsetSV.set(maxOffset);
+    },
+    [scrollOffsetSV],
+  );
+
+  const scrollContextValue = useMemo<GlassSheetScrollContextValue>(
+    () => ({
+      activeScrollCount: activeScrollCountSV,
+      reportScrollOffset,
+      clearScrollOffset,
+    }),
+    [activeScrollCountSV, clearScrollOffset, reportScrollOffset],
   );
 
   useEffect(() => {
@@ -329,12 +420,18 @@ function GlassSheetContent({
   }, [closeDisabled, overlay, portalId, visible]);
 
   useEffect(() => {
+    const justOpened = visible && !prevVisibleRef.current;
+    prevVisibleRef.current = visible;
     visibleRef.current = visible;
     visibleSV.set(visible);
 
     if (visible) {
       dismissingByDragSV.set(false);
-      scrollOffsetSV.set(0);
+      if (justOpened) {
+        scrollOffsetsRef.current.clear();
+        scrollOffsetSV.set(0);
+        activeScrollCountSV.set(0);
+      }
       if (!enteredRef.current) return;
       if (reduceMotion) {
         backdropOpacity.set(1);
@@ -366,6 +463,7 @@ function GlassSheetContent({
       }),
     );
   }, [
+    activeScrollCountSV,
     backdropOpacity,
     dismissingByDragSV,
     handleClosedOnJS,
@@ -420,9 +518,11 @@ function GlassSheetContent({
         ]}
       >
         <BlurSurface blurTarget={blurTarget} intensity={24} borderTopRadius={24} />
-        <GlassSheetDragContext.Provider value={dragContextValue}>
-          {children}
-        </GlassSheetDragContext.Provider>
+        <GlassSheetPanContext.Provider value={panGesture}>
+          <GlassSheetScrollContext.Provider value={scrollContextValue}>
+            {children}
+          </GlassSheetScrollContext.Provider>
+        </GlassSheetPanContext.Provider>
         <View pointerEvents="none" style={styles.sheetBorderOverlay} />
       </Animated.View>
     </GestureDetector>
