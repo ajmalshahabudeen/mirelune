@@ -91,3 +91,35 @@ test('LAN discovery uses the selected port and public fallback preserves the HTT
   expect(result.url).toBe(server);
   expect(buildStreamUrl(result.url, 42)).toBe(`${server}/api/tracks/42/stream`);
 });
+
+test('haptic feedback defaults to off and migrates legacy v0 settings to off once', async () => {
+  expect(useSettingsStore.getState().hapticsEnabled).toBe(false);
+
+  storedSettings = JSON.stringify({
+    version: 0,
+    state: {
+      hapticsEnabled: true,
+      serverPort: 38468,
+    },
+  });
+  await useSettingsStore.persist.rehydrate();
+  expect(useSettingsStore.getState().hapticsEnabled).toBe(false);
+  expect(JSON.parse(storedSettings).version).toBe(1);
+
+  useSettingsStore.getState().setHapticsEnabled(true);
+  await Promise.resolve();
+  expect(useSettingsStore.getState().hapticsEnabled).toBe(true);
+  expect(JSON.parse(storedSettings).state.hapticsEnabled).toBe(true);
+
+  useSettingsStore.setState(useSettingsStore.getInitialState(), true);
+  await Promise.resolve();
+  storedSettings = JSON.stringify({
+    version: 1,
+    state: {
+      hapticsEnabled: true,
+      serverPort: 38468,
+    },
+  });
+  await useSettingsStore.persist.rehydrate();
+  expect(useSettingsStore.getState().hapticsEnabled).toBe(true);
+});

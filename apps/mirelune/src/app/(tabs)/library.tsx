@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
+import { BlurTargetView } from 'expo-blur';
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { type ComponentRef, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -84,6 +85,8 @@ export default function LibraryScreen() {
   const [renaming, setRenaming] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [expandedPlaylistId, setExpandedPlaylistId] = useState<string | null>(null);
+  const [selectionHeight, setSelectionHeight] = useState(102);
+  const listTargetRef = useRef<ComponentRef<typeof View> | null>(null);
 
   const trackById = useMemo(() => {
     const map = new Map<string, Track>();
@@ -213,15 +216,19 @@ export default function LibraryScreen() {
         })}
       </ScrollView>
 
-      <SelectionBar selection={selection} />
-      {tab === 'tracks' ? (
-        <FlashList
-          ref={listRef}
-          maintainVisibleContentPosition={{ disabled: true }}
-          data={sortedTracks}
-          extraData={selection.ids}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={{ paddingBottom: bottomPad }}
+      <View style={styles.listStage}>
+        <BlurTargetView ref={listTargetRef} style={styles.listStage}>
+          {tab === 'tracks' ? (
+            <FlashList
+              ref={listRef}
+              maintainVisibleContentPosition={{ disabled: true }}
+              data={sortedTracks}
+              extraData={selection.ids}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={{
+                paddingTop: selection.active ? selectionHeight + 16 : 0,
+                paddingBottom: bottomPad,
+              }}
           ListHeaderComponent={
             <View style={styles.trackControls}>
               <ScrollView
@@ -324,7 +331,13 @@ export default function LibraryScreen() {
         <ScrollView
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad }]}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingTop: selection.active ? selectionHeight + 16 : 0,
+              paddingBottom: bottomPad,
+            },
+          ]}
         >
           <View style={styles.createPlaylistCard}>
             <Text style={styles.cardHeading}>Your playlists</Text>
@@ -650,6 +663,13 @@ export default function LibraryScreen() {
           ) : null}
         </ScrollView>
       ) : null}
+        </BlurTargetView>
+        <SelectionBar
+          selection={selection}
+          blurTarget={listTargetRef}
+          onHeightChange={setSelectionHeight}
+        />
+      </View>
 
       <TrackOptionsSheet
         onSelect={selection.start}
@@ -671,6 +691,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Palette.bg,
+  },
+  listStage: {
+    flex: 1,
   },
   tabStripScroll: {
     flexGrow: 0,

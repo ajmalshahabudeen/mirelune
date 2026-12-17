@@ -1,14 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
+import { BlurTargetView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useScrollToTop } from 'expo-router';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { type ComponentRef, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -23,11 +25,21 @@ import { PlaybackTitle, usePlayingIndex } from '@/components/playback-highlight'
 import { SelectionBar, useSongSelection } from '@/components/SongSelection';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { TrackRow } from '@/components/TrackRow';
-import { BottomTabInset, MiniPlayerHeight, Palette } from '@/constants/theme';
+import { BottomTabInset, MaxContentWidth, MiniPlayerHeight, Palette } from '@/constants/theme';
 import { useSongListRef } from '@/hooks/use-song-list-ref';
+import { buildStreamUrl } from '@/services/api';
 import { audioEngine } from '@/services/audioEngine';
+import { preferDeviceTracks } from '@/services/combined-tracks';
+import { isTrackVisible } from '@/services/device-library';
+import { triggerHaptic } from '@/services/haptics';
+import {
+  type QuickPickCard,
+  buildQuickPicks,
+  chunkQuickPickColumns,
+} from '@/services/quick-picks';
+import { usePlaylistStore } from '@/store/playlist-store';
 import { useConnectionStore } from '@/store/useConnectionStore';
-import { useCatalog, useLibraryStore } from '@/store/useLibraryStore';
+import { useCatalog, useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { SourceFilter, Track } from '@/types/music';
 
@@ -40,8 +52,12 @@ const FILTER_CHIPS: { key: SourceFilter; label: string; icon: keyof typeof Ionic
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
   const { serverTracks, localTracks, allTracks, likedTracks, visibility } = useCatalog();
   const { serverUrl, offlineCopies } = visibility;
+  const visiblePlaylists = useVisiblePlaylists();
+  const savedPlaylistTracks = usePlaylistStore((s) => s.tracks);
+
   const [selectedFilter, setFilter] = useState<SourceFilter>('all');
   const filter = !serverUrl && selectedFilter === 'server' ? 'all' : selectedFilter;
   const listRef = useSongListRef(filter);
@@ -64,6 +80,8 @@ export default function HomeScreen() {
 
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectionHeight, setSelectionHeight] = useState(102);
+  const listTargetRef = useRef<ComponentRef<typeof View> | null>(null);
 
   const trackMap = useMemo(() => {
     const map = new Map<string, Track>();
@@ -91,9 +109,53 @@ export default function HomeScreen() {
     [recentTrackIds, trackMap, offlineCopies],
   );
 
-  const quickPicks = useMemo(() => {
-    return filteredTracks.slice(0, 6);
-  }, [filteredTracks]);
+  const playlistEntries = useMemo(
+    () =>
+      visiblePlaylists.map((playlist) => {
+        const resolved = playlist.trackIds
+          .map((id) => {
+            const offline = offlineCopies.get(id);
+            if (offline) return offline;
+            const live = trackMap.get(id);
+            if (live) return live;
+            const saved = savedPlaylistTracks[id];
+            if (
+              saved?.source === 'server' &&
+              serverUrl &&
+              saved.serverTrackId &&
+              isTrackVisible(saved, visibility)
+            ) {
+              return { ...saved, uri: buildStreamUrl(serverUrl, saved.serverTrackId) };
+            }
+            return undefined;
+          })
+          .filter((t): t is Track => Boolean(t && t.uri && (t.source === 'device' || serverUrl)));
+        return { playlist, tracks: preferDeviceTracks(resolved) };
+      }),
+    [visiblePlaylists, offlineCopies, trackMap, savedPlaylistTracks, serverUrl, visibility],
+  );
+
+  const quickPicks = useMemo(
+    () =>
+      buildQuickPicks({
+        filter,
+        filteredTracks,
+        likedTracks,
+        recentTracks,
+        playlists: playlistEntries,
+      }),
+    [filter, filteredTracks, likedTracks, recentTracks, playlistEntries],
+  );
+
+  const quickColumns = useMemo(() => chunkQuickPickColumns(quickPicks), [quickPicks]);
+
+  const effectiveWidth = Math.min(windowWidth, MaxContentWidth);
+  const quickColumnWidth =
+    effectiveWidth > 540
+      ? 212
+      : quickColumns.length <= 2
+        ? Math.max(150, Math.floor((effectiveWidth - 40) / 2))
+        : Math.max(152, Math.floor((effectiveWidth - 52) / 2));
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -108,6 +170,112 @@ export default function HomeScreen() {
   }
 
   const listBottomPadding = BottomTabInset + (currentTrack ? MiniPlayerHeight + 22 : 18);
+
+  function renderQuickPickCard(item: QuickPickCard, idx: number) {
+    const active = item.kind === 'track' && currentTrack?.id === item.track.id;
+
+    const handlePress = () => {
+      if (item.kind === 'track') {
+        void audioEngine.playTrack(item.track, filteredTracks);
+        return;
+      }
+      triggerHaptic('light');
+      void audioEngine.playQueue(item.tracks, 0);
+    };
+
+    const handleLongPress = () => {
+      if (item.kind === 'track') {
+        setSelectedTrack(item.track);
+        return;
+      }
+      triggerHaptic('light');
+      void audioEngine.playShuffled(item.tracks);
+    };
+
+    const subtitleIcon: keyof typeof Ionicons.glyphMap | null =
+      item.kind === 'liked'
+        ? 'heart'
+        : item.kind === 'recent'
+          ? 'time-outline'
+          : item.kind === 'playlist'
+            ? 'albums-outline'
+            : null;
+
+    return (
+      <Animated.View key={item.id} entering={quickPickEntrance(idx)}>
+        <Pressable
+          onPress={handlePress}
+          onLongPress={handleLongPress}
+          style={({ pressed }) => [styles.quickTile, pressed && styles.pressed]}
+        >
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.quickTileBackground,
+              active && styles.quickTileActive,
+              highlightTransition,
+              { transitionProperty: ['backgroundColor', 'borderColor'] },
+            ]}
+          />
+
+          {item.kind === 'liked' ? (
+            <LinearGradient
+              colors={['#F94E26', '#E11D48', '#1C0914']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.quickBadgeTile}
+            >
+              <Ionicons name="heart" size={22} color="#FFFFFF" />
+            </LinearGradient>
+          ) : item.kind === 'recent' ? (
+            <LinearGradient
+              colors={['#38BDF8', '#2563EB', '#091126']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.quickBadgeTile}
+            >
+              <Ionicons name="time" size={22} color="#FFFFFF" />
+            </LinearGradient>
+          ) : item.kind === 'playlist' ? (
+            <ArtworkTile
+              seed={item.playlist.id}
+              artworkUrl={item.tracks[0]?.artworkUrl}
+              size={48}
+              borderRadius={8}
+            />
+          ) : (
+            <ArtworkTile
+              seed={`${item.track.id}-${item.track.album}`}
+              artworkUrl={item.track.artworkUrl}
+              size={48}
+              borderRadius={8}
+              source={item.track.source}
+              isActive={active}
+              isPlaying={active && isPlaying}
+            />
+          )}
+
+          <View style={styles.quickMeta}>
+            <PlaybackTitle active={active} style={styles.quickTitle}>
+              {item.title}
+            </PlaybackTitle>
+            <View style={styles.quickSubRow}>
+              {subtitleIcon ? (
+                <Ionicons
+                  name={subtitleIcon}
+                  size={10.5}
+                  color={item.kind === 'liked' ? Palette.primary : Palette.textSecondary}
+                />
+              ) : null}
+              <Text numberOfLines={1} style={styles.quickArtist}>
+                {item.subtitle}
+              </Text>
+            </View>
+          </View>
+        </Pressable>
+      </Animated.View>
+    );
+  }
 
   const headerElement = (
     <View style={styles.listHeader}>
@@ -168,51 +336,21 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          <View style={styles.quickGrid}>
-            {quickPicks.map((item, idx) => {
-              const active = currentTrack?.id === item.id;
-              return (
-                <Animated.View
-                  key={item.id}
-                  entering={quickPickEntrance(idx)}
-                  style={styles.quickTileWrap}
-                >
-                  <Pressable
-                    onPress={() => void audioEngine.playTrack(item, filteredTracks)}
-                    onLongPress={() => setSelectedTrack(item)}
-                    style={({ pressed }) => [styles.quickTile, pressed && styles.pressed]}
-                  >
-                    <Animated.View
-                      pointerEvents="none"
-                      style={[
-                        styles.quickTileBackground,
-                        active && styles.quickTileActive,
-                        highlightTransition,
-                        { transitionProperty: ['backgroundColor', 'borderColor'] },
-                      ]}
-                    />
-                    <ArtworkTile
-                      seed={`${item.id}-${item.album}`}
-                      artworkUrl={item.artworkUrl}
-                      size={48}
-                      borderRadius={8}
-                      source={item.source}
-                      isActive={active}
-                      isPlaying={active && isPlaying}
-                    />
-                    <View style={styles.quickMeta}>
-                      <PlaybackTitle active={active} style={styles.quickTitle}>
-                        {item.title}
-                      </PlaybackTitle>
-                      <Text numberOfLines={1} style={styles.quickArtist}>
-                        {item.artist}
-                      </Text>
-                    </View>
-                  </Pressable>
-                </Animated.View>
-              );
-            })}
-          </View>
+          <ScrollView
+            horizontal
+            nestedScrollEnabled
+            decelerationRate="fast"
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.quickScroll}
+          >
+            {quickColumns.map((column, colIdx) => (
+              <View key={`qp-col-${colIdx}`} style={[styles.quickColumn, { width: quickColumnWidth }]}>
+                {column.map((item, rowIdx) =>
+                  renderQuickPickCard(item, colIdx * 3 + rowIdx),
+                )}
+              </View>
+            ))}
+          </ScrollView>
         </View>
       ) : null}
 
@@ -325,35 +463,45 @@ export default function HomeScreen() {
         <MireluneHeader subtitle={`${allTracks.length} ${allTracks.length === 1 ? 'song' : 'songs'}`} />
       </SafeAreaView>
 
-      <SelectionBar selection={selection} />
-      <FlashList
-        ref={listRef}
-        maintainVisibleContentPosition={{ disabled: true }}
-        data={filteredTracks}
-        extraData={selection.ids}
-        keyExtractor={(item) => item.id}
-        ListHeaderComponent={selection.active ? null : headerElement}
-        ListEmptyComponent={emptyElement}
-        contentContainerStyle={{ paddingBottom: listBottomPadding }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void handleRefresh()}
-            tintColor={Palette.primary}
-            colors={[Palette.primary]}
+      <View style={styles.listStage}>
+        <BlurTargetView ref={listTargetRef} style={styles.listStage}>
+          <FlashList
+            ref={listRef}
+            maintainVisibleContentPosition={{ disabled: true }}
+            data={filteredTracks}
+            extraData={selection.ids}
+            keyExtractor={(item) => item.id}
+            ListHeaderComponent={
+              selection.active ? <View style={{ height: selectionHeight + 16 }} /> : headerElement
+            }
+            ListEmptyComponent={emptyElement}
+            contentContainerStyle={{ paddingBottom: listBottomPadding }}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => void handleRefresh()}
+                tintColor={Palette.primary}
+                colors={[Palette.primary]}
+              />
+            }
+            renderItem={({ item, index }) => (
+              <TrackRow
+                selection={selection}
+                track={item}
+                playingOffset={playingIndex - index}
+                isPlaying={isPlaying}
+                onPress={() => void audioEngine.playTrack(item, filteredTracks)}
+                onOptions={() => setSelectedTrack(item)}
+              />
+            )}
           />
-        }
-        renderItem={({ item, index }) => (
-          <TrackRow
-            selection={selection}
-            track={item}
-            playingOffset={playingIndex - index}
-            isPlaying={isPlaying}
-            onPress={() => void audioEngine.playTrack(item, filteredTracks)}
-            onOptions={() => setSelectedTrack(item)}
-          />
-        )}
-      />
+        </BlurTargetView>
+        <SelectionBar
+          selection={selection}
+          blurTarget={listTargetRef}
+          onHeightChange={setSelectionHeight}
+        />
+      </View>
 
       <TrackOptionsSheet
         onSelect={selection.start}
@@ -370,6 +518,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Palette.bg,
+  },
+  listStage: {
+    flex: 1,
   },
   topGlow: {
     position: 'absolute',
@@ -464,14 +615,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  quickGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  quickScroll: {
     paddingHorizontal: 16,
     gap: 8,
   },
-  quickTileWrap: {
-    width: '48.7%',
+  quickColumn: {
+    gap: 8,
   },
   quickTileBackground: {
     ...StyleSheet.absoluteFill,
@@ -490,6 +639,15 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(249, 78, 38, 0.55)',
     backgroundColor: 'rgba(249, 78, 38, 0.1)',
   },
+  quickBadgeTile: {
+    width: 48,
+    height: 48,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+  },
   quickMeta: {
     flex: 1,
     gap: 2,
@@ -498,9 +656,15 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '700',
   },
+  quickSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
   quickArtist: {
     color: Palette.textSecondary,
     fontSize: 11,
+    flexShrink: 1,
   },
   recentScroll: {
     paddingHorizontal: 16,

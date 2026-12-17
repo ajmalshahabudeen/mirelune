@@ -26,6 +26,9 @@ export const Palette = {
   danger: '#FB7185',
   dangerSoft: 'rgba(251, 113, 133, 0.15)',
   glass: 'rgba(18, 19, 26, 0.88)',
+  glassSheet: 'rgba(10, 11, 15, 0.72)',
+  glassSheetBackdrop: 'rgba(0, 0, 0, 0.56)',
+  glassSheetBorder: 'rgba(255, 255, 255, 0.14)',
   tabBar: 'rgba(10, 11, 15, 0.94)',
 } as const;
 

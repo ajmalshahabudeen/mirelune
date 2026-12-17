@@ -6,10 +6,10 @@ import {
   createAudioPlaylist,
   setAudioModeAsync,
 } from 'expo-audio';
-import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
 import { isTrackVisible, playableTrack, type TrackVisibility } from '@/services/device-library';
+import { triggerHaptic } from '@/services/haptics';
 import { PlaybackWindow } from '@/services/playback-window';
 import { shuffledTracks, uniqueTracks } from '@/services/shuffle';
 import { useLibraryStore } from '@/store/useLibraryStore';
@@ -122,11 +122,7 @@ class MireluneAudioEngine {
   }
 
   private triggerHaptic(kind: 'light' | 'medium' = 'light'): void {
-    if (Platform.OS === 'web') return;
-    if (!useSettingsStore.getState().hapticsEnabled) return;
-    void Haptics.impactAsync(
-      kind === 'medium' ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light,
-    ).catch(() => {});
+    triggerHaptic(kind);
   }
 
   private clearMetadataTimer(): void {

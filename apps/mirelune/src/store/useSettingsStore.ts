@@ -64,7 +64,7 @@ export const useSettingsStore = create<SettingsState>()(
       backgroundSyncEnabled: true,
       streamOnCellular: true,
       streamTimeoutSeconds: 20,
-      hapticsEnabled: true,
+      hapticsEnabled: false,
       permissionBannerDismissed: false,
       autoCheckUpdates: true,
       dismissedUpdateTag: null,
@@ -99,6 +99,17 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: 'mirelune-settings-v1',
+      version: 1,
+      migrate: (persisted, version) => {
+        const saved = (persisted as Partial<SettingsState> | undefined) ?? {};
+        if (version < 1) {
+          return {
+            ...saved,
+            hapticsEnabled: false,
+          };
+        }
+        return saved;
+      },
       storage: createJSONStorage(() => AsyncStorage, {
         reviver: (key, value) =>
           key === 'publicServerUrl' && typeof value === 'string'

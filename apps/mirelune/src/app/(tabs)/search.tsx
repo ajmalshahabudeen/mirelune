@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
+import { BlurTargetView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -61,6 +62,8 @@ export default function SearchScreen() {
   });
   const [loadingKey, setLoadingKey] = useState<string | null>(null);
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
+  const [selectionHeight, setSelectionHeight] = useState(102);
+  const listTargetRef = useRef<ComponentRef<typeof View> | null>(null);
 
   const activeSearchKey =
     (query.trim() || driveFilter) && activeUrl && scope !== 'device'
@@ -209,114 +212,125 @@ export default function SearchScreen() {
         </View>
       </View>
 
-      <SelectionBar selection={selection} />
-      {!hasQuery ? (
-        <ScrollView contentContainerStyle={[styles.browseScroll, { paddingBottom: bottomPad }]}>
-          {recentSearches.length > 0 ? (
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>Recent Searches</Text>
-                <Pressable onPress={clearSearchHistory}>
-                  <Text style={styles.clearLink}>Clear</Text>
-                </Pressable>
-              </View>
-              <View style={styles.recentWrap}>
-                {recentSearches.map((item) => (
-                  <Pressable
-                    key={item}
-                    onPress={() => setQuery(item)}
-                    style={({ pressed }) => [styles.recentPill, pressed && styles.pressed]}
-                  >
-                    <Ionicons name="time-outline" size={13} color={Palette.textSecondary} />
-                    <Text style={styles.recentPillText}>{item}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          ) : null}
+      <View style={styles.listStage}>
+        <BlurTargetView ref={listTargetRef} style={styles.listStage}>
+          {!hasQuery ? (
+            <ScrollView contentContainerStyle={[styles.browseScroll, { paddingBottom: bottomPad }]}>
+              {recentSearches.length > 0 ? (
+                <View style={styles.section}>
+                  <View style={styles.sectionHeader}>
+                    <Text style={styles.sectionTitle}>Recent Searches</Text>
+                    <Pressable onPress={clearSearchHistory}>
+                      <Text style={styles.clearLink}>Clear</Text>
+                    </Pressable>
+                  </View>
+                  <View style={styles.recentWrap}>
+                    {recentSearches.map((item) => (
+                      <Pressable
+                        key={item}
+                        onPress={() => setQuery(item)}
+                        style={({ pressed }) => [styles.recentPill, pressed && styles.pressed]}
+                      >
+                        <Ionicons name="time-outline" size={13} color={Palette.textSecondary} />
+                        <Text style={styles.recentPillText}>{item}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Browse Formats & Sources</Text>
-            <View style={styles.grid}>
-              {CATEGORY_CARDS.map((card) => (
-                <Pressable
-                  key={card.id}
-                  onPress={() => {
-                    setScope(card.scope);
-                    setQuery(card.query);
-                  }}
-                  style={({ pressed }) => [styles.catTileWrap, pressed && styles.pressed]}
-                >
-                  <LinearGradient
-                    colors={card.colors}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.catTile}
-                  >
-                    <Text style={styles.catTitle}>{card.label}</Text>
-                    <Text style={styles.catHint}>{card.hint}</Text>
-                  </LinearGradient>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          {activeUrl && drives.length > 0 ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Server Drives ({drives.length})</Text>
-              <View style={styles.grid}>
-                {drives.map((drive) => (
-                  <Pressable
-                    key={drive.key}
-                    onPress={() => {
-                      setScope('server');
-                      setDriveFilter(drive.key);
-                    }}
-                    style={({ pressed }) => [styles.driveCard, pressed && styles.pressed]}
-                  >
-                    <Ionicons name="hardware-chip-outline" size={18} color={Palette.primary} />
-                    <Text style={styles.driveCardLabel}>{drive.label}</Text>
-                    <Text numberOfLines={1} style={styles.driveCardPath}>
-                      {drive.mount_path}
-                    </Text>
-                  </Pressable>
-                ))}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Browse Formats & Sources</Text>
+                <View style={styles.grid}>
+                  {CATEGORY_CARDS.map((card) => (
+                    <Pressable
+                      key={card.id}
+                      onPress={() => {
+                        setScope(card.scope);
+                        setQuery(card.query);
+                      }}
+                      style={({ pressed }) => [styles.catTileWrap, pressed && styles.pressed]}
+                    >
+                      <LinearGradient
+                        colors={card.colors}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.catTile}
+                      >
+                        <Text style={styles.catTitle}>{card.label}</Text>
+                        <Text style={styles.catHint}>{card.hint}</Text>
+                      </LinearGradient>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
-            </View>
-          ) : null}
-        </ScrollView>
-      ) : (
-        <FlashList
-          ref={listRef}
-          maintainVisibleContentPosition={{ disabled: true }}
-          data={mergedResults}
-          extraData={selection.ids}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={{ paddingBottom: bottomPad }}
-          ListEmptyComponent={
-            <View style={styles.emptyWrap}>
-              <Ionicons name="search-outline" size={42} color={Palette.textMuted} />
-              <Text style={styles.emptyTitle}>No matching tracks</Text>
-              <Text style={styles.emptyDesc}>
-                Try another keyword or check your server connection in Settings.
-              </Text>
-            </View>
-          }
-          renderItem={({ item, index }) => (
-            <TrackRow
-              selection={selection}
-              track={item}
-              playingOffset={playingIndex - index}
-              isPlaying={isPlaying}
-              onPress={() => {
-                if (query.trim()) addSearchHistory(query);
-                void audioEngine.playTrack(item, mergedResults);
+
+              {activeUrl && drives.length > 0 ? (
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>Server Drives ({drives.length})</Text>
+                  <View style={styles.grid}>
+                    {drives.map((drive) => (
+                      <Pressable
+                        key={drive.key}
+                        onPress={() => {
+                          setScope('server');
+                          setDriveFilter(drive.key);
+                        }}
+                        style={({ pressed }) => [styles.driveCard, pressed && styles.pressed]}
+                      >
+                        <Ionicons name="hardware-chip-outline" size={18} color={Palette.primary} />
+                        <Text style={styles.driveCardLabel}>{drive.label}</Text>
+                        <Text numberOfLines={1} style={styles.driveCardPath}>
+                          {drive.mount_path}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+            </ScrollView>
+          ) : (
+            <FlashList
+              ref={listRef}
+              maintainVisibleContentPosition={{ disabled: true }}
+              data={mergedResults}
+              extraData={selection.ids}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={{
+                paddingTop: selection.active ? selectionHeight + 16 : 0,
+                paddingBottom: bottomPad,
               }}
-              onOptions={() => setSelectedTrack(item)}
+              ListEmptyComponent={
+                <View style={styles.emptyWrap}>
+                  <Ionicons name="search-outline" size={42} color={Palette.textMuted} />
+                  <Text style={styles.emptyTitle}>No matching tracks</Text>
+                  <Text style={styles.emptyDesc}>
+                    Try another keyword or check your server connection in Settings.
+                  </Text>
+                </View>
+              }
+              renderItem={({ item, index }) => (
+                <TrackRow
+                  selection={selection}
+                  track={item}
+                  playingOffset={playingIndex - index}
+                  isPlaying={isPlaying}
+                  onPress={() => {
+                    if (query.trim()) addSearchHistory(query);
+                    void audioEngine.playTrack(item, mergedResults);
+                  }}
+                  onOptions={() => setSelectedTrack(item)}
+                />
+              )}
             />
           )}
+        </BlurTargetView>
+        <SelectionBar
+          selection={selection}
+          blurTarget={listTargetRef}
+          onHeightChange={setSelectionHeight}
         />
-      )}
+      </View>
 
       <TrackOptionsSheet
         onSelect={selection.start}
@@ -333,6 +347,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Palette.bg,
+  },
+  listStage: {
+    flex: 1,
   },
   header: {
     paddingHorizontal: 16,

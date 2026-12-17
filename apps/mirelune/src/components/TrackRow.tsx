@@ -6,6 +6,7 @@ import { ArtworkTile } from '@/components/ArtworkTile';
 import type { SongSelection } from '@/components/SongSelection';
 import { PlaybackHighlight, PlaybackTitle } from '@/components/playback-highlight';
 import { Palette, formatDuration } from '@/constants/theme';
+import { triggerHaptic } from '@/services/haptics';
 import { useIsFavorite, useLibraryStore } from '@/store/useLibraryStore';
 import type { Track } from '@/types/music';
 
@@ -102,7 +103,10 @@ export function TrackRow({
       ) : <View style={styles.actions}>
         <Pressable
           accessibilityLabel={isFavorite ? 'Remove favorite' : 'Add favorite'}
-          onPress={() => toggleFavorite(track)}
+          onPress={() => {
+            triggerHaptic('light');
+            toggleFavorite(track);
+          }}
           hitSlop={8}
           style={styles.iconAction}
         >

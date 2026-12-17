@@ -6,6 +6,7 @@ import { I18nManager, Platform, Pressable, StyleSheet, Text, View } from 'react-
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BlurOverlayProvider } from '@/components/BlurOverlayHost';
 import { MiniPlayer } from '@/components/MiniPlayer';
 import { useHighlightPosition } from '@/components/Motion';
 import { Palette } from '@/constants/theme';
@@ -99,18 +100,20 @@ function MireluneTabBar({ state, emitter, navigateToTab }: CustomTabBarProps) {
 
 export default function TabsLayout() {
   return (
-    <Tabs
-      tabBar={(props) => <MireluneTabBar {...props} />}
-      screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor: Palette.bg },
-      }}
-    >
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
-      <Tabs.Screen name="search" options={{ title: 'Search' }} />
-      <Tabs.Screen name="library" options={{ title: 'Library' }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
-    </Tabs>
+    <BlurOverlayProvider>
+      <Tabs
+        tabBar={(props) => <MireluneTabBar {...props} />}
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor: Palette.bg },
+        }}
+      >
+        <Tabs.Screen name="index" options={{ title: 'Home' }} />
+        <Tabs.Screen name="search" options={{ title: 'Search' }} />
+        <Tabs.Screen name="library" options={{ title: 'Library' }} />
+        <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+      </Tabs>
+    </BlurOverlayProvider>
   );
 }
 

@@ -273,3 +273,27 @@
 - **Settings Auth Hero Redesign & Custom Logout Dialog (`apps/mirelune`)**:
   - Updated `src/components/UserBlobatar.tsx` with an optional `plain` borderless mode (`transparent`, `overflow: 'visible'`) and redesigned `src/components/AccountTopCard.tsx` to render centered directly on Settings' plain dark background (`Palette.bg`) with no card container/border and a larger `92`px animated Blobatar (centered Upload/Download/Sync pills underneath in `src/app/(tabs)/settings.tsx`).
   - Extracted shared `src/components/MireluneDialog.tsx`, refactored `src/components/SyncAuthPromptModal.tsx` onto it, and added `src/components/LogoutConfirmModal.tsx` triggered by Settings' Logout button (displaying the user's Blobatar, email, pending-sync count warning if any, Cancel, and destructive Logout confirmation).
+
+
+## 2026-12-17 (UI Polish: Non-Jumping Glass Drawers, Blurred Selection Bar, Haptics Toggle, & 12-Card Quick Picks in `apps/mirelune`)
+- **Non-Jumping Transparent Black Blurred Drawers (`BlurOverlayHost`, `GlassSheet`, `TrackOptionsSheet`, `QueueSheet`)**:
+  - Added `Palette.glassSheet` (`rgba(10, 11, 15, 0.72)`), `Palette.glassSheetBackdrop` (`rgba(0, 0, 0, 0.56)`), and `Palette.glassSheetBorder` (`rgba(255, 255, 255, 0.14)`) in `src/constants/theme.ts`.
+  - Created `src/components/BlurOverlayHost.tsx` (`BlurOverlayProvider` wrapping screens in Expo SDK 58 `BlurTargetView`, a ref-backed `OverlayPortalStore` with LIFO Android `BackHandler` support, and `<BlurSurface>` rendering `BlurView` with `tint="systemChromeMaterialDark"`, `intensity={24}`, and `blurMethod="dimezisBlurView"` layered with translucent black tint) and wrapped `src/app/(tabs)/_layout.tsx` and `src/app/player.tsx` in `<BlurOverlayProvider>`.
+  - Created `src/components/GlassSheet.tsx` replacing native `<Modal>` + spring-overshooting `FadeInDown` layout animations (`queueEntrance`/`trackOptionsEntrance` removed from `src/components/Motion.tsx`) with measured-height offscreen start + smooth Reanimated `withTiming` cubic easing (zero overshoot, zero initial flash, smooth exit slide, and `useReducedMotion()` support).
+  - Migrated `src/components/TrackOptionsSheet.tsx` (preserving active track & subpanel state via `onClosed` so closing never flashes back to the main list) and `src/components/QueueSheet.tsx` (`height="72%"`) onto `<GlassSheet>`.
+- **Transparent Blurred Multi-Selection UI (`SongSelection.tsx` & List Screens)**:
+  - Redesigned `SelectionBar` in `src/components/SongSelection.tsx` as a floating translucent black-blurred card (`<BlurSurface>` + rounded action tiles for `Like`, `Playlist`, `Offline`, `Delete`) positioned over `<BlurTargetView>`-wrapped lists in `src/app/(tabs)/index.tsx`, `src/app/(tabs)/search.tsx`, `src/app/(tabs)/library.tsx`, and `src/components/QueueSheet.tsx` (with dynamic `paddingTop` spacer when active so rows start below the bar and scroll smoothly underneath it).
+  - Migrated `SelectionBar`'s Playlist Picker / Delete drawer from `<Modal>` to `<GlassSheet>` and styled playlist picker rows consistently.
+- **Haptic Feedback Toggle Defaulting to OFF (`useSettingsStore`, `haptics.ts`, `settings.tsx`)**:
+  - Created `src/services/haptics.ts` (`triggerHaptic`), wired it into `src/services/audioEngine.ts`, `src/components/TrackRow.tsx`, `src/app/player.tsx`, and `src/components/SongSelection.tsx`.
+  - Changed `hapticsEnabled` default in `src/store/useSettingsStore.ts` from `true` to `false` and added `version: 1` `migrate` so legacy v0 installs migrate to OFF once while keeping subsequent user choices persisted.
+  - Added a dedicated **Haptic Feedback** card with `ON`/`OFF` badge and toggle in `src/app/(tabs)/settings.tsx`.
+- **12 Scrollable Quick Pick Cards (`quick-picks.ts`, `src/app/(tabs)/index.tsx`)**:
+  - Created `src/services/quick-picks.ts` (`buildQuickPicks`, `chunkQuickPickColumns`) building up to `12` Quick Pick cards combining **Liked Songs**, **Recently Played**, user **Playlists**, and deduplicated tracks scoped to the active source filter.
+  - Updated `src/app/(tabs)/index.tsx` to render Quick Picks in horizontally scrollable 3-row columns (`ScrollView horizontal`, peeking column 3 on mobile) so users can scroll left/right across all 12 cards.
+- **Updated Docs & Tests**: Updated `apps/mirelune/docs.md` and `apps/mirelune/src/docs.md`; added `apps/mirelune/tests/quick-picks.test.js` and haptic default/migration tests in `apps/mirelune/tests/server-urls.test.js`.
+- **Verified**:
+  - `NO_PROXY=127.0.0.1,localhost bun run test --filter=mirelune`: `69 pass, 0 fail` (`1057 expect() calls` across 11 files).
+  - `bun run typecheck --filter=mirelune`: passed (`10.469s`).
+  - `bun run lint --filter=mirelune`: passed (`0` errors, `0` warnings, `5.754s`).
+  - `bun run build --filter=mirelune`: passed (`1m57.372s`, Web `2010` / Android `2471` / iOS `2370` modules + `92` assets exported to `dist`).

@@ -15,10 +15,12 @@ import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated'
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
+import { BlurOverlayProvider } from '@/components/BlurOverlayHost';
 import { QueueSheet } from '@/components/QueueSheet';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { Palette, formatDuration, getArtworkGradient } from '@/constants/theme';
 import { audioEngine } from '@/services/audioEngine';
+import { triggerHaptic } from '@/services/haptics';
 import { useIsFavorite, useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { Track } from '@/types/music';
@@ -83,7 +85,8 @@ export default function PlayerScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <BlurOverlayProvider>
+      <View style={styles.container}>
       <LinearGradient
         colors={[gradient[0], gradient[1], Palette.bg, Palette.bg]}
         locations={[0, 0.34, 0.72, 1]}
@@ -151,7 +154,10 @@ export default function PlayerScreen() {
             </Pressable>
             <Pressable
               accessibilityLabel="Toggle favorite"
-              onPress={() => toggleFavorite(currentTrack)}
+              onPress={() => {
+                triggerHaptic('light');
+                toggleFavorite(currentTrack);
+              }}
               style={({ pressed }) => [styles.favBtn, pressed && styles.pressed]}
             >
               <Ionicons
@@ -298,7 +304,8 @@ export default function PlayerScreen() {
         onClose={() => setOptions(null)}
         contextTracks={queue}
       />
-    </View>
+      </View>
+    </BlurOverlayProvider>
   );
 }
 

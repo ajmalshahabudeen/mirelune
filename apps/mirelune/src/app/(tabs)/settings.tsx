@@ -35,6 +35,7 @@ import {
 } from '@/services/backgroundTasks';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { canSaveOffline, pickOfflineFolder, type OfflineFolder } from '@/services/offline-songs';
+import { triggerHaptic } from '@/services/haptics';
 import { syncLibraryNow } from '@/services/library-sync';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
@@ -761,12 +762,39 @@ export default function SettingsScreen() {
             value={streamOnCellular}
             onValueChange={setStreamOnCellular}
           />
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.cardTitleRow}>
+            <View style={styles.titleIconWrap}>
+              <Ionicons name="pulse-outline" size={18} color={Palette.primary} />
+              <Text style={styles.cardTitle}>Haptic Feedback</Text>
+            </View>
+            <View
+              style={[
+                styles.statusBadge,
+                { backgroundColor: hapticsEnabled ? Palette.emeraldSoft : Palette.card },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.statusBadgeText,
+                  { color: hapticsEnabled ? Palette.emerald : Palette.textSecondary },
+                ]}
+              >
+                {hapticsEnabled ? 'ON' : 'OFF'}
+              </Text>
+            </View>
+          </View>
 
           <ToggleRow
-            label="Tactile playback haptics"
-            description="Subtle vibration on play, skip, and queue actions"
+            label="Enable haptic feedback"
+            description="Subtle vibration on playback, likes, and selection actions"
             value={hapticsEnabled}
-            onValueChange={setHapticsEnabled}
+            onValueChange={(enabled) => {
+              setHapticsEnabled(enabled);
+              if (enabled) triggerHaptic('light');
+            }}
           />
         </View>
 
