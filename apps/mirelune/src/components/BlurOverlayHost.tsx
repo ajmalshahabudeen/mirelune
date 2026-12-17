@@ -11,7 +11,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { BackHandler, StyleSheet, View, type ViewStyle } from 'react-native';
+import { BackHandler, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { Palette } from '@/constants/theme';
 
@@ -156,15 +156,19 @@ export function BlurSurface({
         ? { borderTopLeftRadius: borderTopRadius, borderTopRightRadius: borderTopRadius }
         : undefined;
 
+  const showBlur = Platform.OS === 'web' || Boolean(blurTarget);
+
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <BlurView
-        intensity={intensity}
-        tint="systemChromeMaterialDark"
-        blurMethod={blurTarget ? 'dimezisBlurView' : 'none'}
-        blurTarget={blurTarget ?? undefined}
-        style={[StyleSheet.absoluteFill, radiusStyle]}
-      />
+      {showBlur ? (
+        <BlurView
+          intensity={intensity}
+          tint="systemChromeMaterialDark"
+          blurMethod={blurTarget ? 'dimezisBlurView' : 'none'}
+          blurTarget={blurTarget ?? undefined}
+          style={[StyleSheet.absoluteFill, radiusStyle]}
+        />
+      ) : null}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: tintColor }]} />
     </View>
   );

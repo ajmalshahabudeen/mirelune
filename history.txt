@@ -324,3 +324,18 @@
   - `bun run typecheck --filter=mirelune`: passed (`tsc --noEmit`, `5.425s`).
   - `bun run lint --filter=mirelune`: passed (`expo lint`, `30.28s`).
   - `bun run build --filter=mirelune`: passed (`expo export --output-dir dist`, `1m9.471s`; Web `2010` modules / `16` web bundles, iOS `2370` modules / `7MB` `.hbc`, Android `2471` modules / `7.2MB` `.hbc`, `92` assets exported to `dist`).
+
+
+### Follow-Up (2026-12-17): Black Transparent Blur on MiniPlayer & Bottom Navigation Bar (`apps/mirelune`)
+- **Tab Screen Blur Targets (`src/app/(tabs)/_layout.tsx`, `src/components/BlurOverlayHost.tsx`)**:
+  - Updated `BlurSurface` in `src/components/BlurOverlayHost.tsx` so native `<BlurView>` mounts once a `blurTarget` ref is supplied (avoiding transient `none`-method fallback tints on Android while preserving unconditional Web blur).
+  - Added `TabSceneTargetRegistry` and `<TabSceneSurface>` via `<Tabs screenLayout>` in `src/app/(tabs)/_layout.tsx` wrapping each tab screen (`Home`, `Search`, `Library`, `Settings`) in `<BlurTargetView>` + an opaque `Palette.bg` inner canvas (`sceneBlurCanvas`), tracking the active tab's `BlurTargetView` ref via `useSyncExternalStore` inside `MireluneTabBar` while keeping `<BlurOverlayProvider>` around `<Tabs>` so `<GlassSheet>` drawers still blur both the screen and dock.
+- **Black Transparent Blur on `<MiniPlayer />` & Bottom Navigation Bar (`MiniPlayer.tsx`, `_layout.tsx`)**:
+  - Updated `src/components/MiniPlayer.tsx` to accept `blurTarget`, replacing `BlurView` (`tint="dark"`, `intensity={55}`) + `bgTint` (`rgba(20, 21, 29, 0.88)`) and wrapper `borderWidth` with `<BlurSurface blurTarget={blurTarget} intensity={22} tintColor="rgba(0, 0, 0, 0.82)" borderRadius={16} />` inside an `overflow: 'hidden'` container and a top-most uniform `<View pointerEvents="none" style={styles.borderOverlay} />` (`Palette.glassSheetBorder`).
+  - Updated `MireluneTabBar` in `src/app/(tabs)/_layout.tsx` to pass `sceneBlurTarget` to `<MiniPlayer />` and replace `BlurView` (`tint="dark"`, `intensity={70}`) + `tabBarBackdrop` (`Palette.tabBar`) with `<BlurSurface blurTarget={sceneBlurTarget} intensity={22} tintColor="rgba(0, 0, 0, 0.82)" />` plus a crisp top hairline `tabBarTopBorder` (`Palette.glassSheetBorder`).
+- **Updated Docs**: Updated `apps/mirelune/src/docs.md`.
+- **Verified**:
+  - `NO_PROXY=127.0.0.1,localhost bun run test --filter=mirelune`: `69 pass, 0 fail` (`1057 expect() calls` across `11` files, `3.574s`).
+  - `bun run typecheck --filter=mirelune`: passed (`tsc --noEmit`, `6.522s`).
+  - `bun run lint --filter=mirelune`: passed (`expo lint`, `29.928s`).
+  - `bun run build --filter=mirelune`: passed (`expo export --output-dir dist`, `1m8.648s`; Web `2010` modules / `16` bundles, Android `2471` modules / `7.2MB` `.hbc`, iOS `2370` modules / `7MB` `.hbc`, `92` assets exported to `dist`).

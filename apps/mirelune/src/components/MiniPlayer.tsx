@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { type ComponentRef, type RefObject, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
+import { BlurSurface } from '@/components/BlurOverlayHost';
 import { miniPlayerEntrance } from '@/components/Motion';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { Palette } from '@/constants/theme';
@@ -13,7 +13,11 @@ import { audioEngine } from '@/services/audioEngine';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { Track } from '@/types/music';
 
-export function MiniPlayer() {
+interface MiniPlayerProps {
+  blurTarget?: RefObject<ComponentRef<typeof View> | null> | null;
+}
+
+export function MiniPlayer({ blurTarget }: MiniPlayerProps) {
   const router = useRouter();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -32,15 +36,16 @@ export function MiniPlayer() {
 
   return (
     <Animated.View entering={miniPlayerEntrance} style={styles.wrapper}>
+      <BlurSurface
+        blurTarget={blurTarget}
+        intensity={22}
+        tintColor="rgba(0, 0, 0, 0.82)"
+        borderRadius={16}
+      />
       <Pressable
         onPress={() => router.push('/player')}
         style={({ pressed }) => [styles.pressable, pressed && styles.pressed]}
       >
-        {Platform.OS !== 'web' ? (
-          <BlurView intensity={55} tint="dark" style={StyleSheet.absoluteFill} />
-        ) : null}
-        <View style={styles.bgTint} />
-
         <View style={styles.progressTrack}>
           <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
         </View>
@@ -115,6 +120,7 @@ export function MiniPlayer() {
           </View>
         </View>
       </Pressable>
+      <View pointerEvents="none" style={styles.borderOverlay} />
       <TrackOptionsSheet
         playlistOnly
         track={playlistTrack}
@@ -131,19 +137,21 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     borderRadius: 16,
     overflow: 'hidden',
+  },
+  borderOverlay: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 2,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: Palette.borderStrong,
+    borderColor: Palette.glassSheetBorder,
   },
   pressable: {
+    zIndex: 1,
     minHeight: 62,
     justifyContent: 'center',
   },
   pressed: {
     opacity: 0.92,
-  },
-  bgTint: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(20, 21, 29, 0.88)',
   },
   progressTrack: {
     position: 'absolute',

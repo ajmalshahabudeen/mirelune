@@ -1,12 +1,23 @@
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
+import { BlurTargetView } from 'expo-blur';
 import { Tabs } from 'expo-router';
-import React, { type ComponentProps } from 'react';
-import { I18nManager, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, {
+  type ComponentProps,
+  type ComponentRef,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { I18nManager, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BlurOverlayProvider } from '@/components/BlurOverlayHost';
+import { BlurOverlayProvider, BlurSurface } from '@/components/BlurOverlayHost';
 import { MiniPlayer } from '@/components/MiniPlayer';
 import { useHighlightPosition } from '@/components/Motion';
 import { Palette } from '@/constants/theme';
@@ -27,11 +38,76 @@ const TAB_ICONS: Record<
 
 type CustomTabBarFn = NonNullable<ComponentProps<typeof Tabs>['tabBar']>;
 type CustomTabBarProps = Parameters<CustomTabBarFn>[0];
+type BlurTargetRef = RefObject<ComponentRef<typeof View> | null>;
 
-function MireluneTabBar({ state, emitter, navigateToTab }: CustomTabBarProps) {
+class TabSceneTargetRegistry {
+  private targets = new Map<string, BlurTargetRef>();
+  private listeners = new Set<() => void>();
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  register(routeKey: string, targetRef: BlurTargetRef | null) {
+    const prev = this.targets.get(routeKey) ?? null;
+    if (prev === targetRef) return;
+    if (targetRef) {
+      this.targets.set(routeKey, targetRef);
+    } else {
+      this.targets.delete(routeKey);
+    }
+    this.listeners.forEach((listener) => listener());
+  }
+
+  getTarget(routeKey: string | undefined): BlurTargetRef | null {
+    if (!routeKey) return null;
+    return this.targets.get(routeKey) ?? null;
+  }
+}
+
+function TabSceneSurface({
+  routeKey,
+  registry,
+  children,
+}: {
+  routeKey: string;
+  registry: TabSceneTargetRegistry;
+  children: ReactNode;
+}) {
+  const targetRef = useRef<ComponentRef<typeof View> | null>(null);
+
+  useLayoutEffect(() => {
+    registry.register(routeKey, targetRef);
+    return () => {
+      registry.register(routeKey, null);
+    };
+  }, [registry, routeKey]);
+
+  return (
+    <BlurTargetView ref={targetRef} style={styles.sceneBlurTarget}>
+      <View style={styles.sceneBlurCanvas}>{children}</View>
+    </BlurTargetView>
+  );
+}
+
+function MireluneTabBar({
+  state,
+  emitter,
+  navigateToTab,
+  sceneTargets,
+}: CustomTabBarProps & { sceneTargets: TabSceneTargetRegistry }) {
   const insets = useSafeAreaInsets();
   const tabs = state.routes.filter((route) => TAB_ICONS[route.name]);
-  const activeIndex = tabs.findIndex((route) => route.key === state.routes[state.index]?.key);
+  const focusedRouteKey = state.routes[state.index]?.key;
+  const activeIndex = tabs.findIndex((route) => route.key === focusedRouteKey);
+  const sceneBlurTarget = useSyncExternalStore(
+    sceneTargets.subscribe,
+    () => sceneTargets.getTarget(focusedRouteKey),
+    () => null,
+  );
   const position = useHighlightPosition(I18nManager.isRTL ? -activeIndex : activeIndex, 'tab');
   const highlightStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: `${position.get() * 100}%` as const }],
@@ -39,13 +115,15 @@ function MireluneTabBar({ state, emitter, navigateToTab }: CustomTabBarProps) {
 
   return (
     <View style={styles.dockWrapper} pointerEvents="box-none">
-      <MiniPlayer />
+      <MiniPlayer blurTarget={sceneBlurTarget} />
 
       <View style={[styles.tabBarOuter, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-        {Platform.OS !== 'web' ? (
-          <BlurView intensity={70} tint="dark" style={StyleSheet.absoluteFill} />
-        ) : null}
-        <View style={styles.tabBarBackdrop} />
+        <BlurSurface
+          blurTarget={sceneBlurTarget}
+          intensity={22}
+          tintColor="rgba(0, 0, 0, 0.82)"
+        />
+        <View pointerEvents="none" style={styles.tabBarTopBorder} />
 
         <View style={styles.tabRow}>
           {activeIndex >= 0 && (
@@ -99,10 +177,27 @@ function MireluneTabBar({ state, emitter, navigateToTab }: CustomTabBarProps) {
 }
 
 export default function TabsLayout() {
+  const [sceneTargets] = useState(() => new TabSceneTargetRegistry());
+
+  const renderSceneLayout = useCallback(
+    ({ route, children }: { route: { key: string }; children: ReactElement }) => (
+      <TabSceneSurface routeKey={route.key} registry={sceneTargets}>
+        {children}
+      </TabSceneSurface>
+    ),
+    [sceneTargets],
+  );
+
+  const renderTabBar = useCallback(
+    (props: CustomTabBarProps) => <MireluneTabBar {...props} sceneTargets={sceneTargets} />,
+    [sceneTargets],
+  );
+
   return (
     <BlurOverlayProvider>
       <Tabs
-        tabBar={(props) => <MireluneTabBar {...props} />}
+        screenLayout={renderSceneLayout}
+        tabBar={renderTabBar}
         screenOptions={{
           headerShown: false,
           sceneStyle: { backgroundColor: Palette.bg },
@@ -118,6 +213,13 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
+  sceneBlurTarget: {
+    flex: 1,
+  },
+  sceneBlurCanvas: {
+    flex: 1,
+    backgroundColor: Palette.bg,
+  },
   dockWrapper: {
     position: 'absolute',
     left: 0,
@@ -126,14 +228,18 @@ const styles = StyleSheet.create({
   },
   tabBarOuter: {
     overflow: 'hidden',
-    borderTopWidth: 1,
-    borderColor: Palette.border,
   },
-  tabBarBackdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: Palette.tabBar,
+  tabBarTopBorder: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: Palette.glassSheetBorder,
+    zIndex: 2,
   },
   tabRow: {
+    zIndex: 1,
     flexDirection: 'row',
     marginTop: 8,
     marginHorizontal: 8,
