@@ -386,3 +386,20 @@
   - `bun run lint --filter=mirelune`: passed (`expo lint`, `1.536s`).
   - `NO_PROXY=127.0.0.1,localhost bun run test --filter=mirelune`: `72 pass, 0 fail` (`1199 expect() calls` across `12` files, `2.62s`).
   - `bun run build --filter=mirelune`: passed (`expo export --output-dir dist`, `29.739s`; Web `2011` / iOS `2371` / Android `2472` modules + `92` assets exported to `dist`).
+
+## 2026-12-18 (Download Duplicate Checker, Smart Selection Dialog, & Download History Multi-Select in `apps/mirelune`)
+- **Duplicate Checker & History Track Resolution (`src/services/download-duplicates.ts`)**:
+  - Created `createDuplicateChecker` indexing `localTracks` (device) and non-hidden `serverTracks` (server) by normalized title variants (handling `[video_id]` filename tags, `Artist - Title` parsing, and YouTube audio/video upload suffixes) and duration tolerance (`<= 1.5s`, with `[video_id]` fallback if a flat playlist entry omits duration), returning `'device' | 'server' | 'both'` match info (`buildPlaylistDuplicateSummary`, `duplicateLocationLabel`).
+  - Added `resolveDownloadHistoryTrack` to resolve completed `DownloadJob`s to preferred offline/device copies or server tracks (with provisional track support prior to initial server sync and exclusion of `hiddenServerIds` or server-removed tracks).
+- **Reusable Multi-Select Enhancements (`src/components/SongSelection.tsx`)**:
+  - Added explicit `open()` selection mode to `useSongSelection` (preserving existing `start()` auto-close behavior across other screens) and `allowOffline`, `allowDelete`, `onLiked`, `onAddedToPlaylist` options on `SelectionBar`, keeping `<GlassSheet>` mounted through close transitions and disabling actions when `0` songs are selected.
+- **Download Screen Intelligence & History Multi-Select (`src/app/download.tsx`)**:
+  - Added live duplicate detection in both single-song and playlist previews showing `"Already exists"` + `Device`/`Server` badges without preventing downloads, intelligent playlist defaults (pre-selecting only non-duplicate songs with `"New only"` shortcut), and a black-transparent blurred `<GlassDialog>` confirmation modal when tapping `"Select all"` in playlists containing duplicates.
+  - Added black-transparent blurred `<BlurSurface>` preview footer (`<BlurTargetView>` + `#000000` canvas) and Download History multi-select (`Select`/`Done` button + row long-press + floating blurred `<SelectionBar />` + `<GlassSheet>` playlist picker) to like and save completed downloads to playlists.
+- **Updated Docs & Tests**: Updated `apps/mirelune/src/docs.md` and expanded `apps/mirelune/tests/downloads.test.js`.
+- **Verified After Final Code Edits**:
+  - `bun run typecheck --filter=mirelune`: passed (`tsc --noEmit`, `7.44s`).
+  - `bun run lint --filter=mirelune`: passed (`expo lint`, `51.116s`, `0` errors).
+  - `$env:NO_PROXY='127.0.0.1,localhost'; bun run test --filter=mirelune`: `74 pass, 0 fail` (`1221 expect() calls` across `12` files, `3.23s`).
+  - `bun run build --filter=mirelune`: passed (`expo export --output-dir dist`, `1m37.892s`; Web `2012` / iOS `2372` / Android `2473` modules + `92` assets exported to `dist`).
+

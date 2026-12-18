@@ -32,6 +32,7 @@ import type { Track } from '@/types/music';
 type SelectionPanel = { type: 'playlist' | 'delete'; songs: Track[] };
 
 export function useSongSelection(tracks: Track[]) {
+  const [selecting, setSelecting] = useState(false);
   const [ids, setIds] = useState(new Set<string>());
   const [progress, setProgress] = useState('');
   const [panel, setPanel] = useState<SelectionPanel | null>(null);
@@ -41,6 +42,7 @@ export function useSongSelection(tracks: Track[]) {
   }
   const selected = panel?.songs ?? [...chosen.values()];
   function close() {
+    setSelecting(false);
     setIds(new Set());
     setPanel(null);
   }
@@ -55,7 +57,7 @@ export function useSongSelection(tracks: Track[]) {
     });
   }
   return {
-    active: selected.length > 0 || !!progress || !!panel,
+    active: selecting || selected.length > 0 || !!progress || !!panel,
     selected,
     ids,
     progress,
@@ -64,7 +66,11 @@ export function useSongSelection(tracks: Track[]) {
     setPanel,
     toggle,
     close,
-    start: (track: Track) => setIds(new Set([track.id])),
+    open: () => setSelecting(true),
+    start: (track: Track) => {
+      setSelecting(false);
+      setIds(new Set([track.id]));
+    },
     all: () => setIds(new Set(tracks.map((track) => track.id))),
   };
 }
@@ -245,6 +251,10 @@ interface SelectionBarProps {
   blurTarget?: RefObject<ComponentRef<typeof View> | null> | null;
   bottomOffset?: number;
   onHeightChange?: (height: number) => void;
+  allowOffline?: boolean;
+  allowDelete?: boolean;
+  onLiked?: (songs: Track[]) => void;
+  onAddedToPlaylist?: (songs: Track[]) => void;
 }
 
 export function SelectionBar({
@@ -252,6 +262,10 @@ export function SelectionBar({
   blurTarget,
   bottomOffset = 12,
   onHeightChange,
+  allowOffline = true,
+  allowDelete = true,
+  onLiked,
+  onAddedToPlaylist,
 }: SelectionBarProps) {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
@@ -288,12 +302,14 @@ export function SelectionBar({
     [onHeightChange],
   );
 
-  const canDownload = canSaveOffline && selected.some((t) => t.source === 'server');
+  const canDownload = allowOffline && canSaveOffline && selected.some((t) => t.source === 'server');
+  const hasSelection = selected.length > 0;
 
   const cancel = useCallback(() => setPanel(null), [setPanel]);
   const handlePanelClosed = useCallback(() => setClosingPanel(null), []);
 
   async function download() {
+    if (!hasSelection) return;
     triggerHaptic('light');
     const failed = await saveSongsOffline(selected, (i, total) =>
       setProgress(`Saving ${i} of ${total}…`),
@@ -313,90 +329,102 @@ export function SelectionBar({
 
   const activePanel = panel ?? closingPanel;
 
-  if (!selection.active) return null;
+  if (!selection.active && !closingPanel) return null;
 
   return (
     <>
-      <Animated.View
-        onLayout={handleLayout}
-        style={[styles.barWrap, { bottom: bottomOffset }, animatedBarStyle]}
-      >
-        <BlurSurface
-          blurTarget={blurTarget}
-          intensity={22}
-          tintColor="rgba(0, 0, 0, 0.82)"
-          borderRadius={18}
-        />
+      {selection.active ? (
+        <Animated.View
+          onLayout={handleLayout}
+          style={[styles.barWrap, { bottom: bottomOffset }, animatedBarStyle]}
+        >
+          <BlurSurface
+            blurTarget={blurTarget}
+            intensity={22}
+            tintColor="rgba(0, 0, 0, 0.82)"
+            borderRadius={18}
+          />
 
-        <View style={styles.barContent}>
-          <View style={styles.headerRow}>
-            <Text style={[styles.heading, styles.flexOne]}>
-              {progress || `${selected.length} selected`}
-            </Text>
+          <View style={styles.barContent}>
+            <View style={styles.headerRow}>
+              <Text style={[styles.heading, styles.flexOne]}>
+                {progress || `${selected.length} selected`}
+              </Text>
+              {!progress ? (
+                <>
+                  <Pressable
+                    hitSlop={8}
+                    onPress={() => {
+                      triggerHaptic('light');
+                      selection.all();
+                    }}
+                    style={({ pressed }) => [styles.selectAllPill, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.label}>Select all</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityLabel="Exit selection"
+                    hitSlop={8}
+                    onPress={close}
+                    style={({ pressed }) => [styles.closeIconBtn, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="close" color={Palette.text} size={18} />
+                  </Pressable>
+                </>
+              ) : null}
+            </View>
+
             {!progress ? (
-              <>
-                <Pressable
-                  hitSlop={8}
-                  onPress={() => {
+              <View style={styles.actionsRow}>
+                <Action
+                  icon="heart-outline"
+                  label="Like"
+                  disabled={!hasSelection}
+                  run={() => {
+                    if (!hasSelection) return;
+                    const chosenSongs = selected;
                     triggerHaptic('light');
-                    selection.all();
+                    useLibraryStore.getState().likeTracks(chosenSongs);
+                    close();
+                    onLiked?.(chosenSongs);
                   }}
-                  style={({ pressed }) => [styles.selectAllPill, pressed && styles.pressed]}
-                >
-                  <Text style={styles.label}>Select all</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityLabel="Exit selection"
-                  hitSlop={8}
-                  onPress={close}
-                  style={({ pressed }) => [styles.closeIconBtn, pressed && styles.pressed]}
-                >
-                  <Ionicons name="close" color={Palette.text} size={18} />
-                </Pressable>
-              </>
+                />
+                <Action
+                  icon="add-circle-outline"
+                  label="Playlist"
+                  disabled={!hasSelection}
+                  run={() => {
+                    if (!hasSelection) return;
+                    triggerHaptic('light');
+                    setPanel({ type: 'playlist', songs: selected });
+                  }}
+                />
+                {canDownload ? (
+                  <Action
+                    icon="download-outline"
+                    label="Offline"
+                    run={() => void download()}
+                  />
+                ) : null}
+                {allowDelete ? (
+                  <Action
+                    icon="trash-outline"
+                    label="Delete"
+                    disabled={!hasSelection}
+                    run={() => {
+                      if (!hasSelection) return;
+                      triggerHaptic('light');
+                      setPanel({ type: 'delete', songs: selected });
+                    }}
+                    danger
+                  />
+                ) : null}
+              </View>
             ) : null}
           </View>
-
-          {!progress ? (
-            <View style={styles.actionsRow}>
-              <Action
-                icon="heart-outline"
-                label="Like"
-                run={() => {
-                  triggerHaptic('light');
-                  useLibraryStore.getState().likeTracks(selected);
-                  close();
-                }}
-              />
-              <Action
-                icon="add-circle-outline"
-                label="Playlist"
-                run={() => {
-                  triggerHaptic('light');
-                  setPanel({ type: 'playlist', songs: selected });
-                }}
-              />
-              {canDownload ? (
-                <Action
-                  icon="download-outline"
-                  label="Offline"
-                  run={() => void download()}
-                />
-              ) : null}
-              <Action
-                icon="trash-outline"
-                label="Delete"
-                run={() => {
-                  triggerHaptic('light');
-                  setPanel({ type: 'delete', songs: selected });
-                }}
-                danger
-              />
-            </View>
-          ) : null}
-        </View>
-        <View pointerEvents="none" style={styles.barBorderOverlay} />
-      </Animated.View>
+          <View pointerEvents="none" style={styles.barBorderOverlay} />
+        </Animated.View>
+      ) : null}
 
       <GlassSheet
         visible={Boolean(panel)}
@@ -413,7 +441,14 @@ export function SelectionBar({
                 <DeleteSongsForm songs={activePanel.songs} cancel={cancel} done={close} />
               ) : (
                 <>
-                  <PlaylistPicker songs={activePanel.songs} done={close} />
+                  <PlaylistPicker
+                    songs={activePanel.songs}
+                    done={() => {
+                      const savedSongs = activePanel.songs;
+                      close();
+                      onAddedToPlaylist?.(savedSongs);
+                    }}
+                  />
                   <Pressable
                     style={({ pressed }) => [styles.button, pressed && styles.pressed]}
                     onPress={cancel}
@@ -435,20 +470,25 @@ function Action({
   label,
   run,
   danger,
+  disabled,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   run: () => void;
   danger?: boolean;
+  disabled?: boolean;
 }) {
   const color = danger ? Palette.danger : Palette.text;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={disabled ? { disabled: true } : undefined}
+      disabled={disabled}
       style={({ pressed }) => [
         styles.action,
         danger && styles.actionDanger,
-        pressed && styles.pressed,
+        disabled && styles.actionDisabled,
+        pressed && !disabled && styles.pressed,
       ]}
       onPress={run}
     >
@@ -536,6 +576,9 @@ const styles = StyleSheet.create({
   actionDanger: {
     backgroundColor: 'rgba(0, 0, 0, 0.46)',
     borderColor: 'rgba(251, 113, 133, 0.28)',
+  },
+  actionDisabled: {
+    opacity: 0.42,
   },
   actionLabel: {
     fontWeight: '700',
