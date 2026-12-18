@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { LogoutConfirmModal } from '@/components/LogoutConfirmModal';
 import { UserBlobatar } from '@/components/UserBlobatar';
-import { AdminAuthColors, Palette } from '@/constants/theme';
+import { Palette } from '@/constants/theme';
 import { useAuthStore } from '@/store/useAuthStore';
 
 export function AccountTopCard() {
@@ -107,9 +107,9 @@ export function AccountTopCard() {
           style={({ pressed }) => [styles.loginBtn, pressed && styles.pressed]}
         >
           {status === 'checking' ? (
-            <ActivityIndicator size="small" color={AdminAuthColors.primaryForeground} />
+            <ActivityIndicator size="small" color={Palette.bg} />
           ) : (
-            <Ionicons name="log-in-outline" size={16} color={AdminAuthColors.primaryForeground} />
+            <Ionicons name="log-in-outline" size={16} color={Palette.bg} />
           )}
           <Text style={styles.loginText}>Login</Text>
         </Pressable>
@@ -152,15 +152,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   rolePill: {
-    backgroundColor: AdminAuthColors.primarySoft,
+    backgroundColor: Palette.primarySoft,
     borderWidth: 1,
-    borderColor: AdminAuthColors.primaryBorder,
+    borderColor: Palette.primaryBorder,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
   rolePillText: {
-    color: AdminAuthColors.primaryBright,
+    color: Palette.primary,
     fontSize: 9.5,
     fontWeight: '800',
     letterSpacing: 0.6,
@@ -189,13 +189,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    backgroundColor: AdminAuthColors.primary,
+    backgroundColor: Palette.primary,
     borderRadius: 999,
     paddingHorizontal: 22,
     minHeight: 40,
   },
   loginText: {
-    color: AdminAuthColors.primaryForeground,
+    color: Palette.bg,
     fontSize: 13.5,
     fontWeight: '800',
   },

@@ -33,7 +33,7 @@ export function TrackRow({
   const isFavorite = useIsFavorite(track);
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
 
-  const extLabel = track.extension.replace('.', '').toUpperCase();
+  const extLabel = (track.extension ?? '').replace('.', '').toUpperCase();
   const sourceLabel =
     track.source === 'device'
       ? 'Device'

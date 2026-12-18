@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import React, { useState, type ReactNode } from 'react';
+import React, { useEffect, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AdminAuthColors } from '@/constants/theme';
+import { Palette, Spacing } from '@/constants/theme';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 
@@ -30,23 +30,31 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
   const adminUrl = useAuthStore((s) => s.adminUrl);
   const discoveringAdmin = useAuthStore((s) => s.discoveringAdmin);
   const discoverAdminServer = useAuthStore((s) => s.discoverAdminServer);
+  const adminPort = useSettingsStore((s) => s.adminPort);
   const savedAdminUrl = useSettingsStore((s) => s.adminServerUrl);
 
-  const [showServerConfig, setShowServerConfig] = useState(false);
+  const [showServerConfig, setShowServerConfig] = useState<boolean | null>(null);
   const [urlDraft, setUrlDraft] = useState(savedAdminUrl || adminUrl || '');
   const [serverFeedback, setServerFeedback] = useState<string | null>(null);
 
+  useEffect(() => {
+    const state = useAuthStore.getState();
+    if (!state.adminUrl && !state.discoveringAdmin) void discoverAdminServer();
+  }, [discoverAdminServer]);
+
+  const serverExpanded = showServerConfig ?? !adminUrl;
   async function handleConnectServer() {
+    if (discoveringAdmin) return;
     setServerFeedback(null);
     const trimmed = urlDraft.trim();
-    const resolved = trimmed
-      ? await discoverAdminServer({ customUrl: trimmed, saveUrl: true })
-      : await discoverAdminServer();
+    const resolved = await discoverAdminServer(
+      trimmed ? { customUrl: trimmed, saveUrl: true } : undefined,
+    );
     if (resolved) {
-      setServerFeedback(`Connected to ${resolved}`);
       setShowServerConfig(false);
     } else {
-      setServerFeedback('Server auth backend did not respond on /api/health.');
+      setShowServerConfig(true);
+      setServerFeedback('Couldn’t connect. Check the server address and your connection.');
     }
   }
 
@@ -58,6 +66,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
       >
         <View style={styles.topBar}>
           <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Back"
             onPress={() => {
               if (router.canGoBack()) {
@@ -68,38 +77,41 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
             }}
             style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
           >
-            <Ionicons name="arrow-back" size={18} color={AdminAuthColors.foreground} />
-            <Text style={styles.backText}>Back</Text>
+            <Ionicons name="arrow-back" size={22} color={Palette.text} />
           </Pressable>
 
           <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: serverExpanded, busy: discoveringAdmin }}
             onPress={() => {
-              setUrlDraft(savedAdminUrl || adminUrl || '');
-              setShowServerConfig((v) => !v);
+              if (!serverExpanded && adminUrl) setUrlDraft(adminUrl);
+              setServerFeedback(null);
+              setShowServerConfig(!serverExpanded);
             }}
             style={({ pressed }) => [styles.statusChip, pressed && styles.pressed]}
           >
             {discoveringAdmin ? (
-              <ActivityIndicator size="small" color={AdminAuthColors.primaryBright} />
+              <ActivityIndicator size="small" color={Palette.primary} />
             ) : (
               <View
                 style={[
                   styles.statusDot,
-                  {
-                    backgroundColor: adminUrl
-                      ? '#1ED760'
-                      : AdminAuthColors.destructive,
-                  },
+                  { backgroundColor: adminUrl ? Palette.emerald : Palette.amber },
                 ]}
               />
             )}
             <Text style={styles.statusChipText} numberOfLines={1}>
               {discoveringAdmin
-                ? 'Finding Server...'
+                ? 'Finding server…'
                 : adminUrl
-                  ? 'Server Connected'
-                  : 'Set Server URL'}
+                  ? 'Server connected'
+                  : 'Server settings'}
             </Text>
+            <Ionicons
+              name={serverExpanded ? 'chevron-up' : 'chevron-down'}
+              color={Palette.textSecondary}
+              size={14}
+            />
           </Pressable>
         </View>
 
@@ -107,66 +119,64 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.card}>
-            <View style={styles.brandRow}>
-              <View style={styles.logoTile}>
-                <Image
-                  source={require('@/assets/images/mirelune-logo.png')}
-                  style={styles.logoImage}
-                  contentFit="contain"
-                />
-              </View>
-              <View>
-                <Text style={styles.eyebrow}>MIRELUNE</Text>
-                <Text style={styles.tagline}>A reflection of sound</Text>
-              </View>
-            </View>
-
+          <View style={styles.content}>
             <View style={styles.headerBlock}>
-              <Text style={styles.cardTitle}>{title}</Text>
-              <Text style={styles.cardSubtitle}>{subtitle}</Text>
+              <Image
+                source={require('@/assets/images/mirelune-logo.png')}
+                style={styles.logoImage}
+                contentFit="contain"
+              />
+              <Text accessibilityRole="header" style={styles.title}>
+                {title}
+              </Text>
+              <Text style={styles.subtitle}>{subtitle}</Text>
             </View>
 
-            {showServerConfig || !adminUrl ? (
+            {serverExpanded ? (
               <View style={styles.serverBox}>
-                <View style={styles.serverTopRow}>
-                  <Text style={styles.serverTitle}>
-                    {adminUrl ? 'Auth Server Endpoint' : 'Connect to Mirelune Server'}
-                  </Text>
-                  {adminUrl ? (
-                    <Pressable onPress={() => setShowServerConfig(false)}>
-                      <Text style={styles.serverHide}>Hide</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
+                <Text style={styles.serverTitle}>Mirelune server</Text>
                 <Text style={styles.serverHint}>
-                  Uses port 38466 on LAN (auto-detected with server) or your HTTPS server URL.
+                  Detect a local server on port {adminPort} or enter its address.
                 </Text>
                 <View style={styles.serverInputRow}>
                   <TextInput
                     value={urlDraft}
-                    onChangeText={setUrlDraft}
-                    placeholder="http://192.168.1.50:38466 or https://..."
-                    placeholderTextColor={AdminAuthColors.mutedForeground}
+                    accessibilityLabel="Server address"
+                    onChangeText={(value) => {
+                      setUrlDraft(value);
+                      setServerFeedback(null);
+                    }}
+                    placeholder="Server URL"
+                    placeholderTextColor={Palette.textSecondary}
+                    keyboardType="url"
+                    returnKeyType="go"
+                    onSubmitEditing={() => void handleConnectServer()}
+                    selectionColor={Palette.primary}
                     autoCapitalize="none"
                     autoCorrect={false}
                     style={styles.serverInput}
                   />
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={urlDraft.trim() ? 'Connect to server' : 'Detect server'}
+                    accessibilityState={{ disabled: discoveringAdmin, busy: discoveringAdmin }}
                     disabled={discoveringAdmin}
                     onPress={() => void handleConnectServer()}
-                    style={({ pressed }) => [
-                      styles.serverConnectBtn,
-                      pressed && styles.pressed,
-                    ]}
+                    style={({ pressed }) => [styles.serverConnectBtn, pressed && styles.pressed]}
                   >
-                    <Text style={styles.serverConnectText}>
-                      {discoveringAdmin ? '...' : urlDraft.trim() ? 'Connect' : 'Detect'}
-                    </Text>
+                    {discoveringAdmin ? (
+                      <ActivityIndicator size="small" color={Palette.text} />
+                    ) : (
+                      <Text style={styles.serverConnectText}>
+                        {urlDraft.trim() ? 'Connect' : 'Detect'}
+                      </Text>
+                    )}
                   </Pressable>
                 </View>
                 {serverFeedback ? (
-                  <Text style={styles.serverFeedback}>{serverFeedback}</Text>
+                  <Text accessibilityRole="alert" style={styles.serverFeedback}>
+                    {serverFeedback}
+                  </Text>
                 ) : null}
               </View>
             ) : null}
@@ -180,184 +190,105 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: AdminAuthColors.background,
-  },
-  flexOne: {
-    flex: 1,
-  },
+  safe: { flex: 1, backgroundColor: Palette.bg },
+  flexOne: { flex: 1 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 10,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    gap: Spacing.three,
   },
   backBtn: {
-    flexDirection: 'row',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: AdminAuthColors.card,
+    justifyContent: 'center',
     borderWidth: 1,
-    borderColor: AdminAuthColors.border,
-  },
-  backText: {
-    color: AdminAuthColors.foreground,
-    fontSize: 13,
-    fontWeight: '600',
+    borderColor: Palette.glassSheetBorder,
   },
   statusChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    gap: Spacing.two,
+    minHeight: 40,
+    paddingHorizontal: 14,
     borderRadius: 999,
-    backgroundColor: AdminAuthColors.card,
+    backgroundColor: Palette.glassControl,
     borderWidth: 1,
-    borderColor: AdminAuthColors.border,
-    maxWidth: '58%',
+    borderColor: Palette.glassSheetBorder,
+    flexShrink: 1,
   },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  statusChipText: {
-    color: AdminAuthColors.mutedForeground,
-    fontSize: 12,
-    fontWeight: '600',
-  },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  statusChipText: { color: Palette.text, fontSize: 12, fontWeight: '600', flexShrink: 1 },
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 16,
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.three,
+    paddingBottom: Spacing.five,
   },
-  card: {
+  content: {
     width: '100%',
     maxWidth: 448,
     alignSelf: 'center',
-    backgroundColor: AdminAuthColors.card,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: AdminAuthColors.border,
-    padding: 22,
-    gap: 18,
+    gap: Spacing.four,
   },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+  headerBlock: { alignItems: 'center', gap: Spacing.two },
+  logoImage: { width: 64, height: 54, marginBottom: Spacing.two },
+  title: {
+    color: Palette.text,
+    fontSize: 28,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+    textAlign: 'center',
   },
-  logoTile: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: AdminAuthColors.cardInner,
-    borderWidth: 1,
-    borderColor: AdminAuthColors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 6,
-  },
-  logoImage: {
-    width: '100%',
-    height: '100%',
-  },
-  eyebrow: {
-    color: AdminAuthColors.primaryBright,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 2.2,
-  },
-  tagline: {
-    color: AdminAuthColors.mutedForeground,
-    fontSize: 12,
-    marginTop: 1,
-  },
-  headerBlock: {
-    gap: 4,
-  },
-  cardTitle: {
-    color: AdminAuthColors.foreground,
-    fontSize: 23,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-  },
-  cardSubtitle: {
-    color: AdminAuthColors.mutedForeground,
-    fontSize: 13.5,
-    lineHeight: 19,
+  subtitle: {
+    color: Palette.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    maxWidth: 320,
   },
   serverBox: {
-    backgroundColor: AdminAuthColors.cardInner,
-    borderRadius: 12,
+    gap: Spacing.two,
+    borderRadius: 16,
+    borderCurve: 'continuous',
+    backgroundColor: Palette.surface,
     borderWidth: 1,
-    borderColor: AdminAuthColors.border,
-    padding: 12,
-    gap: 8,
+    borderColor: Palette.glassSheetBorder,
+    padding: 14,
   },
-  serverTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  serverTitle: {
-    color: AdminAuthColors.foreground,
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  serverHide: {
-    color: AdminAuthColors.primaryBright,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  serverHint: {
-    color: AdminAuthColors.mutedForeground,
-    fontSize: 11.5,
-    lineHeight: 16,
-  },
-  serverInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
+  serverTitle: { color: Palette.text, fontSize: 15, fontWeight: '700' },
+  serverHint: { color: Palette.textSecondary, fontSize: 13, lineHeight: 18 },
+  serverInputRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   serverInput: {
     flex: 1,
-    backgroundColor: AdminAuthColors.background,
+    minWidth: 0,
+    minHeight: 48,
+    backgroundColor: Palette.bg,
     borderWidth: 1,
-    borderColor: AdminAuthColors.inputBorder,
-    borderRadius: 9,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    color: AdminAuthColors.foreground,
-    fontSize: 12.5,
+    borderColor: Palette.borderStrong,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    paddingHorizontal: 12,
+    color: Palette.text,
+    fontSize: 14,
   },
   serverConnectBtn: {
-    backgroundColor: AdminAuthColors.secondary,
-    borderRadius: 9,
+    minHeight: 48,
+    minWidth: 80,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Palette.cardPressed,
+    borderRadius: 12,
+    borderCurve: 'continuous',
     paddingHorizontal: 12,
-    paddingVertical: 9,
   },
-  serverConnectText: {
-    color: AdminAuthColors.foreground,
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  serverFeedback: {
-    color: AdminAuthColors.mutedForeground,
-    fontSize: 11.5,
-  },
-  body: {
-    gap: 16,
-  },
-  pressed: {
-    opacity: 0.78,
-  },
+  serverConnectText: { color: Palette.text, fontSize: 13, fontWeight: '700' },
+  serverFeedback: { color: Palette.danger, fontSize: 13 },
+  body: { gap: Spacing.three },
+  pressed: { opacity: 0.72 },
 });

@@ -1,4 +1,4 @@
-import 'react-native-reanimated';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import NetInfo from '@react-native-community/netinfo';
 import { NavigationBar } from 'expo-navigation-bar';
@@ -50,6 +50,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 export default function RootLayout() {
+  const reduceMotion = useReducedMotion();
   const hasHydrated = useSettingsStore((s) => s.hasHydrated);
   const autoScanLanOnOpen = useSettingsStore((s) => s.autoScanLanOnOpen);
   const backgroundSyncEnabled = useSettingsStore((s) => s.backgroundSyncEnabled);
@@ -286,8 +287,10 @@ export default function RootLayout() {
               name="player"
               options={{
                 headerShown: false,
-                presentation: 'modal',
-                animation: 'slide_from_bottom',
+                presentation: 'transparentModal',
+                contentStyle: { backgroundColor: 'transparent' },
+                gestureEnabled: false,
+                animation: reduceMotion ? 'fade' : 'slide_from_bottom',
               }}
             />
           </Stack>

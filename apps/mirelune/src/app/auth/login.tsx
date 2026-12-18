@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -9,10 +9,11 @@ import {
   AuthButton,
   AuthFormField,
   AuthSeparator,
+  AuthSwitchLink,
   GoogleAuthButton,
 } from '@/components/AuthFormControls';
 import { AuthShell } from '@/components/AuthShell';
-import { AdminAuthColors } from '@/constants/theme';
+import { Palette, Spacing } from '@/constants/theme';
 import { completeAuthNavigation } from '@/services/auth-navigation';
 import {
   loginSchema,
@@ -25,8 +26,6 @@ import { useAuthStore } from '@/store/useAuthStore';
 export default function LoginScreen() {
   const router = useRouter();
   const hasNavigatedRef = useRef(false);
-  const adminUrl = useAuthStore((s) => s.adminUrl);
-  const discoverAdminServer = useAuthStore((s) => s.discoverAdminServer);
   const signInWithPassword = useAuthStore((s) => s.signInWithPassword);
   const verifyTwoFactor = useAuthStore((s) => s.verifyTwoFactor);
   const sendTwoFactorEmailOtp = useAuthStore((s) => s.sendTwoFactorEmailOtp);
@@ -37,6 +36,9 @@ export default function LoginScreen() {
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  const [sendingCode, setSendingCode] = useState(false);
+  const busy = submitting || googleSubmitting || sendingCode;
 
   const loginForm = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -53,64 +55,75 @@ export default function LoginScreen() {
     },
   });
 
-  useEffect(() => {
-    if (!adminUrl) {
-      void discoverAdminServer();
-    }
-  }, [adminUrl, discoverAdminServer]);
-
   function finishLoginNavigation() {
     completeAuthNavigation(router, hasNavigatedRef);
   }
 
-  const onLoginSubmit = loginForm.handleSubmit(async (values) => {
-    setErrorMsg(null);
-    setInfoMsg(null);
-    setSubmitting(true);
-    try {
-      const res = await signInWithPassword(values.identifier, values.password);
-      if (!res.ok) {
-        setErrorMsg(res.error);
-        return;
+  const onLoginSubmit = () =>
+    loginForm.handleSubmit(async (values) => {
+      if (busy) return;
+      setErrorMsg(null);
+      setInfoMsg(null);
+      setSubmitting(true);
+      try {
+        const res = await signInWithPassword(values.identifier, values.password);
+        if (!res.ok) {
+          setErrorMsg(res.error);
+          return;
+        }
+        if (res.twoFactorRequired) {
+          setTwoFactorRequired(true);
+          return;
+        }
+        finishLoginNavigation();
+      } catch {
+        setErrorMsg('Couldn’t sign in. Check your connection and try again.');
+      } finally {
+        setSubmitting(false);
       }
-      if (res.twoFactorRequired) {
-        setTwoFactorRequired(true);
-        setInfoMsg('Two-factor authentication is enabled on your account.');
-        return;
-      }
-      finishLoginNavigation();
-    } finally {
-      setSubmitting(false);
-    }
-  });
+    })();
 
-  const onTwoFactorSubmit = twoFactorForm.handleSubmit(async (values) => {
-    setErrorMsg(null);
-    setSubmitting(true);
-    try {
-      const res = await verifyTwoFactor(values.code);
-      if (!res.ok) {
-        setErrorMsg(res.error);
-        return;
+  const onTwoFactorSubmit = () =>
+    twoFactorForm.handleSubmit(async (values) => {
+      if (busy) return;
+      setErrorMsg(null);
+      setInfoMsg(null);
+      setSubmitting(true);
+      try {
+        const res = await verifyTwoFactor(values.code);
+        if (!res.ok) {
+          setErrorMsg(res.error);
+          return;
+        }
+        finishLoginNavigation();
+      } catch {
+        setErrorMsg('Couldn’t verify the code. Please try again.');
+      } finally {
+        setSubmitting(false);
       }
-      finishLoginNavigation();
-    } finally {
-      setSubmitting(false);
-    }
-  });
+    })();
 
   async function handleSendEmailTwoFactorOtp() {
+    if (busy) return;
     setErrorMsg(null);
     setInfoMsg(null);
-    const res = await sendTwoFactorEmailOtp();
-    if (!res.ok) {
-      setErrorMsg(res.error ?? 'Could not send 2FA email OTP.');
-    } else {
-      setInfoMsg('Security code sent to your email address.');
+    setSendingCode(true);
+    try {
+      const res = await sendTwoFactorEmailOtp();
+      if (!res.ok) {
+        setErrorMsg(res.error ?? 'Couldn’t send the code. Please try again.');
+      } else {
+        setInfoMsg('Check your email for a six-digit code.');
+      }
+    } catch {
+      setErrorMsg('Couldn’t send the code. Please try again.');
+    } finally {
+      setSendingCode(false);
     }
   }
 
   async function handleGoogleSignIn() {
+    if (busy) return;
     setErrorMsg(null);
     setInfoMsg(null);
     setGoogleSubmitting(true);
@@ -121,32 +134,35 @@ export default function LoginScreen() {
         return;
       }
       finishLoginNavigation();
+    } catch {
+      setErrorMsg('Couldn’t sign in with Google. Please try again.');
     } finally {
       setGoogleSubmitting(false);
     }
   }
 
-  const busy = submitting || googleSubmitting;
-
   return (
     <AuthShell
-      title="Sign in to Mirelune"
-      subtitle="Use your username or email and password, or continue with Google."
+      title={twoFactorRequired ? 'Verify your account' : 'Sign in to Mirelune'}
+      subtitle={
+        twoFactorRequired
+          ? 'Enter the six-digit code from your authenticator app or email.'
+          : 'Sync your favorites and playlists across devices.'
+      }
     >
       {errorMsg ? (
-        <AuthAlert variant="destructive" title="Authentication Error" message={errorMsg} />
+        <AuthAlert variant="destructive" title="Couldn’t sign in" message={errorMsg} />
       ) : null}
 
-      {infoMsg ? (
-        <AuthAlert variant="info" title="Verification Required" message={infoMsg} />
-      ) : null}
+      {infoMsg ? <AuthAlert variant="info" title="Code sent" message={infoMsg} /> : null}
 
       {twoFactorRequired ? (
         <View style={styles.form}>
           <AuthFormField
             control={twoFactorForm.control}
             name="code"
-            label="6-Digit Authenticator or Email Code"
+            label="Verification code"
+            autoComplete="one-time-code"
             placeholder="123456"
             keyboardType="number-pad"
             maxLength={6}
@@ -155,18 +171,20 @@ export default function LoginScreen() {
           />
 
           <AuthButton
-            title={submitting ? 'Verifying...' : 'Verify & Sign In'}
+            title={submitting ? 'Verifying…' : 'Verify and sign in'}
             loading={submitting}
             disabled={busy}
             onPress={() => void onTwoFactorSubmit()}
           />
 
           <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ busy: sendingCode, disabled: busy }}
             disabled={busy}
             onPress={() => void handleSendEmailTwoFactorOtp()}
             style={({ pressed }) => [styles.linkCenter, pressed && styles.pressed]}
           >
-            <Text style={styles.linkText}>Send 2FA code to email instead</Text>
+            <Text style={styles.linkText}>{sendingCode ? 'Sending…' : 'Email me a code'}</Text>
           </Pressable>
         </View>
       ) : (
@@ -174,10 +192,11 @@ export default function LoginScreen() {
           <AuthFormField
             control={loginForm.control}
             name="identifier"
-            label="Email or Username"
+            label="Email or username"
             placeholder="you@example.com or username"
             autoComplete="username"
             keyboardType="email-address"
+            onSubmitEditing={() => loginForm.setFocus('password')}
           />
 
           <AuthFormField
@@ -192,7 +211,7 @@ export default function LoginScreen() {
           />
 
           <AuthButton
-            title={submitting ? 'Signing in...' : 'Sign In'}
+            title={submitting ? 'Signing in…' : 'Sign in'}
             loading={submitting}
             disabled={busy}
             onPress={() => void onLoginSubmit()}
@@ -208,48 +227,29 @@ export default function LoginScreen() {
         </View>
       )}
 
-      <View style={styles.footerRow}>
-        <Text style={styles.footerMuted}>Need a Mirelune account? </Text>
-        <Pressable
-          disabled={busy}
-          onPress={() => router.replace('/auth/register')}
-          style={({ pressed }) => pressed && styles.pressed}
-        >
-          <Text style={styles.footerLink}>Create account</Text>
-        </Pressable>
-      </View>
+      <AuthSwitchLink
+        prompt="New to Mirelune?"
+        action="Create account"
+        disabled={busy}
+        onPress={() => router.replace('/auth/register')}
+      />
     </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
   form: {
-    gap: 14,
+    gap: Spacing.three,
   },
   linkCenter: {
     alignSelf: 'center',
-    paddingVertical: 4,
+    minHeight: 48,
+    justifyContent: 'center',
   },
   linkText: {
-    color: AdminAuthColors.primaryBright,
-    fontSize: 12.5,
+    color: Palette.primary,
+    fontSize: 14,
     fontWeight: '600',
-  },
-  footerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexWrap: 'wrap',
-    paddingTop: 4,
-  },
-  footerMuted: {
-    color: AdminAuthColors.mutedForeground,
-    fontSize: 12.5,
-  },
-  footerLink: {
-    color: AdminAuthColors.primaryBright,
-    fontSize: 12.5,
-    fontWeight: '700',
   },
   pressed: {
     opacity: 0.78,

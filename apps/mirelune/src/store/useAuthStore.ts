@@ -139,6 +139,13 @@ export const useAuthStore = create<AuthState>()(
 
           set({ adminUrl: null, googleOAuthEnabled: null });
           return null;
+        } catch {
+          set({
+            adminUrl: null,
+            googleOAuthEnabled: null,
+            lastError: 'Could not connect to the Mirelune server. Check the server address.',
+          });
+          return null;
         } finally {
           set({ discoveringAdmin: false });
         }

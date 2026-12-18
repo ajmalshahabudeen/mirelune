@@ -23,6 +23,7 @@ export interface PlayerState {
     queue: Track[];
     originalQueue: Track[];
     currentIndex: number;
+    start?: { playing: boolean; positionSeconds: number };
   }) => void;
   setPlaybackStatus: (payload: {
     currentIndex?: number;
@@ -56,13 +57,24 @@ export const usePlayerStore = create<PlayerState>()(
       playbackRate: 1,
       error: null,
 
-      setQueueState: ({ queue, originalQueue, currentIndex }) => {
+      setQueueState: ({ queue, originalQueue, currentIndex, start }) => {
         const clampedIndex = Math.max(0, Math.min(currentIndex, Math.max(0, queue.length - 1)));
+        const currentTrack = queue[clampedIndex] ?? null;
         set({
           queue,
           originalQueue,
           currentIndex: clampedIndex,
-          currentTrack: queue[clampedIndex] ?? null,
+          currentTrack,
+          // Publish the new track and its loading state together, including when
+          // the new song has no known duration or occupies the same queue index.
+          ...(start && {
+            isPlaying: start.playing,
+            isBuffering: start.playing,
+            isLoaded: false,
+            positionSeconds: start.positionSeconds,
+            durationSeconds: currentTrack?.durationSeconds ?? 0,
+            error: null,
+          }),
         });
       },
 

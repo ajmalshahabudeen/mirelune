@@ -1,16 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import Slider from '@react-native-community/slider';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Dimensions,
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -19,24 +19,57 @@ import { BlurOverlayProvider } from '@/components/BlurOverlayHost';
 import { QueueSheet } from '@/components/QueueSheet';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { Palette, formatDuration, getArtworkGradient } from '@/constants/theme';
+import { usePlayerDismiss } from '@/hooks/use-player-dismiss';
 import { audioEngine } from '@/services/audioEngine';
 import { triggerHaptic } from '@/services/haptics';
 import { useIsFavorite, useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { Track } from '@/types/music';
 
-const ART_SIZE = Math.min(310, Math.round(Dimensions.get('window').width * 0.76));
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5];
 
+function PlayerScrubber() {
+  const [seekingValue, setSeekingValue] = useState<number | null>(null);
+  const positionSeconds = usePlayerStore((s) => s.positionSeconds);
+  const durationSeconds = usePlayerStore((s) => s.durationSeconds);
+  const isLoaded = usePlayerStore((s) => s.isLoaded);
+  const effectiveDuration = Math.max(durationSeconds, 1);
+  const sliderVal = seekingValue ?? Math.min(positionSeconds, effectiveDuration);
+
+  return (
+    <View style={styles.scrubberSection}>
+      <Slider
+        accessibilityLabel="Playback position"
+        disabled={!isLoaded || durationSeconds <= 0}
+        style={styles.slider}
+        minimumValue={0}
+        maximumValue={effectiveDuration}
+        value={sliderVal}
+        minimumTrackTintColor={Palette.text}
+        maximumTrackTintColor="rgba(255,255,255,0.22)"
+        thumbTintColor={Palette.text}
+        onValueChange={(val) => setSeekingValue(val)}
+        onSlidingComplete={(val) => {
+          setSeekingValue(null);
+          if (usePlayerStore.getState().isLoaded) void audioEngine.seekTo(val);
+        }}
+      />
+      <View style={styles.timeRow}>
+        <Text style={styles.timeText}>{formatDuration(sliderVal)}</Text>
+        <Text style={styles.timeText}>{formatDuration(durationSeconds)}</Text>
+      </View>
+    </View>
+  );
+}
+
 export default function PlayerScreen() {
-  const router = useRouter();
+  const { width } = useWindowDimensions();
+  const [artHeight, setArtHeight] = useState(310);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const queue = usePlayerStore((s) => s.queue);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
   const playbackError = usePlayerStore((s) => s.error);
-  const positionSeconds = usePlayerStore((s) => s.positionSeconds);
-  const durationSeconds = usePlayerStore((s) => s.durationSeconds);
   const shuffle = usePlayerStore((s) => s.shuffle);
   const repeatMode = usePlayerStore((s) => s.repeatMode);
   const playbackRate = usePlayerStore((s) => s.playbackRate);
@@ -44,9 +77,9 @@ export default function PlayerScreen() {
   const isFavorite = useIsFavorite(currentTrack);
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
 
-  const [seekingValue, setSeekingValue] = useState<number | null>(null);
   const [queueVisible, setQueueVisible] = useState(false);
   const [options, setOptions] = useState<{ track: Track; playlistOnly: boolean } | null>(null);
+  const { close, gesture, style: dragStyle } = usePlayerDismiss(!queueVisible && !options);
   const artworkStyle = useAnimatedStyle(() => ({
     transform: [{ scale: withSpring(isPlaying ? 1 : 0.92, { damping: 16, stiffness: 150 }) }],
   }));
@@ -54,7 +87,7 @@ export default function PlayerScreen() {
   if (!currentTrack) {
     return (
       <SafeAreaView style={styles.emptyContainer}>
-        <Pressable onPress={() => router.back()} style={styles.emptyBack}>
+        <Pressable onPress={close} style={styles.emptyBack}>
           <Ionicons name="chevron-down" size={26} color={Palette.text} />
         </Pressable>
         <Ionicons name="musical-notes-outline" size={56} color={Palette.textMuted} />
@@ -65,9 +98,8 @@ export default function PlayerScreen() {
   }
 
   const gradient = getArtworkGradient(`${currentTrack.id}-${currentTrack.album}`);
-  const effectiveDuration = Math.max(durationSeconds, 1);
-  const sliderVal = seekingValue ?? Math.min(positionSeconds, effectiveDuration);
-  const extBadge = currentTrack.extension.replace('.', '').toUpperCase();
+  const artSize = Math.min(310, Math.round(width * 0.76), artHeight);
+  const extBadge = (currentTrack.extension ?? '').replace('.', '').toUpperCase();
 
   const sourceBanner =
     currentTrack.source === 'device'
@@ -85,227 +117,226 @@ export default function PlayerScreen() {
   };
 
   return (
-    <BlurOverlayProvider>
-      <View style={styles.container}>
-      <LinearGradient
-        colors={[gradient[0], gradient[1], Palette.bg, Palette.bg]}
-        locations={[0, 0.34, 0.72, 1]}
-        style={StyleSheet.absoluteFill}
-      />
-      <View style={styles.darkScrim} />
+    <Animated.View style={[styles.container, dragStyle]}>
+      <BlurOverlayProvider>
+        <LinearGradient
+          colors={[gradient[0], gradient[1], Palette.bg, Palette.bg]}
+          locations={[0, 0.34, 0.72, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={styles.darkScrim} />
 
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.topBar}>
-          <Pressable
-            accessibilityLabel="Close player"
-            onPress={() => router.back()}
-            style={({ pressed }) => [styles.topBtn, pressed && styles.pressed]}
-          >
-            <Ionicons name="chevron-down" size={24} color={Palette.text} />
-          </Pressable>
+        <SafeAreaView style={styles.safeArea}>
+          <GestureDetector gesture={gesture}>
+            <View style={styles.dragArea}>
+              <View style={styles.handle} />
+              <View style={styles.topBar}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close player"
+                  accessibilityHint="Return to the mini-player without stopping playback"
+                  hitSlop={6}
+                  onPress={close}
+                  style={({ pressed }) => [styles.topBtn, pressed && styles.pressed]}
+                >
+                  <Ionicons name="chevron-down" size={24} color={Palette.text} />
+                </Pressable>
 
-          <View style={styles.sourceCol}>
-            <Text numberOfLines={1} style={styles.sourceLabel}>
-              {sourceBanner}
-            </Text>
-            <Text numberOfLines={1} style={styles.albumTop}>
-              {currentTrack.album}
-            </Text>
-          </View>
+                <View style={styles.sourceCol}>
+                  <Text numberOfLines={1} style={styles.sourceLabel}>
+                    {sourceBanner}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.albumTop}>
+                    {currentTrack.album}
+                  </Text>
+                </View>
 
-          <Pressable
-            accessibilityLabel="Track options"
-            onPress={() => setOptions({ track: currentTrack, playlistOnly: false })}
-            style={({ pressed }) => [styles.topBtn, pressed && styles.pressed]}
-          >
-            <Ionicons name="ellipsis-horizontal" size={22} color={Palette.text} />
-          </Pressable>
-        </View>
+                <Pressable
+                  accessibilityLabel="Track options"
+                  onPress={() => setOptions({ track: currentTrack, playlistOnly: false })}
+                  style={({ pressed }) => [styles.topBtn, pressed && styles.pressed]}
+                >
+                  <Ionicons name="ellipsis-horizontal" size={22} color={Palette.text} />
+                </Pressable>
+              </View>
 
-        <View style={styles.artStage}>
-          <Animated.View style={[styles.artShadow, artworkStyle]}>
-            <ArtworkTile
-              seed={`${currentTrack.id}-${currentTrack.album}`}
-              artworkUrl={currentTrack.artworkUrl}
-              size={ART_SIZE}
-              borderRadius={22}
-              source={currentTrack.source}
-            />
-          </Animated.View>
-        </View>
+              <View
+                style={styles.artStage}
+                onLayout={({ nativeEvent }) => setArtHeight(Math.floor(nativeEvent.layout.height))}
+              >
+                <Animated.View style={[styles.artShadow, artworkStyle]}>
+                  <ArtworkTile
+                    seed={`${currentTrack.id}-${currentTrack.album}`}
+                    artworkUrl={currentTrack.artworkUrl}
+                    size={artSize}
+                    borderRadius={22}
+                    source={currentTrack.source}
+                  />
+                </Animated.View>
+              </View>
 
-        <View style={styles.metaSection}>
-          <View style={styles.titleRow}>
-            <View style={styles.titleWrap}>
-              <Text numberOfLines={1} style={styles.trackTitle}>
-                {currentTrack.title}
-              </Text>
-              <Text numberOfLines={playbackError ? 3 : 1} style={[styles.trackArtist, playbackError && { color: Palette.danger }]}>
-                {playbackError ?? currentTrack.artist}
-              </Text>
+              <View style={styles.metaSection}>
+                <View style={styles.titleRow}>
+                  <View style={styles.titleWrap}>
+                    <Text numberOfLines={1} style={styles.trackTitle}>
+                      {currentTrack.title}
+                    </Text>
+                    <Text
+                      numberOfLines={playbackError ? 3 : 1}
+                      style={[styles.trackArtist, playbackError && { color: Palette.danger }]}
+                    >
+                      {playbackError ?? currentTrack.artist}
+                    </Text>
+                  </View>
+
+                  <Pressable
+                    accessibilityLabel="Add to playlist"
+                    onPress={() => setOptions({ track: currentTrack, playlistOnly: true })}
+                    style={({ pressed }) => [styles.favBtn, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="add-circle-outline" size={27} color={Palette.text} />
+                  </Pressable>
+                  <Pressable
+                    accessibilityLabel="Toggle favorite"
+                    onPress={() => {
+                      triggerHaptic('light');
+                      toggleFavorite(currentTrack);
+                    }}
+                    style={({ pressed }) => [styles.favBtn, pressed && styles.pressed]}
+                  >
+                    <Ionicons
+                      name={isFavorite ? 'heart' : 'heart-outline'}
+                      size={26}
+                      color={isFavorite ? Palette.primary : Palette.text}
+                    />
+                  </Pressable>
+                </View>
+
+                <View style={styles.specRow}>
+                  {extBadge ? (
+                    <View style={styles.specPill}>
+                      <Text style={styles.specText}>{extBadge}</Text>
+                    </View>
+                  ) : null}
+                  {currentTrack.bitrate ? (
+                    <View style={styles.specPill}>
+                      <Text style={styles.specText}>
+                        {Math.round(currentTrack.bitrate / 1000)} kbps
+                      </Text>
+                    </View>
+                  ) : null}
+                  {currentTrack.sampleRate ? (
+                    <View style={styles.specPill}>
+                      <Text style={styles.specText}>
+                        {(currentTrack.sampleRate / 1000).toFixed(1)} kHz
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
             </View>
+          </GestureDetector>
 
+          <PlayerScrubber key={currentTrack.id} />
+
+          <View style={styles.transportRow}>
             <Pressable
-              accessibilityLabel="Add to playlist"
-              onPress={() => setOptions({ track: currentTrack, playlistOnly: true })}
-              style={({ pressed }) => [styles.favBtn, pressed && styles.pressed]}
-            >
-              <Ionicons name="add-circle-outline" size={27} color={Palette.text} />
-            </Pressable>
-            <Pressable
-              accessibilityLabel="Toggle favorite"
-              onPress={() => {
-                triggerHaptic('light');
-                toggleFavorite(currentTrack);
-              }}
-              style={({ pressed }) => [styles.favBtn, pressed && styles.pressed]}
+              accessibilityLabel="Shuffle without repeats"
+              accessibilityRole="switch"
+              aria-checked={shuffle}
+              onPress={() => audioEngine.toggleShuffle()}
+              style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
             >
               <Ionicons
-                name={isFavorite ? 'heart' : 'heart-outline'}
-                size={26}
-                color={isFavorite ? Palette.primary : Palette.text}
+                name="shuffle"
+                size={24}
+                color={shuffle ? Palette.primary : Palette.textSecondary}
               />
+              {shuffle ? <View style={styles.activeDot} /> : null}
+            </Pressable>
+
+            <Pressable
+              accessibilityLabel="Previous track"
+              onPress={() => audioEngine.previous()}
+              style={({ pressed }) => [styles.skipBtn, pressed && styles.pressed]}
+            >
+              <Ionicons name="play-skip-back" size={30} color={Palette.text} />
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ busy: isBuffering }}
+              accessibilityLabel={playbackError ? 'Retry playback' : isPlaying ? 'Pause' : 'Play'}
+              onPress={() => audioEngine.togglePlayPause()}
+              style={({ pressed }) => [styles.playCircle, pressed && styles.playCirclePressed]}
+            >
+              {isBuffering ? (
+                <ActivityIndicator size="small" color={Palette.bg} />
+              ) : (
+                <Ionicons
+                  name={isPlaying ? 'pause' : 'play'}
+                  size={34}
+                  color={Palette.bg}
+                  style={!isPlaying ? { marginLeft: 3 } : undefined}
+                />
+              )}
+            </Pressable>
+
+            <Pressable
+              accessibilityLabel="Next track"
+              onPress={() => audioEngine.next()}
+              style={({ pressed }) => [styles.skipBtn, pressed && styles.pressed]}
+            >
+              <Ionicons name="play-skip-forward" size={30} color={Palette.text} />
+            </Pressable>
+
+            <Pressable
+              accessibilityLabel="Repeat mode"
+              onPress={() => audioEngine.cycleRepeatMode()}
+              style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
+            >
+              <Ionicons
+                name="repeat"
+                size={24}
+                color={repeatMode !== 'none' ? Palette.primary : Palette.textSecondary}
+              />
+              {repeatMode === 'one' ? (
+                <Text style={styles.repeatOneTag}>1</Text>
+              ) : repeatMode === 'all' ? (
+                <View style={styles.activeDot} />
+              ) : null}
             </Pressable>
           </View>
 
-          <View style={styles.specRow}>
-            {extBadge ? (
-              <View style={styles.specPill}>
-                <Text style={styles.specText}>{extBadge}</Text>
-              </View>
-            ) : null}
-            {currentTrack.bitrate ? (
-              <View style={styles.specPill}>
-                <Text style={styles.specText}>{Math.round(currentTrack.bitrate / 1000)} kbps</Text>
-              </View>
-            ) : null}
-            {currentTrack.sampleRate ? (
-              <View style={styles.specPill}>
-                <Text style={styles.specText}>
-                  {(currentTrack.sampleRate / 1000).toFixed(1)} kHz
-                </Text>
-              </View>
-            ) : null}
+          <View style={styles.bottomActions}>
+            <Pressable
+              onPress={nextSpeed}
+              style={({ pressed }) => [styles.utilityPill, pressed && styles.pressed]}
+            >
+              <Ionicons name="speedometer-outline" size={16} color={Palette.textSecondary} />
+              <Text style={styles.utilityText}>{playbackRate}x</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setQueueVisible(true)}
+              style={({ pressed }) => [styles.utilityPill, pressed && styles.pressed]}
+            >
+              <Ionicons name="list" size={16} color={Palette.textSecondary} />
+              <Text style={styles.utilityText}>Up Next ({queue.length})</Text>
+            </Pressable>
           </View>
-        </View>
+        </SafeAreaView>
 
-        <View style={styles.scrubberSection}>
-          <Slider
-            style={styles.slider}
-            minimumValue={0}
-            maximumValue={effectiveDuration}
-            value={sliderVal}
-            minimumTrackTintColor={Palette.text}
-            maximumTrackTintColor="rgba(255,255,255,0.22)"
-            thumbTintColor={Palette.text}
-            onValueChange={(val) => setSeekingValue(val)}
-            onSlidingComplete={(val) => {
-              setSeekingValue(null);
-              void audioEngine.seekTo(val);
-            }}
-          />
-          <View style={styles.timeRow}>
-            <Text style={styles.timeText}>{formatDuration(sliderVal)}</Text>
-            <Text style={styles.timeText}>{formatDuration(durationSeconds)}</Text>
-          </View>
-        </View>
-
-        <View style={styles.transportRow}>
-          <Pressable
-            accessibilityLabel="Shuffle without repeats"
-            accessibilityRole="switch"
-            aria-checked={shuffle}
-            onPress={() => audioEngine.toggleShuffle()}
-            style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
-          >
-            <Ionicons
-              name="shuffle"
-              size={24}
-              color={shuffle ? Palette.primary : Palette.textSecondary}
-            />
-            {shuffle ? <View style={styles.activeDot} /> : null}
-          </Pressable>
-
-          <Pressable
-            accessibilityLabel="Previous track"
-            onPress={() => audioEngine.previous()}
-            style={({ pressed }) => [styles.skipBtn, pressed && styles.pressed]}
-          >
-            <Ionicons name="play-skip-back" size={30} color={Palette.text} />
-          </Pressable>
-
-          <Pressable
-            accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
-            onPress={() => audioEngine.togglePlayPause()}
-            style={({ pressed }) => [styles.playCircle, pressed && styles.playCirclePressed]}
-          >
-            {isBuffering ? (
-              <ActivityIndicator size="small" color={Palette.bg} />
-            ) : (
-              <Ionicons
-                name={isPlaying ? 'pause' : 'play'}
-                size={34}
-                color={Palette.bg}
-                style={!isPlaying ? { marginLeft: 3 } : undefined}
-              />
-            )}
-          </Pressable>
-
-          <Pressable
-            accessibilityLabel="Next track"
-            onPress={() => audioEngine.next()}
-            style={({ pressed }) => [styles.skipBtn, pressed && styles.pressed]}
-          >
-            <Ionicons name="play-skip-forward" size={30} color={Palette.text} />
-          </Pressable>
-
-          <Pressable
-            accessibilityLabel="Repeat mode"
-            onPress={() => audioEngine.cycleRepeatMode()}
-            style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
-          >
-            <Ionicons
-              name="repeat"
-              size={24}
-              color={repeatMode !== 'none' ? Palette.primary : Palette.textSecondary}
-            />
-            {repeatMode === 'one' ? (
-              <Text style={styles.repeatOneTag}>1</Text>
-            ) : repeatMode === 'all' ? (
-              <View style={styles.activeDot} />
-            ) : null}
-          </Pressable>
-        </View>
-
-        <View style={styles.bottomActions}>
-          <Pressable
-            onPress={nextSpeed}
-            style={({ pressed }) => [styles.utilityPill, pressed && styles.pressed]}
-          >
-            <Ionicons name="speedometer-outline" size={16} color={Palette.textSecondary} />
-            <Text style={styles.utilityText}>{playbackRate}x</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setQueueVisible(true)}
-            style={({ pressed }) => [styles.utilityPill, pressed && styles.pressed]}
-          >
-            <Ionicons name="list" size={16} color={Palette.textSecondary} />
-            <Text style={styles.utilityText}>Up Next ({queue.length})</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
-
-      <QueueSheet visible={queueVisible} onClose={() => setQueueVisible(false)} />
-      <TrackOptionsSheet
-        track={options?.track ?? null}
-        visible={!!options}
-        playlistOnly={options?.playlistOnly}
-        onClose={() => setOptions(null)}
-        contextTracks={queue}
-      />
-      </View>
-    </BlurOverlayProvider>
+        <QueueSheet visible={queueVisible} onClose={() => setQueueVisible(false)} />
+        <TrackOptionsSheet
+          track={options?.track ?? null}
+          visible={!!options}
+          playlistOnly={options?.playlistOnly}
+          onClose={() => setOptions(null)}
+          contextTracks={queue}
+        />
+      </BlurOverlayProvider>
+    </Animated.View>
   );
 }
 
@@ -323,6 +354,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 22,
     paddingBottom: 16,
+  },
+  dragArea: {
+    flex: 1,
+    paddingBottom: 16,
+  },
+  handle: {
+    height: 4,
+    width: 40,
+    borderRadius: 2,
+    marginTop: 8,
+    alignSelf: 'center',
+    backgroundColor: Palette.borderStrong,
   },
   topBar: {
     flexDirection: 'row',
@@ -355,6 +398,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   artStage: {
+    flex: 1,
+    minHeight: 0,
     alignItems: 'center',
     justifyContent: 'center',
     marginVertical: 12,
@@ -415,7 +460,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   scrubberSection: {
-    marginTop: 4,
+    marginVertical: 8,
   },
   slider: {
     width: '100%',
@@ -436,7 +481,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 6,
+    paddingVertical: 12,
   },
   secondaryBtn: {
     width: 44,

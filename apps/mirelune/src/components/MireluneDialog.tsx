@@ -35,7 +35,7 @@ interface MireluneDialogProps {
 }
 
 /**
- * Shared Mirelune dark modal dialog matching AdminAuthColors for auth,
+ * Shared Mirelune dark modal dialog for auth,
  * sync, and account confirmation flows.
  */
 export function MireluneDialog({

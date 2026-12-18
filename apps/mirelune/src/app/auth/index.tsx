@@ -11,7 +11,7 @@ import {
 } from '@/components/AuthFormControls';
 import { AuthShell } from '@/components/AuthShell';
 import { UserBlobatar } from '@/components/UserBlobatar';
-import { AdminAuthColors } from '@/constants/theme';
+import { Palette } from '@/constants/theme';
 import { completeAuthNavigation } from '@/services/auth-navigation';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -21,17 +21,9 @@ export default function AuthLandingScreen() {
   const hasNavigatedRef = useRef(false);
   const guestSeed = useAuthStore((s) => s.guestSeed);
   const user = useAuthStore((s) => s.user);
-  const adminUrl = useAuthStore((s) => s.adminUrl);
-  const discoverAdminServer = useAuthStore((s) => s.discoverAdminServer);
   const signInWithGoogle = useAuthStore((s) => s.signInWithGoogle);
   const [googleLoading, setGoogleLoading] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
-
-  useEffect(() => {
-    if (!adminUrl) {
-      void discoverAdminServer();
-    }
-  }, [adminUrl, discoverAdminServer]);
 
   useEffect(() => {
     if (!user) {
@@ -45,6 +37,7 @@ export default function AuthLandingScreen() {
   }, [isFocused, router, user]);
 
   async function handleGoogleSignIn() {
+    if (googleLoading) return;
     setErrorMsg(null);
     setGoogleLoading(true);
     try {
@@ -54,6 +47,8 @@ export default function AuthLandingScreen() {
         return;
       }
       completeAuthNavigation(router, hasNavigatedRef);
+    } catch {
+      setErrorMsg('Couldn’t sign in with Google. Please try again.');
     } finally {
       setGoogleLoading(false);
     }
@@ -61,15 +56,15 @@ export default function AuthLandingScreen() {
 
   return (
     <AuthShell
-      title="Mirelune Account"
-      subtitle="Optional sign-in using your Mirelune server. Offline and server music continue working without an account."
+      title="Mirelune account"
+      subtitle="Sign in to sync your music library. You can keep listening without an account."
     >
       <View style={styles.heroBox}>
         <UserBlobatar seed={guestSeed} size={74} animate title="Preview avatar" />
         <View style={styles.heroTextWrap}>
-          <Text style={styles.heroTitle}>Your Blobatar Identity</Text>
+          <Text style={styles.heroTitle}>Your avatar</Text>
           <Text style={styles.heroDesc}>
-            Sign in with an existing account or register a new listener profile. Your username generates your matching Blobatar.
+            Your username gives you a unique avatar across devices.
           </Text>
         </View>
       </View>
@@ -80,40 +75,25 @@ export default function AuthLandingScreen() {
 
       <View style={styles.actions}>
         <AuthButton
-          title="Login"
+          title="Sign in"
           variant="primary"
           disabled={googleLoading}
           onPress={() => router.push('/auth/login')}
-          icon={
-            <Ionicons
-              name="log-in-outline"
-              size={17}
-              color={AdminAuthColors.primaryForeground}
-            />
-          }
+          icon={<Ionicons name="log-in-outline" size={17} color={Palette.bg} />}
         />
 
         <AuthButton
-          title="Create Account"
+          title="Create account"
           variant="secondary"
           disabled={googleLoading}
           onPress={() => router.push('/auth/register')}
-          icon={
-            <Ionicons
-              name="person-add-outline"
-              size={16}
-              color={AdminAuthColors.foreground}
-            />
-          }
+          icon={<Ionicons name="person-add-outline" size={16} color={Palette.text} />}
         />
       </View>
 
       <AuthSeparator label="OR" />
 
-      <GoogleAuthButton
-        loading={googleLoading}
-        onPress={() => void handleGoogleSignIn()}
-      />
+      <GoogleAuthButton loading={googleLoading} onPress={() => void handleGoogleSignIn()} />
     </AuthShell>
   );
 }
@@ -123,10 +103,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    backgroundColor: AdminAuthColors.cardInner,
+    backgroundColor: Palette.glassInput,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: AdminAuthColors.border,
+    borderColor: Palette.border,
     padding: 14,
   },
   heroTextWrap: {
@@ -134,12 +114,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   heroTitle: {
-    color: AdminAuthColors.foreground,
+    color: Palette.text,
     fontSize: 14.5,
     fontWeight: '700',
   },
   heroDesc: {
-    color: AdminAuthColors.mutedForeground,
+    color: Palette.textSecondary,
     fontSize: 12,
     lineHeight: 17,
   },

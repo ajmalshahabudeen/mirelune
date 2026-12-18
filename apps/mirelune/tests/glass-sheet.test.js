@@ -14,6 +14,7 @@ const { prepareRelations } = await import(
 const ghScrollViews = [];
 const panGestures = [];
 const animatedViews = [];
+const navigation = [];
 let nextHandlerTag = 100;
 
 function makeSharedValue(initial) {
@@ -92,11 +93,22 @@ mock.module('react-native-reanimated', () => ({
   },
   useAnimatedStyle: (updater) => updater,
   useReducedMotion: () => false,
+  cancelAnimation: () => {},
+  withSpring: (toValue, _config, callback) => {
+    callback?.(true);
+    return toValue;
+  },
   withTiming: (toValue, _config, callback) => {
     callback?.(true);
     return toValue;
   },
 }));
+
+mock.module('expo-router', () => ({
+  useNavigation: () => ({ isFocused: () => true }),
+  useRouter: () => ({ canGoBack: () => true, back: () => navigation.push('back') }),
+}));
+mock.module('../src/services/haptics', () => ({ triggerHaptic: () => {} }));
 
 mock.module('react-native-worklets', () => ({
   scheduleOnRN: (fn, ...args) => fn(...args),
@@ -145,22 +157,53 @@ mock.module('react-native-gesture-handler', () => ({
 const { GlassSheet, SheetFlatList, SheetScrollView } = await import(
   '../src/components/GlassSheet.tsx'
 );
+const { usePlayerDismiss } = await import('../src/hooks/use-player-dismiss.ts');
 
 beforeEach(() => {
   ghScrollViews.length = 0;
   panGestures.length = 0;
   animatedViews.length = 0;
+  navigation.length = 0;
   nextHandlerTag = 100;
 });
 
-test('Worklets Babel transform never captures panGesture or context objects in GlassSheet or MiniPlayer closures', () => {
+test('player rejects accidental pulls, reversed and cancelled swipes, and closes only once', () => {
+  let handler;
+  function Player({ enabled }) {
+    handler = usePlayerDismiss(enabled);
+    return null;
+  }
+  renderToStaticMarkup(React.createElement(Player, { enabled: false }));
+  expect(handler.gesture.config.enabled).toBe(false);
+  for (const [distance, velocity] of [[50, 1000], [220, 0]]) {
+    renderToStaticMarkup(React.createElement(Player, { enabled: true }));
+    const pan = handler.gesture.config;
+    const drag = (translationY, velocityY, canceled = false) => {
+      pan.onActivate();
+      pan.onUpdate({ translationY });
+      expect(handler.style().transform[0].translateY).toBe(translationY);
+      pan.onDeactivate({ velocityY, canceled });
+    };
+    drag(80, 20);
+    drag(320, -400);
+    drag(280, 1100, true);
+    expect(handler.style().transform[0].translateY).toBe(0);
+    expect(navigation).toEqual([]);
+    drag(distance, velocity);
+    handler.close();
+    expect(navigation).toEqual(['back']);
+    navigation.length = 0;
+  }
+});
+
+test('Worklets Babel transform never captures gesture or context objects in player or sheet closures', () => {
   const babel = require('@babel/core');
   const preset = require.resolve('babel-preset-expo', {
     paths: [appRoot, path.dirname(require.resolve('expo/package.json', { paths: [appRoot] }))],
   });
   const workletsPlugin = require.resolve('react-native-worklets/plugin', { paths: [appRoot] });
 
-  for (const relPath of ['src/components/GlassSheet.tsx', 'src/components/MiniPlayer.tsx']) {
+  for (const relPath of ['src/components/GlassSheet.tsx', 'src/components/MiniPlayer.tsx', 'src/hooks/use-player-dismiss.ts']) {
     const filePath = path.resolve(appRoot, relPath);
     const transformed = babel.transformFileSync(filePath, {
       presets: [preset],
@@ -175,13 +218,14 @@ test('Worklets Babel transform never captures panGesture or context objects in G
 
     for (const closureVars of closures) {
       expect(closureVars).not.toMatch(/\bpanGesture\b/);
+      expect(closureVars).not.toMatch(/\b(router|navigation)\b/);
       expect(closureVars).not.toMatch(/\bdragCtx\b/);
       expect(closureVars).not.toMatch(/\bscrollCtx\b/);
       expect(closureVars).not.toMatch(/\breportScrollOffset\b/);
       expect(closureVars).not.toMatch(/\bclearScrollOffset\b/);
     }
   }
-});
+}, 20000);
 
 test('GlassSheet coordinates nested SheetScrollViews and SheetFlatList without freezing panGesture relations', () => {
   let closeCount = 0;

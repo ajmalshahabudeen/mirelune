@@ -51,6 +51,17 @@ interface MiniPlayerProps {
   blurTarget?: RefObject<ComponentRef<typeof View> | null> | null;
 }
 
+function MiniProgress() {
+  const position = usePlayerStore((s) => s.positionSeconds);
+  const duration = usePlayerStore((s) => s.durationSeconds);
+  const progress = duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
+  return (
+    <View style={styles.progressTrack}>
+      <View style={[styles.progressFill, { width: `${progress}%` }]} />
+    </View>
+  );
+}
+
 export function MiniPlayer({ blurTarget }: MiniPlayerProps) {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
@@ -58,8 +69,6 @@ export function MiniPlayer({ blurTarget }: MiniPlayerProps) {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
   const playbackError = usePlayerStore((s) => s.error);
-  const positionSeconds = usePlayerStore((s) => s.positionSeconds);
-  const durationSeconds = usePlayerStore((s) => s.durationSeconds);
   const [playlistTrack, setPlaylistTrack] = useState<Track | null>(null);
 
   const translateY = useSharedValue(0);
@@ -311,9 +320,6 @@ export function MiniPlayer({ blurTarget }: MiniPlayerProps) {
     return null;
   }
 
-  const progressPct =
-    durationSeconds > 0 ? Math.min(100, Math.max(0, (positionSeconds / durationSeconds) * 100)) : 0;
-
   return (
     <>
       <Animated.View entering={miniPlayerEntrance}>
@@ -339,9 +345,7 @@ export function MiniPlayer({ blurTarget }: MiniPlayerProps) {
               }}
               style={({ pressed }) => [styles.pressable, pressed && styles.pressed]}
             >
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
-              </View>
+              <MiniProgress />
 
               <View style={styles.content}>
                 <ArtworkTile
@@ -383,7 +387,9 @@ export function MiniPlayer({ blurTarget }: MiniPlayerProps) {
                     <Ionicons name="add-circle-outline" size={22} color={Palette.text} />
                   </Pressable>
                   <Pressable
-                    accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
+                    accessibilityRole="button"
+                    accessibilityState={{ busy: isBuffering }}
+                    accessibilityLabel={playbackError ? 'Retry playback' : isPlaying ? 'Pause' : 'Play'}
                     onPress={(e) => {
                       e.stopPropagation();
                       if (suppressPressRef.current) return;

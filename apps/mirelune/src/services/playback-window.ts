@@ -7,7 +7,7 @@ const PREVIOUS = 4;
 const LOOKAHEAD = 12;
 
 export class PlaybackWindow {
-  readonly start: number;
+  start: number;
   count: number;
 
   constructor(queue: Track[], index: number, repeat: RepeatMode) {
@@ -33,6 +33,21 @@ export class PlaybackWindow {
 
   initialTracks(queue: Track[]) {
     return Array.from({ length: this.count }, (_, slot) => queue[this.queueIndex(slot, queue)]);
+  }
+
+  // Android and web can drop played entries without restarting the current song.
+  // On iOS removing earlier items rebuilds AVQueuePlayer, losing the playhead.
+  trimHistory(queue: Track[], index: number, removeFirst: () => void) {
+    if (this.count <= INITIAL_SIZE) return;
+    // Trim in batches. Removing exactly one item after every Next would
+    // give consecutive tracks identical (currentIndex, trackCount) snapshots.
+    let slot = this.nativeIndex(index, queue);
+    while (slot > PREVIOUS) {
+      removeFirst();
+      this.start = this.queueIndex(1, queue);
+      this.count--;
+      slot--;
+    }
   }
 
   // Going back or starting a new shuffle pass can leave the entire loaded

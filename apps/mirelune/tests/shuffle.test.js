@@ -131,6 +131,7 @@ mock.module('expo-audio', () => ({
       },
       remove(index) {
         sources.splice(index, 1);
+        if (index < this.currentIndex) this.currentIndex--;
       },
     };
     return native;
@@ -502,6 +503,7 @@ test('rapid next presses across buffering server and mixed tracks reuse a single
   expect(destroyCount).toBe(0);
   expect(releaseCount).toBe(0);
   expect(native).toBe(initialNative);
+  expect(cleanupEvents).not.toContain('clear');
   expect(native.sources.length).toBeLessThanOrEqual(20);
   expect(state().currentIndex).toBe(25);
   expect(state().currentTrack).toEqual(mixed[25]);
@@ -515,6 +517,141 @@ test('rapid next presses across buffering server and mixed tracks reuse a single
   expect(createCount).toBe(2);
   expect(state().currentIndex).toBe(26);
   expect(state().error).toBeNull();
+});
+
+test('Next updates the loader immediately, even with delayed Android events and errors', async () => {
+  platformOs = 'android';
+  inExpoGo = false;
+  await engine.playInOrder(songs);
+  native.tick(45);
+  const pending = [];
+  const notify = native.emitTrackChanged;
+  native.emitTrackChanged = (...args) => pending.push(() => notify(...args));
+  engine.next();
+  engine.next();
+  expect(state().currentIndex).toBe(2);
+  expect(state().isBuffering).toBe(true);
+  expect(state().isLoaded).toBe(false);
+  expect(state().positionSeconds).toBe(0);
+  native.emitStatus({ currentIndex: 1, trackCount: songs.length, error: { code: 2001 } });
+  native.tick(1);
+  pending.forEach((event) => event());
+  expect(state().currentIndex).toBe(2);
+  expect(state().isBuffering).toBe(false);
+  expect(state().positionSeconds).toBe(1);
+  expect(state().error).toBeNull();
+  engine.togglePlayPause();
+  engine.next();
+  expect(state().isPlaying).toBe(false);
+  expect(state().isBuffering).toBe(false);
+  engine.togglePlayPause();
+  expect(state().isBuffering).toBe(true);
+  expect(lockScreenActiveCalls).toBe(1);
+});
+
+test('a stuck local file times out, but cancelled loads cannot interrupt the next song', async () => {
+  visibleDeviceIds = new Set(ids(large));
+  const schedule = globalThis.setTimeout;
+  const timers = [];
+  try {
+    globalThis.setTimeout = (fn, ms, ...args) => {
+      if (ms !== 15000) return schedule(fn, ms, ...args);
+      timers.push(fn);
+      return timers.length;
+    };
+    await engine.playInOrder(large);
+    engine.next();
+    native.emitStatus({
+      currentIndex: 1, trackCount: native.sources.length, currentTime: 0,
+      playing: false, isBuffering: false, isLoaded: false,
+    });
+    timers[0]();
+    expect(state().isBuffering).toBe(true);
+    engine.togglePlayPause();
+    timers[1]();
+    expect(state().error).toBeNull();
+    engine.togglePlayPause();
+    timers[2]();
+    expect(state().error).toContain('timed out');
+    expect(state().isBuffering).toBe(false);
+    engine.next();
+    native.tick(2);
+    expect(state().currentTrack).toEqual(large[2]);
+    expect(state().error).toBeNull();
+  } finally {
+    globalThis.setTimeout = schedule;
+  }
+});
+
+test('a throwing native status read or skip preserves the queue for retry', async () => {
+  await engine.playInOrder(songs);
+  Object.defineProperty(native, 'currentIndex', {
+    get() { throw new Error('Player released'); },
+  });
+  native.emitTrackChanged(0, 1);
+  expect(state().error).toContain('retry');
+  engine.togglePlayPause();
+  native.next = () => { throw new Error('Native skip failed'); };
+  engine.next();
+  expect(state().queue).toEqual(songs);
+  expect(state().isBuffering).toBe(false);
+  expect(state().error).toContain('retry');
+  engine.next();
+  expect(state().currentIndex).toBe(1);
+  expect(state().error).toBeNull();
+});
+
+test('web preloads that missed loadeddata clear the loader when audio advances', async () => {
+  await engine.playInOrder(songs);
+  engine.next();
+  const status = {
+    currentIndex: 1, trackCount: songs.length, currentTime: 0, duration: 120,
+    playing: true, isLoaded: false, isBuffering: true,
+  };
+  native.emitStatus(status);
+  expect(state().isBuffering).toBe(true);
+  native.emitStatus({ ...status, currentTime: 1 });
+  expect(state().isLoaded).toBe(true);
+  expect(state().isBuffering).toBe(false);
+  native.emitStatus({ ...status, currentTime: 2 });
+  expect(state().positionSeconds).toBe(2);
+  expect(state().isBuffering).toBe(false);
+  native.emitStatus({ ...status, currentTime: 120, playing: false, didJustFinish: true });
+  expect(state().isPlaying).toBe(false);
+  expect(state().isBuffering).toBe(false);
+});
+
+test('long Android queues stay bounded and stale errors cannot follow a sliding window', async () => {
+  platformOs = 'android';
+  visibleDeviceIds = new Set(ids(large));
+  await engine.playInOrder(large);
+  for (let i = 1; i < large.length; i++) {
+    const stale = { currentIndex: native.currentIndex, trackCount: native.sources.length };
+    engine.next();
+    native.emitStatus({ ...stale, error: { code: 2001 } });
+    expect(state().error).toBeNull();
+    expect(native.sources.length).toBeLessThanOrEqual(20);
+    expect(native.sources[native.currentIndex].uri).toBe(large[i].uri);
+  }
+  expect(createCount).toBe(1);
+  expect(cleanupEvents).toEqual([]);
+});
+
+test('changing queues publishes the song and its loader without leaking the previous duration', async () => {
+  await engine.playInOrder(songs);
+  native.tick(42);
+  const updates = [];
+  const unsubscribe = usePlayerStore.subscribe((next) => updates.push(next));
+  try {
+    await engine.playInOrder([stream]);
+    expect(updates).toHaveLength(1);
+    expect(updates[0]).toMatchObject({
+      currentTrack: stream, positionSeconds: 0, durationSeconds: 0,
+      isBuffering: true, isLoaded: false, error: null,
+    });
+  } finally {
+    unsubscribe();
+  }
 });
 
 test('rapid next presses keep lock screen binding singular and extend beyond the initial window', async () => {

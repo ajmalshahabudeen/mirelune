@@ -38,13 +38,13 @@ Hold a song or open its three-dot menu and tap **Select songs**. Tap rows to cha
 
 Use **Delete** in the song menu or selection bar to review the files. Device files use the phone’s storage permissions. Deleting an offline copy leaves its server original available. Deleting a server file affects all listeners and needs a single-use code from **Admin → Music Library → Phone deletion code**. Enter each digit from 1 through 6 once in the order shown. The code expires after five minutes or three incorrect attempts and covers up to 1,000 server songs. In a mixed selection, server deletion runs first. Canceling a later device permission prompt leaves any completed server deletions in place.
 
-Install a new native build for deletion of saved downloads. If a stream fails or stalls, tap Play to retry or select another song. Mirelune keeps the queue and starts a fresh player. **Settings → Stream timeout** defaults to 20 seconds. The native playlist handles buffering without downloading extra copies of upcoming songs.
+Install a new native build for deletion of saved downloads. If a local song or stream fails or stalls, tap Play to retry or select another song. Mirelune keeps the queue and starts a fresh player. **Settings → Stream timeout** defaults to 20 seconds. The native playlist handles buffering without downloading extra copies of upcoming songs.
 
 ## Device folders and playback
 
 Settings → Device Folders lists each directory discovered by the device scanner. New folders start enabled. Turning a folder off hides its songs in all listening views and removes them from the active queue. Turning it back on restores the songs to the library, liked songs and saved playlists. Files without a usable directory appear under Other device audio.
 
-The scanner converts SDK 58 device durations from milliseconds to seconds. The library upgrades previously cached device durations once. The player starts with at most 20 native sources and loads more as playback advances. Up Next still displays the complete queue.
+The scanner converts SDK 58 device durations from milliseconds to seconds. The library upgrades previously cached device durations once. The player starts with at most 20 native sources and loads more as playback advances. Up Next still displays the complete queue. Drag down on the header, artwork, or song details to minimize the player and keep listening. Drag down on the mini-player to stop playback and clear the queue.
 
 Server folders are managed separately in **Admin → Settings → Folders**. The mobile app refreshes visibility when the server sends an update or reconnects. It hides disabled server songs from cached likes, search, playlists and the playback queue while retaining their saved memberships.
 
@@ -73,7 +73,7 @@ Test startup using a fresh **release APK**. Cold-start offline, then launch with
 
 Listening, local scans, playlists, and server streaming work without signing in. An optional **Login** card appears only at the top of **Settings**, showing a random animated [Blobatar](https://blobatar.dev/) (`@blobatar/react-native`) while signed out and displaying the authenticated user's username, email, and deterministic username-matched Blobatar after sign-in.
 
-Tapping **Login** opens a separate auth entry screen with **Login** and **Create Account** buttons leading to dedicated React Hook Form + Reanimated screens styled with the Admin dark OKLCH palette:
+Tapping **Login** opens the account screen. **Sign in** and **Create account** use the same black AMOLED theme as Settings. Tap the server status to edit the server address.
 - **Sign In**: username or email + password (including 2FA when enabled on an admin account) and Google OAuth via `@better-auth/expo` (`expo-secure-store` + `expo-web-browser`).
 - **Register**: full name, username (with live Blobatar preview), email, password, confirm password, and Google OAuth. Mobile registrations create standard active listener accounts (`role: "user"`, `banned: false`) that are blocked from signing into the Admin Web dashboard, while admins and standard users alike can sign into the mobile app.
 

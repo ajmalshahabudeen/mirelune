@@ -125,7 +125,7 @@ export default function SearchScreen() {
         track.title.toLowerCase().includes(clean) ||
         track.artist.toLowerCase().includes(clean) ||
         track.album.toLowerCase().includes(clean) ||
-        track.extension.toLowerCase().includes(clean) ||
+        track.extension?.toLowerCase().includes(clean) ||
         (track.fileName?.toLowerCase().includes(clean) ?? false)
       );
     });

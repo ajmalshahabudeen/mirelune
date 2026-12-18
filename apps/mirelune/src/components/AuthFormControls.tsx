@@ -1,11 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import {
-  Controller,
-  type Control,
-  type FieldValues,
-  type Path,
-} from 'react-hook-form';
+import { Controller, type Control, type FieldValues, type Path } from 'react-hook-form';
 import {
   ActivityIndicator,
   Pressable,
@@ -16,7 +11,7 @@ import {
   type TextInputProps,
 } from 'react-native';
 
-import { AdminAuthColors } from '@/constants/theme';
+import { Palette, Spacing } from '@/constants/theme';
 
 export function AuthAlert({
   variant = 'info',
@@ -32,13 +27,11 @@ export function AuthAlert({
 
   return (
     <View
+      accessibilityRole={isError ? 'alert' : undefined}
+      accessibilityLiveRegion="polite"
       style={[
         styles.alertBox,
-        isError
-          ? styles.alertDestructive
-          : isWarning
-            ? styles.alertWarning
-            : styles.alertInfo,
+        isError ? styles.alertDestructive : isWarning ? styles.alertWarning : styles.alertInfo,
       ]}
     >
       <Ionicons
@@ -50,21 +43,14 @@ export function AuthAlert({
               : 'information-circle-outline'
         }
         size={18}
-        color={
-          isError ? AdminAuthColors.destructive : AdminAuthColors.primaryBright
-        }
+        color={isError ? Palette.danger : Palette.primary}
         style={styles.alertIcon}
       />
       <View style={styles.alertTextWrap}>
-        <Text
-          style={[
-            styles.alertTitle,
-            isError && { color: AdminAuthColors.destructive },
-          ]}
-        >
-          {title}
+        <Text style={[styles.alertTitle, isError && { color: Palette.danger }]}>{title}</Text>
+        <Text selectable style={styles.alertDesc}>
+          {message}
         </Text>
-        <Text style={styles.alertDesc}>{message}</Text>
       </View>
     </View>
   );
@@ -108,10 +94,7 @@ export function AuthFormField<T extends FieldValues>({
     <Controller
       control={control}
       name={name}
-      render={({
-        field: { onChange, onBlur, value },
-        fieldState: { error },
-      }) => (
+      render={({ field: { onChange, onBlur, value, ref }, fieldState: { error } }) => (
         <View style={styles.field}>
           <View style={styles.labelRow}>
             <View style={styles.labelLeft}>
@@ -129,6 +112,10 @@ export function AuthFormField<T extends FieldValues>({
             ]}
           >
             <TextInput
+              ref={ref}
+              accessibilityLabel={label}
+              selectionColor={Palette.primary}
+              submitBehavior={returnKeyType === 'next' ? 'submit' : 'blurAndSubmit'}
               value={typeof value === 'string' ? value : ''}
               onChangeText={onChange}
               onFocus={() => setFocused(true)}
@@ -137,7 +124,7 @@ export function AuthFormField<T extends FieldValues>({
                 onBlur();
               }}
               placeholder={placeholder}
-              placeholderTextColor={AdminAuthColors.mutedForeground}
+              placeholderTextColor={Palette.textSecondary}
               secureTextEntry={secureTextEntry ? hidden : false}
               keyboardType={keyboardType}
               autoCapitalize={autoCapitalize}
@@ -151,21 +138,24 @@ export function AuthFormField<T extends FieldValues>({
             {secureTextEntry ? (
               <Pressable
                 accessibilityLabel={hidden ? `Show ${label}` : `Hide ${label}`}
+                accessibilityRole="button"
                 hitSlop={8}
                 onPress={() => setHidden((prev) => !prev)}
-                style={styles.eyeBtn}
+                style={({ pressed }) => [styles.eyeBtn, pressed && styles.buttonPressed]}
               >
                 <Ionicons
                   name={hidden ? 'eye-outline' : 'eye-off-outline'}
                   size={18}
-                  color={AdminAuthColors.mutedForeground}
+                  color={Palette.textSecondary}
                 />
               </Pressable>
             ) : null}
           </View>
 
           {error?.message ? (
-            <Text style={styles.errorMsg}>{error.message}</Text>
+            <Text accessibilityRole="alert" style={styles.errorMsg}>
+              {error.message}
+            </Text>
           ) : null}
         </View>
       )}
@@ -192,6 +182,9 @@ export function AuthButton({
 
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ busy: loading, disabled: isDisabled }}
       disabled={isDisabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -206,23 +199,14 @@ export function AuthButton({
       ]}
     >
       {loading ? (
-        <ActivityIndicator
-          size="small"
-          color={
-            variant === 'primary'
-              ? AdminAuthColors.primaryForeground
-              : AdminAuthColors.foreground
-          }
-        />
+        <ActivityIndicator size="small" color={variant === 'primary' ? Palette.bg : Palette.text} />
       ) : (
         icon
       )}
       <Text
         style={[
           styles.buttonText,
-          variant === 'primary'
-            ? styles.buttonTextPrimary
-            : styles.buttonTextOutline,
+          variant === 'primary' ? styles.buttonTextPrimary : styles.buttonTextOutline,
         ]}
       >
         {title}
@@ -242,18 +226,12 @@ export function GoogleAuthButton({
 }) {
   return (
     <AuthButton
-      title={loading ? 'Connecting with Google...' : 'Continue with Google'}
+      title={loading ? 'Connecting…' : 'Continue with Google'}
       variant="outline"
       onPress={onPress}
       loading={loading}
       disabled={disabled}
-      icon={
-        <Ionicons
-          name="logo-google"
-          size={16}
-          color={AdminAuthColors.foreground}
-        />
-      }
+      icon={<Ionicons name="logo-google" size={18} color={Palette.text} />}
     />
   );
 }
@@ -268,7 +246,35 @@ export function AuthSeparator({ label }: { label?: string }) {
   );
 }
 
+export function AuthSwitchLink({
+  prompt,
+  action,
+  onPress,
+  disabled,
+}: {
+  prompt: string;
+  action: string;
+  onPress: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="link"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.switchLink, pressed && styles.buttonPressed]}
+    >
+      <Text style={styles.switchPrompt}>
+        {prompt} <Text style={styles.switchAction}>{action}</Text>
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  switchLink: { minHeight: 48, justifyContent: 'center', alignSelf: 'center' },
+  switchPrompt: { textAlign: 'center', color: Palette.textSecondary, fontSize: 14 },
+  switchAction: { color: Palette.primary, fontWeight: '700' },
   alertBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -279,16 +285,16 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   alertInfo: {
-    backgroundColor: AdminAuthColors.primarySoft,
-    borderColor: AdminAuthColors.primaryBorder,
+    backgroundColor: Palette.primarySoft,
+    borderColor: Palette.primaryBorder,
   },
   alertWarning: {
-    backgroundColor: AdminAuthColors.cardInner,
-    borderColor: AdminAuthColors.primaryBorder,
+    backgroundColor: Palette.glassInput,
+    borderColor: Palette.primaryBorder,
   },
   alertDestructive: {
-    backgroundColor: AdminAuthColors.destructiveBg,
-    borderColor: AdminAuthColors.destructiveBorder,
+    backgroundColor: Palette.dangerSoft,
+    borderColor: Palette.danger,
   },
   alertIcon: {
     marginTop: 1,
@@ -298,17 +304,17 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   alertTitle: {
-    color: AdminAuthColors.foreground,
+    color: Palette.text,
     fontSize: 13,
     fontWeight: '700',
   },
   alertDesc: {
-    color: AdminAuthColors.mutedForeground,
+    color: Palette.textSecondary,
     fontSize: 12.5,
     lineHeight: 17.5,
   },
   field: {
-    gap: 6,
+    gap: Spacing.two,
   },
   labelRow: {
     flexDirection: 'row',
@@ -323,48 +329,53 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   fieldLabel: {
-    color: AdminAuthColors.foreground,
-    fontSize: 13,
-    fontWeight: '600',
+    color: Palette.text,
+    fontSize: 14,
+    fontWeight: '700',
   },
   fieldHint: {
-    color: AdminAuthColors.mutedForeground,
+    color: Palette.textSecondary,
     fontSize: 11.5,
   },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: AdminAuthColors.cardInner,
+    backgroundColor: Palette.glassInput,
     borderWidth: 1,
-    borderColor: AdminAuthColors.inputBorder,
-    borderRadius: 11,
-    minHeight: 46,
-    paddingHorizontal: 12,
+    borderColor: Palette.borderStrong,
+    borderRadius: 14,
+    borderCurve: 'continuous',
+    minHeight: 52,
+    paddingHorizontal: Spacing.three,
   },
   inputWrapFocused: {
-    borderColor: AdminAuthColors.inputFocusBorder,
+    borderColor: Palette.primary,
   },
   inputWrapError: {
-    borderColor: AdminAuthColors.destructive,
+    borderColor: Palette.danger,
   },
   textInput: {
     flex: 1,
-    color: AdminAuthColors.foreground,
-    fontSize: 14,
-    paddingVertical: 10,
+    color: Palette.text,
+    outlineWidth: 0,
+    minWidth: 0,
+    fontSize: 16,
+    minHeight: 50,
+    paddingVertical: 12,
   },
   eyeBtn: {
-    paddingLeft: 8,
-    paddingVertical: 6,
+    paddingLeft: 12,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   errorMsg: {
-    color: AdminAuthColors.destructive,
+    color: Palette.danger,
     fontSize: 12,
     fontWeight: '500',
   },
   buttonBase: {
-    minHeight: 46,
-    borderRadius: 11,
+    minHeight: 52,
+    borderRadius: 999,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -373,31 +384,33 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   buttonPrimary: {
-    backgroundColor: AdminAuthColors.primary,
+    backgroundColor: Palette.primary,
   },
   buttonSecondary: {
-    backgroundColor: AdminAuthColors.secondary,
+    backgroundColor: Palette.glassControl,
   },
   buttonOutline: {
     backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: AdminAuthColors.inputBorder,
+    borderColor: Palette.borderStrong,
   },
   buttonDisabled: {
-    opacity: 0.6,
+    opacity: 0.68,
   },
   buttonPressed: {
     opacity: 0.82,
   },
   buttonText: {
-    fontSize: 14,
-    fontWeight: '700',
+    flexShrink: 1,
+    textAlign: 'center',
+    fontSize: 15,
+    fontWeight: '800',
   },
   buttonTextPrimary: {
-    color: AdminAuthColors.primaryForeground,
+    color: Palette.bg,
   },
   buttonTextOutline: {
-    color: AdminAuthColors.foreground,
+    color: Palette.text,
   },
   separatorRow: {
     flexDirection: 'row',
@@ -407,10 +420,10 @@ const styles = StyleSheet.create({
   separatorLine: {
     flex: 1,
     height: 1,
-    backgroundColor: AdminAuthColors.border,
+    backgroundColor: Palette.border,
   },
   separatorLabel: {
-    color: AdminAuthColors.mutedForeground,
+    color: Palette.textSecondary,
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 1,

@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { AdminAuthColors } from '@/constants/theme';
+import { Palette } from '@/constants/theme';
 
 interface UserBlobatarProps {
   seed: string;
@@ -128,9 +128,9 @@ const styles = StyleSheet.create({
   },
   frameCard: {
     overflow: 'hidden',
-    backgroundColor: AdminAuthColors.cardInner,
+    backgroundColor: Palette.glassInput,
     borderWidth: 1,
-    borderColor: AdminAuthColors.border,
+    borderColor: Palette.border,
   },
   framePlain: {
     overflow: 'visible',
