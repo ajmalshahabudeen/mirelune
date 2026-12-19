@@ -84,6 +84,7 @@
   color: var(--text);
 }
 .docs article p + p,
+.docs article aside + p,
 .docs article details + p {
   margin-top: 18px;
 }

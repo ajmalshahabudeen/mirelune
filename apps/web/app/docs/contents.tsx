@@ -4,7 +4,8 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 
 const sections = [
-  ["requirements", "Requirements"],
+  ["quick-start", "Quick server start guide"],
+  ["requirements", "Manual setup"],
   ["install", "Get the project"],
   ["configure", "Configure the server"],
   ["start", "Start the services"],
@@ -16,7 +17,7 @@ const sections = [
 ] as const
 
 export function Contents() {
-  const [active, setActive] = useState<string>("requirements")
+  const [active, setActive] = useState<string>(sections[0][0])
   useEffect(() => {
     const elements = sections.map(([id]) => document.getElementById(id))
     function highlight() {
@@ -25,7 +26,7 @@ export function Contents() {
           (element) => element && element.getBoundingClientRect().top < 155
         )
         .at(-1)
-      setActive(current?.id ?? "requirements")
+      setActive(current?.id ?? sections[0][0])
     }
     highlight()
     window.addEventListener("scroll", highlight, { passive: true })
@@ -42,7 +43,7 @@ export function Contents() {
           scroll={false}
           aria-current={active === id ? "location" : undefined}
         >
-          <span>0{i + 1}</span>
+          <span>{String(i + 1).padStart(2, "0")}</span>
           {label}
         </Link>
       ))}

@@ -11,11 +11,12 @@ import "./docs.css"
 
 export const metadata = pageMetadata({
   path: "/docs",
-  title: "Mirelune Music Server Setup with Docker and Tailscale",
+  title: "Mirelune Server Setup with Kiri, Docker and Tailscale",
   description:
-    "Set up a self-hosted music server with Docker Compose, connect the Mirelune Android player over Wi-Fi and stream remotely with Tailscale Serve.",
+    "Start a self-hosted music server with the Mirelune Kiri launchers or Docker Compose. Connect Android over Wi-Fi and stream remotely with Tailscale Serve.",
   keywords: [
     "Mirelune server setup",
+    "Mirelune quick start with Kiri",
     "self-hosted music server Docker Compose",
     "stream music from PC to Android",
     "Tailscale Serve music streaming",
@@ -26,6 +27,15 @@ export const metadata = pageMetadata({
 
 const compose =
   "docker compose --env-file apps/admin/.env -f apps/admin/compose.yaml"
+
+const cloneProject = `git clone ${repository}.git
+cd mirelune
+bun install --frozen-lockfile`
+
+const generateSecrets = `node -e "for(let i=0;i<2;i++) console.log(require('node:crypto').randomBytes(32).toString('hex'))"`
+
+const launcherSource =
+  repository + "/blob/master/apps/admin/mirelune-server-start"
 
 export default function Docs() {
   return (
@@ -48,8 +58,11 @@ export default function Docs() {
           </div>
           <h1>Set up your music server</h1>
           <p>
-            Run Mirelune on a computer at home, add your music, and listen on
-            Android. Already streaming over Wi-Fi?{" "}
+            Start with Kiri to scan connected drives, or use the{" "}
+            <Link href="#requirements" scroll={false}>
+              manual Docker Compose setup
+            </Link>{" "}
+            to choose which folders to share. Already streaming over Wi-Fi?{" "}
             <Link href="#tailscale" scroll={false}>
               Skip to Tailscale
             </Link>
@@ -57,8 +70,120 @@ export default function Docs() {
           </p>
         </header>
 
+        <section id="quick-start">
+          <h2>Quick server start guide</h2>
+          <p>
+            Install <a href="https://runkiri.com/">Kiri</a> on the computer that
+            holds your music. Open Kiri and finish setup. Windows requires WSL
+            2. On macOS and Linux, use Bash 4 or newer (
+            <code>bash --version</code>) and <code>curl</code>.
+          </p>
+
+          <h3>1. Clone the repository</h3>
+          <p>
+            Install <a href="https://git-scm.com/downloads">Git</a>,{" "}
+            <a href="https://bun.sh/">Bun 1.3.14</a> and{" "}
+            <a href="https://nodejs.org/en/download">Node.js 22.x</a> (22.13 or
+            later). In a new terminal, check that{" "}
+            <code>kiri engine status --json</code> and{" "}
+            <code>docker compose version</code> work, then clone Mirelune.
+          </p>
+          <CodeBlock>{cloneProject}</CodeBlock>
+
+          <h3>2. Set private credentials</h3>
+          <p>
+            Skip this step if you already configured{" "}
+            <code>apps/admin/.env</code>. For a new server, copy{" "}
+            <code>apps/admin/.env.example</code> to <code>apps/admin/.env</code>{" "}
+            and generate two random values locally.
+          </p>
+          <CodeBlock label="Generate two secrets">{generateSecrets}</CodeBlock>
+          <p>
+            In <code>apps/admin/.env</code>, replace both occurrences of{" "}
+            <code>change_me_postgres_password</code> with the first value. Set{" "}
+            <code>BETTER_AUTH_SECRET</code> to the second value and save the
+            file.
+          </p>
+
+          <h3>3. Run the launcher for your computer</h3>
+          <aside className="notice">
+            <ShieldWarningIcon size={23} />
+            <div>
+              <strong>Check drive access before starting</strong>
+              <p>
+                The launcher switches Docker to the <code>kiri</code> context
+                and gives the API and worker read/write access to detected
+                drives. This can include your system drive or home folder. For a
+                single read-only music folder, use{" "}
+                <Link href="#requirements" scroll={false}>
+                  manual setup
+                </Link>
+                .
+              </p>
+              <p>
+                Keep the server on a trusted network. Anyone who can reach the
+                music API can stream and upload without a login. Avoid public
+                links such as Kiri Share.
+              </p>
+            </div>
+          </aside>
+          <p>
+            Connect your music drives. From the <code>mirelune</code> folder,
+            run the command for your system.
+          </p>
+          <CodeBlock label="Windows · PowerShell">
+            {String.raw`.\apps\admin\mirelune-server-start.bat`}
+          </CodeBlock>
+          <CodeBlock label="macOS / Linux · Bash 4+">
+            bash apps/admin/mirelune-server-start.sh
+          </CodeBlock>
+          <p>
+            The launcher builds the images, starts the services and checks their
+            health. You can review{" "}
+            <a href={launcherSource + ".bat"}>mirelune-server-start.bat</a>, its{" "}
+            <a
+              href={
+                repository +
+                "/blob/master/apps/admin/scripts/mirelune-server-start.ps1"
+              }
+            >
+              PowerShell script
+            </a>{" "}
+            and <a href={launcherSource + ".sh"}>mirelune-server-start.sh</a> on
+            GitHub.
+          </p>
+
+          <h3>4. Open the dashboard and scan your music</h3>
+          <ol>
+            <li>
+              Wait for <strong>Prisma schema synchronized</strong> and{" "}
+              <strong>Server is LIVE on Kiri!</strong> If you see a database
+              warning, check <code>apps/admin/logs/latest.log</code> before
+              registering.
+            </li>
+            <li>
+              Open <a href="http://localhost:38466">http://localhost:38466</a>{" "}
+              on the server. Register the first account to become the
+              administrator, then sign in.
+            </li>
+            <li>
+              In <strong>Scanner &amp; Drives</strong>, select your music drive
+              before choosing <strong>Scan Drives for Music</strong>. Leaving
+              every drive unchecked scans all readable sources.
+            </li>
+          </ol>
+          <p>
+            Continue to{" "}
+            <Link href="#android" scroll={false}>
+              Connect Android
+            </Link>{" "}
+            to play your first track. You can skip the manual installation
+            sections below.
+          </p>
+        </section>
+
         <section id="requirements">
-          <h2>Requirements</h2>
+          <h2>Manual setup with Docker Compose</h2>
           <p>
             For local songs, you only need the{" "}
             <a href={androidRelease}>Android APK</a> and permission to read
@@ -101,9 +226,7 @@ export default function Docs() {
             Open a terminal on the server computer. Run all commands in this
             guide from the repository root after cloning.
           </p>
-          <CodeBlock>{`git clone ${repository}.git
-cd mirelune
-bun install --frozen-lockfile`}</CodeBlock>
+          <CodeBlock>{cloneProject}</CodeBlock>
         </section>
 
         <section id="configure">
@@ -130,7 +253,7 @@ bun install --frozen-lockfile`}</CodeBlock>
             password positions below and the second into{" "}
             <code>BETTER_AUTH_SECRET</code>.
           </p>
-          <CodeBlock>{`node -e "for(let i=0;i<2;i++) console.log(require('node:crypto').randomBytes(32).toString('hex'))"`}</CodeBlock>
+          <CodeBlock>{generateSecrets}</CodeBlock>
           <CodeBlock label="apps/admin/.env · replace the placeholders">{`POSTGRES_USER=db_user
 POSTGRES_PASSWORD=YOUR_DB_PASSWORD
 POSTGRES_DB=mirelune
@@ -444,8 +567,17 @@ NEXT_PUBLIC_WS_URL=wss://stereo.example.ts.net/ws`}</CodeBlock>
         <section id="maintenance">
           <h2>Manage the server</h2>
           <p>
-            To stop the stack without deleting your music, stop its containers.
-            To restart or apply configuration changes, bring them back up.
+            For Kiri, append <code>--status</code>, <code>--logs</code> or{" "}
+            <code>--down</code> to your{" "}
+            <Link href="#quick-start" scroll={false}>
+              launcher command
+            </Link>{" "}
+            to check services, follow logs or stop the server. Run the launcher
+            again without flags to start it with your drives mounted.
+          </p>
+          <p>
+            For manual Docker Compose installations, use these commands to stop
+            the containers or restart them with configuration changes.
           </p>
           <CodeBlock label="Stop">{compose + " stop"}</CodeBlock>
           <CodeBlock label="Start or apply changes">
