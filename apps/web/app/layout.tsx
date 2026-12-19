@@ -4,7 +4,8 @@ import Link from "next/link"
 
 import { Brand, Header } from "@/components/header"
 import { PageScroll } from "@/components/page-scroll"
-import { contribute, repository } from "@/lib/links"
+import { contribute, repository, siteUrl } from "@/lib/links"
+import { homeDescription } from "@/lib/seo"
 import "lenis/dist/lenis.css"
 import "overlayscrollbars/overlayscrollbars.scriptingenabled.css"
 import "./globals.css"
@@ -12,12 +13,13 @@ import "./globals.css"
 const manrope = Manrope({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: {
-    default: "Mirelune — Self-hosted music player for Android",
-    template: "%s · Mirelune",
+  metadataBase: new URL(siteUrl),
+  applicationName: "Mirelune",
+  title: "Mirelune",
+  description: homeDescription,
+  verification: {
+    google: "Cb7wkgRki51B-WMG6kwVpetvAJBeWCMtU41zbmmF830",
   },
-  description:
-    "Play songs from your Android phone and your own music server in one open-source player. Stream over Wi-Fi or Tailscale and save songs offline.",
   icons: { apple: "/apple-touch-icon.png" },
 }
 

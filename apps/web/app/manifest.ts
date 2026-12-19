@@ -1,0 +1,27 @@
+import type { MetadataRoute } from "next"
+
+import { homeDescription } from "@/lib/seo"
+
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: "Mirelune",
+    short_name: "Mirelune",
+    description: homeDescription,
+    start_url: "/",
+    display: "browser",
+    background_color: "#090909",
+    theme_color: "#090909",
+    icons: [
+      {
+        src: "/android-chrome-192x192.png",
+        sizes: "192x192",
+        type: "image/png",
+      },
+      {
+        src: "/android-chrome-512x512.png",
+        sizes: "512x512",
+        type: "image/png",
+      },
+    ],
+  }
+}

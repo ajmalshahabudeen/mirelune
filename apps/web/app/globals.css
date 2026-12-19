@@ -335,6 +335,10 @@ h2 {
   .site-nav a {
     padding: 16px 0;
   }
+  .site-nav a:last-child {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--line);
+  }
   .site-footer nav {
     gap: 5px 17px;
   }

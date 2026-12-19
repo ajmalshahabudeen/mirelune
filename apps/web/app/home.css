@@ -433,6 +433,53 @@ html:has(.viewer[open]) {
 .platforms li a span {
   color: var(--accent);
 }
+.faq {
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  gap: 8%;
+}
+.faq h2 {
+  margin-bottom: 28px;
+}
+.faq details {
+  border-bottom: 1px solid var(--line);
+}
+.faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-block: 23px;
+  cursor: pointer;
+  list-style: none;
+  font-size: clamp(16px, 1.45vw, 20px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq details:first-child summary {
+  padding-top: 0;
+}
+.faq summary svg {
+  color: var(--accent);
+  transition: transform 0.2s;
+}
+.faq summary:hover {
+  color: #ff8965;
+}
+.faq details[open] svg {
+  transform: rotate(45deg);
+}
+.faq p {
+  padding: 0 36px 24px 0;
+  line-height: 1.75;
+}
+.faq details .text-link {
+  margin: -8px 0 24px;
+}
 .server-banner {
   background: linear-gradient(100deg, #381308, #150e0b 65%);
   border-top: 1px solid var(--line);
@@ -492,7 +539,8 @@ html:has(.viewer[open]) {
   .features > div:nth-child(even) {
     padding-right: 0;
   }
-  .platforms {
+  .platforms,
+  .faq {
     grid-template-columns: 1fr;
     gap: 28px;
   }
@@ -594,7 +642,8 @@ html:has(.viewer[open]) {
     margin-bottom: 10px;
     width: 26px;
   }
-  .platforms p {
+  .platforms p,
+  .faq p {
     font-size: 15px;
   }
   .platforms li {

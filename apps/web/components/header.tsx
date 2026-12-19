@@ -72,6 +72,9 @@ export function Header() {
           <Link href="/#apps" scroll={pathname !== "/"}>
             Apps
           </Link>
+          <Link href="/#faq" scroll={pathname !== "/"}>
+            FAQ
+          </Link>
           <Link
             href="/docs"
             aria-current={pathname === "/docs" ? "page" : undefined}

@@ -1,18 +1,28 @@
-import type { Metadata } from "next"
 import Image from "next/image"
 import Link from "next/link"
 import { BookOpenIcon, ShieldWarningIcon } from "@phosphor-icons/react/ssr"
 
-import { androidRelease, repository } from "@/lib/links"
+import { JsonLd } from "@/components/json-ld"
+import { absoluteUrl, androidRelease, repository } from "@/lib/links"
+import { pageMetadata } from "@/lib/seo"
 import { CodeBlock } from "./code-block"
 import { Contents } from "./contents"
 import "./docs.css"
 
-export const metadata: Metadata = {
-  title: "Server setup and Tailscale guide",
+export const metadata = pageMetadata({
+  path: "/docs",
+  title: "Mirelune Music Server Setup with Docker and Tailscale",
   description:
-    "Run Mirelune with Docker Compose, add music, connect Android over Wi-Fi, and use Tailscale Serve for remote playback and sync.",
-}
+    "Set up a self-hosted music server with Docker Compose, connect the Mirelune Android player over Wi-Fi and stream remotely with Tailscale Serve.",
+  keywords: [
+    "Mirelune server setup",
+    "self-hosted music server Docker Compose",
+    "stream music from PC to Android",
+    "Tailscale Serve music streaming",
+    "private music library",
+  ],
+  imageAlt: "Mirelune server setup guide and Android connection settings",
+})
 
 const compose =
   "docker compose --env-file apps/admin/.env -f apps/admin/compose.yaml"
@@ -20,13 +30,23 @@ const compose =
 export default function Docs() {
   return (
     <main id="main" className="wrap docs">
+      <JsonLd
+        data={{
+          "@type": "TechArticle",
+          headline: metadata.title,
+          description: metadata.description,
+          url: absoluteUrl("/docs"),
+          image: absoluteUrl("/docs/opengraph-image"),
+          inLanguage: "en",
+        }}
+      />
       <Contents />
       <article>
         <header>
           <div className="eyebrow">
             <BookOpenIcon size={20} /> Documentation
           </div>
-          <h1>Set up your server</h1>
+          <h1>Set up your music server</h1>
           <p>
             Run Mirelune on a computer at home, add your music, and listen on
             Android. Already streaming over Wi-Fi?{" "}

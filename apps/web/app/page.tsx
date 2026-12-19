@@ -13,10 +13,33 @@ import {
 } from "@phosphor-icons/react/ssr"
 import Link from "next/link"
 
+import { FAQ } from "@/components/faq"
+import { JsonLd } from "@/components/json-ld"
 import { Gallery, PlayerPreview } from "@/components/screenshots"
 import { SoundWave } from "@/components/sound-wave"
-import { androidRelease, contribute } from "@/lib/links"
+import {
+  absoluteUrl,
+  androidRelease,
+  contribute,
+  repository,
+  siteUrl,
+} from "@/lib/links"
+import { homeDescription, pageMetadata } from "@/lib/seo"
 import "./home.css"
+
+export const metadata = pageMetadata({
+  path: "/",
+  title: "Mirelune — Free Android Music Player & Self-Hosted Music Server",
+  description: homeDescription,
+  keywords: [
+    "free open-source Android music player",
+    "self-hosted music server",
+    "offline music player",
+    "stream your own music without a subscription",
+    "private music streaming with Tailscale",
+  ],
+  imageAlt: "Mirelune music player on Android showing the Now playing screen",
+})
 
 const features = [
   {
@@ -44,6 +67,27 @@ const features = [
 export default function Page() {
   return (
     <main id="main">
+      <JsonLd
+        data={{
+          "@graph": [
+            { "@type": "WebSite", name: "Mirelune", url: siteUrl },
+            {
+              "@type": "MobileApplication",
+              name: "Mirelune",
+              url: siteUrl,
+              description: homeDescription,
+              operatingSystem: "Android",
+              applicationCategory: "MultimediaApplication",
+              downloadUrl: androidRelease,
+              license: repository + "/blob/master/LICENSE",
+              image: absoluteUrl("/android-chrome-512x512.png"),
+              screenshot: absoluteUrl("/screenshots/now-playing.png"),
+              isAccessibleForFree: true,
+              offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+            },
+          ],
+        }}
+      />
       <section className="hero" aria-labelledby="hero-title">
         <div className="wrap hero-inner">
           <div className="hero-copy">
@@ -56,8 +100,8 @@ export default function Page() {
               <span>Your rules.</span>
             </h1>
             <p>
-              Play songs from your phone and your own server in one open-source
-              Android app. Stream anywhere or save tracks for offline listening.
+              Mirelune is a free, open-source Android music player. Play local
+              files or stream from your own server without a subscription.
             </p>
             <div className="actions">
               <a className="button primary" href={androidRelease}>
@@ -136,6 +180,8 @@ export default function Page() {
           </li>
         </ul>
       </section>
+
+      <FAQ />
 
       <section className="server-banner">
         <div className="wrap">
