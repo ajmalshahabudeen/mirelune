@@ -403,3 +403,14 @@
   - `$env:NO_PROXY='127.0.0.1,localhost'; bun run test --filter=mirelune`: `74 pass, 0 fail` (`1221 expect() calls` across `12` files, `3.23s`).
   - `bun run build --filter=mirelune`: passed (`expo export --output-dir dist`, `1m37.892s`; Web `2012` / iOS `2372` / Android `2473` modules + `92` assets exported to `dist`).
 
+
+## 2026-12-22 (Redis Multi-Part AOF Self-Healing in `apps/admin/compose.yaml`)
+- **Root Cause**: `mirelune-admin-redis` (`redis:7-alpine`, Redis `7.4.12`) exited on startup with `Bad file format reading the append only file appendonly.aof.7.incr.aof` (`size=40595139, ok_up_to=40594604, diff=535`), because Redis `--aof-load-truncated` only ignores clean EOF truncation and refuses to boot on malformed trailing bytes.
+- **Changes**:
+  - `apps/admin/compose.yaml`: Replaced `redis.command` with a POSIX `sh -c` pre-start self-healing wrapper (escaping container shell variables with `$$`) that checks `/data/appendonlydir/appendonly.aof.manifest` using `redis-check-aof`; when corruption is detected, it atomically refreshes a single rolling backup at `/data/appendonlydir.bak` (via `.tmp` swap, leaving existing backup dirs untouched), repairs in place via `yes y 2>/dev/null | redis-check-aof --fix "$$manifest"`, re-verifies (exiting `1` with the backup preserved if still invalid), and then runs `exec /usr/local/bin/docker-entrypoint.sh redis-server --port "${REDIS_PORT:-6367}" --appendonly yes` so privileges drop cleanly to `redis` as PID 1.
+  - `apps/admin/docs.md`: Documented the `redis` pre-start AOF self-healing behavior.
+- **Verified**:
+  - `docker compose config --services` and `docker compose config redis` in `apps/admin` validated cleanly.
+  - `docker compose up -d --no-deps redis` recreated `mirelune-admin-redis`, detected the 535-byte corruption in `appendonly.aof.7.incr.aof`, backed up `/data/appendonlydir` to `/data/appendonlydir.bak` (`drwx------ redis:redis`, `40595139` bytes), repaired and re-verified the manifest, started `redis-server *:6367` as PID 1 user `redis`, and reached `healthy`.
+  - `docker restart mirelune-admin-redis` gracefully handled `SIGTERM`, logged `[redis-self-heal] AOF integrity check passed`, and returned `healthy`.
+  - `bun run lint --filter=admin` (`@workspace/ui:lint` + `admin:lint`, `2/2`, `26.558s`) and `bun run build --filter=admin` (`21/21` routes, `2m18.112s`) passed (`exit 0`).

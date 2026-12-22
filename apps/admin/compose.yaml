@@ -33,7 +33,40 @@ services:
     image: redis:7-alpine
     container_name: mirelune-admin-redis
     restart: unless-stopped
-    command: ["redis-server", "--port", "${REDIS_PORT:-6367}", "--appendonly", "yes"]
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        aof_dir="/data/appendonlydir"
+        manifest="$$aof_dir/appendonly.aof.manifest"
+        check_log="/tmp/redis-check-aof.log"
+        if [ -f "$$manifest" ]; then
+          if ! redis-check-aof "$$manifest" >"$$check_log" 2>&1; then
+            echo "[redis-self-heal] Corrupt AOF detected:"
+            cat "$$check_log"
+            backup="/data/appendonlydir.bak"
+            echo "[redis-self-heal] Backing up $$aof_dir to $$backup"
+            rm -rf "$$backup.tmp"
+            cp -a "$$aof_dir" "$$backup.tmp"
+            rm -rf "$$backup"
+            mv "$$backup.tmp" "$$backup"
+            echo "[redis-self-heal] Repairing $$manifest with redis-check-aof --fix"
+            yes y 2>/dev/null | redis-check-aof --fix "$$manifest"
+            echo "[redis-self-heal] Re-verifying $$manifest"
+            if ! redis-check-aof "$$manifest" >"$$check_log" 2>&1; then
+              cat "$$check_log" >&2
+              rm -f "$$check_log"
+              echo "[redis-self-heal] Repair failed; backup preserved at $$backup" >&2
+              exit 1
+            fi
+            echo "[redis-self-heal] Repair succeeded"
+          else
+            echo "[redis-self-heal] AOF integrity check passed"
+          fi
+          rm -f "$$check_log"
+        fi
+        exec /usr/local/bin/docker-entrypoint.sh redis-server --port "${REDIS_PORT:-6367}" --appendonly yes
     expose:
       - "${REDIS_PORT:-6367}"
     volumes:
