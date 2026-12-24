@@ -82,6 +82,11 @@ let payloads = [];
 let size;
 mock.module('expo', () => ({ requireOptionalNativeModule: () => null }));
 mock.module('react-native', () => ({
+  PermissionsAndroid: {
+    PERMISSIONS: { WRITE_EXTERNAL_STORAGE: 'android.permission.WRITE_EXTERNAL_STORAGE' },
+    RESULTS: { GRANTED: 'granted' },
+    request: async () => { throw new Error('Sharing should not request storage permission'); },
+  },
   Platform: { OS: 'android' },
   Share: { share: async (options) => calls.push(options) },
 }));

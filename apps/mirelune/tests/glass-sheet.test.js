@@ -82,6 +82,9 @@ mock.module('react-native-reanimated', () => ({
       return React.createElement('div', null, props.children ?? null);
     },
   },
+  LinearTransition: {
+    duration: (duration) => ({ easing: (easing) => ({ duration, easing }) }),
+  },
   Easing: {
     cubic: (t) => t,
     quad: (t) => t,
