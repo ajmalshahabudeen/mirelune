@@ -329,6 +329,7 @@ export default function PlayerScreen() {
 
         <QueueSheet visible={queueVisible} onClose={() => setQueueVisible(false)} />
         <TrackOptionsSheet
+          playerOptions
           track={options?.track ?? null}
           visible={!!options}
           playlistOnly={options?.playlistOnly}

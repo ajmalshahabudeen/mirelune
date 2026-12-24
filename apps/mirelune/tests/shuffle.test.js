@@ -1,5 +1,6 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
 import { indexDeviceTracks } from '../src/services/device-library';
+import { adjustBand, presets } from '../src/services/sound-modes';
 
 // Drive the real audio engine and player store with native-style track transitions.
 let native;
@@ -19,7 +20,15 @@ let cleanupEvents = [];
 const base = indexDeviceTracks([], []);
 const visibility = () => ({ ...base, visibleDeviceIds, hiddenServerIds, serverUrl, offlineCopies });
 const writes = [];
-mock.module('expo', () => ({ isRunningInExpoGo: () => inExpoGo }));
+const effects = {
+  setEqualizer: mock(async () => true),
+  setSleepTimer: mock(async () => {}),
+  detach: mock(async () => {}),
+};
+mock.module('expo', () => ({
+  isRunningInExpoGo: () => inExpoGo,
+  requireOptionalNativeModule: () => effects,
+}));
 mock.module('expo-haptics', () => ({}));
 mock.module('react-native', () => ({
   Platform: {
@@ -161,6 +170,60 @@ beforeEach(() => {
   lockScreenClearedCalls = 0;
   cleanupEvents = [];
   writes.length = 0;
+});
+
+test('sleep timer survives track changes, replaces stale timers and pauses without clearing the queue', async () => {
+  await engine.playInOrder(songs);
+  const schedule = globalThis.setTimeout;
+  const timers = [];
+  try {
+    globalThis.setTimeout = (fn, ms, ...args) => {
+      if (ms < 59000) return schedule(fn, ms, ...args);
+      timers.push(fn);
+      return schedule(() => {}, 0);
+    };
+    engine.setSleepTimer(5);
+    engine.setSleepTimer(null);
+    expect(effects.setSleepTimer).toHaveBeenLastCalledWith(native, 0);
+    engine.setSleepTimer(1);
+    const deadline = state().sleepUntil;
+    expect(effects.setSleepTimer).toHaveBeenLastCalledWith(native, deadline);
+    engine.next();
+    timers[0]();
+    expect(native.playing).toBe(true);
+    timers[1]();
+    expect(native.playing).toBe(false);
+    expect(state().sleepUntil).toBeNull();
+    expect(state().currentTrack).toBe(songs[1]);
+    engine.togglePlayPause();
+    expect(native.playing).toBe(true);
+    engine.setSleepTimer(10);
+    engine.stopForDismiss();
+    expect(state().sleepUntil).toBeNull();
+  } finally {
+    globalThis.setTimeout = schedule;
+  }
+});
+
+test('sound presets and the custom curve apply to the active and replacement player', async () => {
+  await engine.playInOrder(songs);
+  const bands = adjustBand(presets.Rock, 0, 100);
+  expect(bands[0]).toBe(9);
+  expect(presets.Rock[0]).toBe(4);
+  engine.setSoundMode('Custom', bands);
+  engine.setSoundMode('Warm');
+  expect(effects.setEqualizer).toHaveBeenLastCalledWith(native, presets.Warm);
+  engine.setSoundMode('Custom');
+  expect(effects.setEqualizer).toHaveBeenLastCalledWith(native, bands);
+  expect(JSON.parse(writes.at(-1)[1]).state).toMatchObject({ soundMode: 'Custom', customBands: bands });
+  const first = native;
+  engine.clearQueue();
+  await engine.playInOrder(songs);
+  expect(native).not.toBe(first);
+  expect(effects.setEqualizer).toHaveBeenLastCalledWith(native, bands);
+  engine.setSoundMode('Balanced');
+  expect(effects.setEqualizer).toHaveBeenLastCalledWith(native, [0, 0, 0, 0, 0]);
+  expect(state().customBands).toEqual(bands);
 });
 
 test('shuffle plays every unique, playable song once per pass, including repeat all', async () => {

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+import { presets, type SoundMode } from '@/services/sound-modes';
 import { changedStorage } from '@/store/changed-storage';
 import type { RepeatMode, Track } from '@/types/music';
 
@@ -17,6 +18,10 @@ export interface PlayerState {
   shuffle: boolean;
   repeatMode: RepeatMode;
   playbackRate: number;
+  sleepUntil: number | null;
+  soundMode: SoundMode;
+  customBands: number[];
+  soundError: boolean;
   error: string | null;
 
   setQueueState: (payload: {
@@ -55,6 +60,10 @@ export const usePlayerStore = create<PlayerState>()(
       shuffle: false,
       repeatMode: 'none',
       playbackRate: 1,
+      sleepUntil: null,
+      soundMode: 'Balanced',
+      customBands: presets.Balanced,
+      soundError: false,
       error: null,
 
       setQueueState: ({ queue, originalQueue, currentIndex, start }) => {
@@ -126,11 +135,15 @@ export const usePlayerStore = create<PlayerState>()(
     }),
     {
       name: 'mirelune-player-prefs-v1',
-      storage: changedStorage<Pick<PlayerState, 'shuffle' | 'repeatMode' | 'playbackRate'>>(),
+      storage: changedStorage<
+        Pick<PlayerState, 'shuffle' | 'repeatMode' | 'playbackRate' | 'soundMode' | 'customBands'>
+      >(),
       partialize: (state) => ({
         shuffle: state.shuffle,
         repeatMode: state.repeatMode,
         playbackRate: state.playbackRate,
+        soundMode: state.soundMode,
+        customBands: state.customBands,
       }),
     },
   ),

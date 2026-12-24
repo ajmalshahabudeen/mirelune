@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
 import { BlurTargetView } from 'expo-blur';
-import { useRouter } from 'expo-router';
-import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { type ComponentRef, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
@@ -20,7 +20,9 @@ import { GlassDialog } from '@/components/GlassDialog';
 import { SelectionBar, useSongSelection } from '@/components/SongSelection';
 import { formatDuration, Palette } from '@/constants/theme';
 import { useDownloadHistory } from '@/hooks/use-download-history';
+import { audioEngine } from '@/services/audioEngine';
 import { deviceMatcher } from '@/services/combined-tracks';
+import { isTrackVisible } from '@/services/device-library';
 import {
   buildPlaylistDuplicateSummary,
   createDuplicateChecker,
@@ -36,6 +38,7 @@ import {
   type DownloadJob,
   type DownloadPreview,
 } from '@/services/music-downloads';
+import { sharedDownloadUrl } from '@/services/song-links';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { useLibraryStore, useTrackVisibility } from '@/store/useLibraryStore';
 import type { Track } from '@/types/music';
@@ -81,6 +84,7 @@ function HistoryRow({
   selectionActive,
   checked,
   isLiked,
+  onPlay,
   onToggle,
   onStartSelection,
 }: {
@@ -89,6 +93,7 @@ function HistoryRow({
   selectionActive: boolean;
   checked: boolean;
   isLiked: boolean;
+  onPlay: (track: Track) => void;
   onToggle: (track: Track) => void;
   onStartSelection: (track: Track) => void;
 }) {
@@ -108,11 +113,12 @@ function HistoryRow({
 
   return (
     <Pressable
-      disabled={selectionActive ? !selectable : !selectable}
+      disabled={!selectable}
+      accessibilityLabel={selectable && !selectionActive ? 'Play ' + job.title : undefined}
       accessibilityRole={selectionActive ? 'checkbox' : 'button'}
       accessibilityState={selectionActive && selectable ? { checked } : undefined}
       onPress={() => {
-        if (selectionActive && track) onToggle(track);
+        if (track) (selectionActive ? onToggle : onPlay)(track);
       }}
       onLongPress={() => {
         if (!track) return;
@@ -133,7 +139,13 @@ function HistoryRow({
         size={25}
         color={color}
         name={
-          saved ? 'checkmark-circle' : failed ? 'alert-circle-outline' : 'cloud-download-outline'
+          selectable && !selectionActive
+            ? 'play-circle'
+            : saved
+              ? 'checkmark-circle'
+              : failed
+                ? 'alert-circle-outline'
+                : 'cloud-download-outline'
         }
       />
       <View style={styles.flex}>
@@ -180,12 +192,16 @@ function HistoryRow({
   );
 }
 
-function Downloader({ server }: { server: string }) {
-  const [url, setUrl] = useState('');
+function Downloader({ server, shared }: { server: string; shared?: string }) {
+  const router = useRouter();
+  const [initialLink] = useState(() => shared && sharedDownloadUrl(shared));
+  const [url, setUrl] = useState(initialLink ?? '');
   const [preview, setPreview] = useState<DownloadPreview | null>(null);
   const [selected, setSelected] = useState(new Set<string>());
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(
+    shared && !initialLink ? 'Share a YouTube or YouTube Music song, video or playlist link.' : '',
+  );
   const [historyNotice, setHistoryNotice] = useState('');
   const [confirmSelectAllVisible, setConfirmSelectAllVisible] = useState(false);
   const [selectionHeight, setSelectionHeight] = useState(102);
@@ -286,7 +302,7 @@ function Downloader({ server }: { server: string }) {
         visibility,
         serverSyncChecked: syncedJobTrackIds.has(job.track_id),
       });
-      if (resolved) map.set(job.id, resolved);
+      if (resolved && isTrackVisible(resolved, visibility)) map.set(job.id, resolved);
     }
     return map;
   }, [history?.jobs, matchDeviceTrack, server, serverTracksById, syncedJobTrackIds, visibility]);
@@ -327,6 +343,19 @@ function Downloader({ server }: { server: string }) {
 
   const all = Boolean(preview && selected.size === preview.songs.length);
   useEffect(() => () => request.current?.abort(), []);
+
+  // A share is a one-time request to analyze. Never resubmit a preview or
+  // enqueue a download on a reconnect, focus change or subsequent render.
+  const analyzeSharedLink = useEffectEvent(() => {
+    if (!initialLink || preview || url !== initialLink) return;
+    router.setParams({ shared: '' });
+    void submit();
+  });
+  useEffect(() => {
+    if (!initialLink) return;
+    const timer = setTimeout(() => analyzeSharedLink(), 0);
+    return () => clearTimeout(timer);
+  }, [initialLink]);
 
   async function submit() {
     if (request.current || !url.trim() || (preview && !selected.size)) return;
@@ -839,7 +868,7 @@ function Downloader({ server }: { server: string }) {
                 </View>
                 {selectableHistoryTracks.length > 0 && !selection.active ? (
                   <Text style={styles.muted}>
-                    Hold any saved song or tap Select to like or add to a playlist.
+                    Tap a saved song to play. Hold to select songs.
                   </Text>
                 ) : null}
                 {!!historyNotice && (
@@ -884,6 +913,10 @@ function Downloader({ server }: { server: string }) {
                   selectionActive={selection.active}
                   checked={checked}
                   isLiked={isLiked}
+                  onPlay={async (song) => {
+                    await audioEngine.playTrack(song, selectableHistoryTracks);
+                    router.push('/player');
+                  }}
                   onToggle={selection.toggle}
                   onStartSelection={selection.start}
                 />
@@ -922,6 +955,7 @@ function Downloader({ server }: { server: string }) {
 
 export default function DownloadScreen() {
   const router = useRouter();
+  const { shared, receipt } = useLocalSearchParams<{ shared?: string; receipt?: string }>();
   const server = useConnectionStore((s) => s.activeUrl);
   const connecting = useConnectionStore((s) => s.status === 'scanning');
   return (
@@ -937,7 +971,11 @@ export default function DownloadScreen() {
         <Text style={styles.heading}>Download music online</Text>
       </View>
       {server ? (
-        <Downloader key={server} server={server} />
+        <Downloader
+          key={server + ':' + (receipt ?? '')}
+          server={server}
+          shared={typeof shared === 'string' ? shared : undefined}
+        />
       ) : (
         <View style={styles.empty}>
           <Text style={styles.muted}>Connect to your Mirelune server to download music.</Text>

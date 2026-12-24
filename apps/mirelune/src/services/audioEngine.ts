@@ -1,4 +1,4 @@
-import { isRunningInExpoGo } from 'expo';
+import { isRunningInExpoGo, requireOptionalNativeModule } from 'expo';
 import {
   type AudioMetadata,
   type AudioPlaylist,
@@ -13,6 +13,7 @@ import { isTrackVisible, playableTrack, type TrackVisibility } from '@/services/
 import { triggerHaptic } from '@/services/haptics';
 import { PlaybackWindow } from '@/services/playback-window';
 import { shuffledTracks, uniqueTracks } from '@/services/shuffle';
+import { presets, type SoundMode } from '@/services/sound-modes';
 import { useLibraryStore } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -20,6 +21,14 @@ import { useSystemStore } from '@/store/useSystemStore';
 import type { RepeatMode, Track } from '@/types/music';
 
 type EventSub = { remove: () => void };
+
+const effects = requireOptionalNativeModule<{
+  setEqualizer: (playlist: AudioPlaylist, levels: number[]) => Promise<boolean>;
+  setSleepTimer: (playlist: AudioPlaylist, deadline: number) => Promise<void>;
+  detach: () => Promise<void>;
+}>('MirelunePlayback');
+
+export const supportsEqualizer = !!effects;
 
 const globalAudioHost = globalThis as unknown as {
   __mireluneActivePlaylist?: AudioPlaylist | null;
@@ -69,6 +78,8 @@ class MireluneAudioEngine {
   private appliedPlaybackRate = 1;
   private metadataSyncTimer: ReturnType<typeof setTimeout> | null = null;
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
+  private sleepTimer: ReturnType<typeof setTimeout> | null = null;
+  private soundRevision = 0;
 
   private cancelLoadTimer(): void {
     if (this.loadTimer) clearTimeout(this.loadTimer);
@@ -128,6 +139,7 @@ class MireluneAudioEngine {
   }
 
   private async performInit(): Promise<void> {
+    usePlayerStore.persist.onFinishHydration(() => this.applySoundMode());
     // setupNotificationSystem owns Android's shared POST_NOTIFICATIONS prompt.
     try {
       await setAudioModeAsync({
@@ -219,6 +231,8 @@ class MireluneAudioEngine {
   }
 
   private teardownPlaylist(): void {
+    this.soundRevision++;
+    if (this.playlist) void effects?.detach().catch(() => {});
     this.cancelLoadTimer();
     this.clearMetadataTimer();
     this.subs.forEach((sub) => {
@@ -620,6 +634,9 @@ class MireluneAudioEngine {
     if (playbackRate !== 1) playlist.playbackRate = playbackRate;
 
     this.attachListeners(playlist);
+    this.applySoundMode();
+    const deadline = usePlayerStore.getState().sleepUntil;
+    if (deadline) void effects?.setSleepTimer(playlist, deadline).catch(() => {});
     this.activatePlayback(playlist, startTrack, positionSeconds, playing);
 
     if (this.playlist === playlist) this.activateLockScreen(playlist, startTrack);
@@ -1080,6 +1097,52 @@ class MireluneAudioEngine {
     }
   }
 
+  setSoundMode(soundMode: SoundMode, customBands = usePlayerStore.getState().customBands): void {
+    usePlayerStore.setState({ soundMode, customBands, soundError: false });
+    this.applySoundMode();
+  }
+
+  private applySoundMode(): void {
+    const playlist = this.playlist;
+    if (!playlist || !effects) return;
+    const revision = ++this.soundRevision;
+    const { soundMode, customBands } = usePlayerStore.getState();
+    const levels = soundMode === 'Custom' ? customBands : presets[soundMode];
+    void effects
+      .setEqualizer(playlist, levels)
+      .catch(() => false)
+      .then((applied) => {
+        if (revision !== this.soundRevision) return;
+        const soundError = !applied;
+        if (usePlayerStore.getState().soundError !== soundError) {
+          usePlayerStore.setState({ soundError });
+        }
+      });
+  }
+
+  setSleepTimer(minutes: number | null): void {
+    if (minutes === null && !this.sleepTimer) return;
+    if (minutes !== null && (!Number.isInteger(minutes) || minutes < 1 || minutes > 180)) return;
+    if (this.sleepTimer) clearTimeout(this.sleepTimer);
+    this.sleepTimer = null;
+    const deadline = minutes === null ? null : Date.now() + minutes * 60000;
+    usePlayerStore.setState({ sleepUntil: deadline });
+    // The native player can keep playing while JS timers are suspended in the background.
+    if (this.playlist) void effects?.setSleepTimer(this.playlist, deadline ?? 0).catch(() => {});
+    if (!deadline) return;
+    this.sleepTimer = setTimeout(() => {
+      if (usePlayerStore.getState().sleepUntil !== deadline) return;
+      this.sleepTimer = null;
+      this.cancelLoadTimer();
+      usePlayerStore.setState({ sleepUntil: null, isPlaying: false, isBuffering: false });
+      try {
+        this.playlist?.pause();
+      } catch (error) {
+        this.failPlayback('sleep timer', error);
+      }
+    }, Math.max(0, deadline - Date.now()));
+  }
+
   setPlaybackRate(rate: number): void {
     if (!Number.isFinite(rate)) return;
     const bounded = Math.max(0.5, Math.min(2.0, rate));
@@ -1097,12 +1160,14 @@ class MireluneAudioEngine {
    * while preserving store state until the MiniPlayer dismiss animation finishes.
    */
   stopForDismiss(): void {
+    this.setSleepTimer(null);
     this.playSeq += 1;
     this.playedIds.clear();
     this.teardownPlaylist();
   }
 
   clearQueue(): void {
+    this.setSleepTimer(null);
     this.playSeq += 1;
     this.playedIds.clear();
     this.teardownPlaylist();

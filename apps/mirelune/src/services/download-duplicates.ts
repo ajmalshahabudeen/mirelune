@@ -46,9 +46,13 @@ function stripYouTubeNoise(title: string): string {
   return next;
 }
 
-function normalizeArtist(artist?: string | null): string {
+export function normalizeArtist(artist?: string | null): string {
   const clean = normalizeCompareTitle(artist).replace(ARTIST_TOPIC_SUFFIX_RE, '').trim();
   return GENERIC_ARTISTS.has(clean) ? '' : clean;
+}
+
+export function normalizedSongTitle(title: string): string {
+  return normalizeCompareTitle(title.replace(YT_VIDEO_ID_SUFFIX_RE, ''));
 }
 
 function buildTrackTitleKeys(track: Track): string[] {
@@ -228,8 +232,7 @@ export interface ResolveHistoryTrackOptions {
 }
 
 /**
- * Resolves a completed download job to a selectable library Track so Like and
- * Add-to-Playlist actions work consistently across device offline copies and server streams.
+ * Resolves a completed job to the same library track for playback, likes and playlists.
  */
 export function resolveDownloadHistoryTrack(
   job: DownloadJob,

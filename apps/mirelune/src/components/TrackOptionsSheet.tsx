@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { GlassSheet, SheetScrollView } from '@/components/GlassSheet';
+import { SleepOptions, SleepStatus, SoundOptions } from '@/components/playback-options';
 import { DeleteSongsForm } from '@/components/SongSelection';
 import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
 import { Palette, formatBytes, formatDuration } from '@/constants/theme';
@@ -17,8 +18,10 @@ import { audioEngine } from '@/services/audioEngine';
 import { isTrackVisible } from '@/services/device-library';
 import { triggerHaptic } from '@/services/haptics';
 import { canSaveOffline } from '@/services/offline-songs';
+import { shareSongFile, shareSongLink } from '@/services/song-sharing';
 import { usePlaylistStore } from '@/store/playlist-store';
 import { useIsFavorite, useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
+import { usePlayerStore } from '@/store/usePlayerStore';
 import type { Track } from '@/types/music';
 
 interface TrackOptionsSheetProps {
@@ -27,6 +30,7 @@ interface TrackOptionsSheetProps {
   onClose: () => void;
   contextTracks?: Track[];
   playlistOnly?: boolean;
+  playerOptions?: boolean;
   onSelect?: (track: Track) => void;
 }
 
@@ -36,6 +40,7 @@ export function TrackOptionsSheet({
   onClose,
   contextTracks,
   onSelect,
+  playerOptions = false,
   playlistOnly = false,
 }: TrackOptionsSheetProps) {
   const insets = useSafeAreaInsets();
@@ -56,6 +61,8 @@ export function TrackOptionsSheet({
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
 
   const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
+  const [panel, setPanel] = useState<'Sleep timer' | 'Sound modes' | 'Share song' | null>(null);
+  const soundMode = usePlayerStore((s) => s.soundMode);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<{ id: string; message: string } | null>(null);
 
@@ -69,6 +76,7 @@ export function TrackOptionsSheet({
   }, [onClose]);
 
   const handleClosed = useCallback(() => {
+    setPanel(null);
     setShowPlaylistPicker(false);
     setConfirmId(null);
     setSaveError(null);
@@ -118,12 +126,50 @@ export function TrackOptionsSheet({
           </View>
         </View>
 
-        {!playlistOnly && confirmId === activeTrack.id ? (
+        {!playlistOnly && panel ? (
+          <View style={styles.playlistPicker}>
+            <View style={styles.pickerHeader}>
+              <Pressable accessibilityLabel="Back to song options" hitSlop={10} onPress={() => setPanel(null)}>
+                <Ionicons name="arrow-back" size={20} color={Palette.text} />
+              </Pressable>
+              <Text style={styles.pickerTitle}>{panel}</Text>
+              <Pressable onPress={closeAll} hitSlop={10}>
+                <Text style={[styles.pickerTitle, { color: Palette.primary }]}>Done</Text>
+              </Pressable>
+            </View>
+            <SheetScrollView>
+              {panel === 'Sleep timer' && <SleepOptions back={() => setPanel(null)} />}
+              {panel === 'Sound modes' && <SoundOptions />}
+              {panel === 'Share song' && <ShareOptions track={activeTrack} visible={sheetVisible} />}
+            </SheetScrollView>
+          </View>
+        ) : !playlistOnly && confirmId === activeTrack.id ? (
           <SheetScrollView keyboardShouldPersistTaps="handled">
             <DeleteSongsForm songs={[activeTrack]} cancel={() => setConfirmId(null)} done={closeAll} />
           </SheetScrollView>
         ) : !playlistOnly && !showPlaylistPicker ? (
           <SheetScrollView contentContainerStyle={styles.actionList}>
+            {playerOptions && (
+              <>
+                <ActionItem
+                  icon="moon-outline"
+                  label="Sleep timer"
+                  detail={<SleepStatus />}
+                  onPress={() => setPanel('Sleep timer')}
+                />
+                <ActionItem
+                  icon="options-outline"
+                  label="Sound modes"
+                  detail={<Text style={styles.trackSubtitle}>{soundMode}</Text>}
+                  onPress={() => setPanel('Sound modes')}
+                />
+              </>
+            )}
+            <ActionItem
+              icon="share-social-outline"
+              label="Share song"
+              onPress={() => setPanel('Share song')}
+            />
             <ActionItem
               icon="play"
               label="Play Now"
@@ -282,27 +328,88 @@ export function TrackOptionsSheet({
   );
 }
 
+function ShareOptions({ track, visible }: { track: Track; visible: boolean }) {
+  const [busy, setBusy] = useState<'file' | 'link' | null>(null);
+  const [percent, setPercent] = useState(0);
+  const [error, setError] = useState('');
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), [visible, track.id]);
+
+  async function share(kind: 'link' | 'file') {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(kind);
+    setError('');
+    setPercent(0);
+    try {
+      if (kind === 'link') await shareSongLink(track);
+      else await shareSongFile(track, useLibraryStore.getState().serverUrl, controller.signal, setPercent);
+    } catch {
+      if (!controller.signal.aborted) {
+        setError(kind === 'link'
+          ? 'Could not open link sharing on this device.'
+          : 'Could not share this file. Check the song, connection and free space, then try again.');
+      }
+    } finally {
+      pending.current = null;
+      if (!controller.signal.aborted) setBusy(null);
+    }
+  }
+
+  return (
+    <>
+      <ActionItem icon="link-outline" label="Share link" disabled={!!busy} onPress={() => void share('link')} />
+      <Text style={styles.trackSubtitle}>
+        Opens the song in Mirelune if the recipient has it on their device or server.
+      </Text>
+      {process.env.EXPO_OS !== 'web' && (
+        <>
+          <ActionItem
+            icon="document-outline"
+            label={busy === 'file'
+              ? percent > 0 && percent < 100 ? 'Downloading… ' + percent + '%' : 'Preparing audio file…'
+              : 'Share audio file'}
+            disabled={!!busy}
+            onPress={() => void share('file')}
+          />
+          <Text style={styles.trackSubtitle}>
+            {track.source === 'server'
+              ? 'Downloads a temporary copy from your server before sharing.'
+              : 'Sends a copy of the audio file from your device.'}
+          </Text>
+        </>
+      )}
+      {error ? <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text> : null}
+    </>
+  );
+}
+
 function ActionItem({
   icon,
   label,
   iconColor = Palette.text,
+  detail,
   disabled,
   onPress,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   iconColor?: string;
+  detail?: React.ReactNode;
   disabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
+      accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.actionItem, pressed && styles.itemPressed]}
+      style={({ pressed }) => [styles.actionItem, pressed && styles.itemPressed, disabled && { opacity: 0.6 }]}
     >
       <Ionicons name={icon} size={20} color={iconColor} />
       <Text style={styles.actionText}>{label}</Text>
+      {detail}
     </Pressable>
   );
 }
@@ -362,6 +469,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.08)',
   },
   actionText: {
+    flex: 1,
     color: Palette.text,
     fontSize: 15,
     fontWeight: '600',

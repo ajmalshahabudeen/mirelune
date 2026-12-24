@@ -23,6 +23,7 @@ import {
 import { subscribeToMediaLibraryChanges } from '@/services/localScanner';
 import { initializeLibrarySync, syncLibraryNow } from '@/services/library-sync';
 import { mobileRealtimeSync } from '@/services/realtime';
+import { cleanSharedFiles } from '@/services/song-sharing';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useConnectionStore } from '@/store/useConnectionStore';
 import { useLibraryStore } from '@/store/useLibraryStore';
@@ -89,6 +90,7 @@ export default function RootLayout() {
     if (!hasHydrated || bootStartedRef.current) return;
     bootStartedRef.current = true;
     initializeLibrarySync();
+    cleanSharedFiles();
 
     void audioEngine.init().catch(() => {});
     void setupNotificationSystem().catch(() => {});

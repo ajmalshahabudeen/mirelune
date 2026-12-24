@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.mireluneplayback'
+version = '1.0.0'
+
+android {
+  namespace 'expo.modules.mireluneplayback'
+}
+
+dependencies {
+  // Match the ExoPlayer held by expo-audio's AudioPlaylist.
+  implementation 'androidx.media3:media3-exoplayer:1.9.1'
+}
