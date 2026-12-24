@@ -1,10 +1,15 @@
-import { useLayoutEffect, useRef } from 'react';
-import {
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { Platform, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, {
   cubicBezier,
   Easing,
   FadeIn,
   FadeInDown,
   FadeInUp,
+  FadeOut,
+  FadeOutDown,
+  FadeOutUp,
+  LayoutAnimationConfig,
   ReduceMotion,
   useReducedMotion,
   useSharedValue,
@@ -57,8 +62,52 @@ export function useHighlightTransition() {
   };
 }
 
-export const miniPlayerEntrance = FadeInDown.withInitialValues({ translateY: 20 })
-  .springify().damping(20).stiffness(200);
+const riseIn = FadeInDown.duration(220).easing(highlightTiming.easing);
+const riseOut = FadeOutUp.duration(150).easing(highlightTiming.easing);
+const returnIn = FadeInUp.duration(220).easing(highlightTiming.easing);
+const returnOut = FadeOutDown.duration(150).easing(highlightTiming.easing);
+// On web, custom initial values leave the entering view absolutely positioned.
+if (Platform.OS !== 'web') {
+  riseIn.withInitialValues({ translateY: 16 });
+  riseOut.withTargetValues({ translateY: -12 });
+  returnIn.withInitialValues({ translateY: -16 });
+  returnOut.withTargetValues({ translateY: 12 });
+}
+const fadeIn = FadeIn.duration(150).reduceMotion(ReduceMotion.Never);
+const fadeOut = FadeOut.duration(110).reduceMotion(ReduceMotion.Never);
+
+export function playerEntrance(reduced: boolean) {
+  return reduced ? fadeIn : riseIn;
+}
+
+// Let the sheet or screen handle its own first entrance and final dismissal.
+// Only changes of contentKey animate the content inside it.
+export function ContentTransition({
+  contentKey,
+  variant = 'track',
+  style,
+  children,
+}: {
+  contentKey: string;
+  variant?: 'menu' | 'submenu' | 'track' | 'fade';
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const fadeOnly = useReducedMotion() || variant === 'fade';
+  return (
+    <LayoutAnimationConfig skipEntering skipExiting>
+      <Animated.View
+        key={contentKey}
+        entering={fadeOnly ? fadeIn : variant === 'menu' ? returnIn : riseIn}
+        exiting={fadeOnly ? fadeOut : variant === 'submenu' ? returnOut : riseOut}
+        style={style}
+      >
+        {children}
+      </Animated.View>
+    </LayoutAnimationConfig>
+  );
+}
+
 export const permissionEntrance = FadeInUp.withInitialValues({ translateY: -10 })
   .springify().damping(18).stiffness(180);
 export const scanningEntrance = FadeInUp.withInitialValues({ translateY: -8 }).duration(220);

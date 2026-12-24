@@ -4,6 +4,7 @@ import React, {
   type ComponentRef,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -31,9 +32,10 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { BlurSurface } from '@/components/BlurOverlayHost';
-import { miniPlayerEntrance } from '@/components/Motion';
+import { ContentTransition, playerEntrance } from '@/components/Motion';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { MiniPlayerHeight, Palette } from '@/constants/theme';
+import { PlayerExpansionContext } from '@/hooks/use-player-dismiss';
 import { audioEngine } from '@/services/audioEngine';
 import { triggerHaptic } from '@/services/haptics';
 import { usePlayerStore } from '@/store/usePlayerStore';
@@ -65,6 +67,7 @@ function MiniProgress() {
 export function MiniPlayer({ blurTarget }: MiniPlayerProps) {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
+  const expansion = useContext(PlayerExpansionContext);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
@@ -307,12 +310,13 @@ export function MiniPlayer({ blurTarget }: MiniPlayerProps) {
 
   const animatedDragStyle = useAnimatedStyle(() => {
     const y = translateY.get();
+    const expanded = expansion?.get() ?? 0;
     const miniH = heightSV.get() > 0 ? heightSV.get() : MiniPlayerHeight;
     const progress = Math.max(0, Math.min(1, y / (miniH + DISMISS_EXTRA_TRAVEL)));
     const scale = interpolate(progress, [0, 1], [1, 0.965]);
     return {
-      opacity: dragOpacity.get(),
-      transform: [{ translateY: y }, { scale }],
+      opacity: dragOpacity.get() * (1 - expanded),
+      transform: reduceMotion ? [] : [{ translateY: y - expanded * 12 }, { scale }],
     };
   });
 
@@ -322,7 +326,7 @@ export function MiniPlayer({ blurTarget }: MiniPlayerProps) {
 
   return (
     <>
-      <Animated.View entering={miniPlayerEntrance}>
+      <Animated.View entering={playerEntrance(reduceMotion)}>
         <GestureDetector gesture={panGesture}>
           <Animated.View onLayout={handleLayout} style={[styles.wrapper, animatedDragStyle]}>
             <BlurSurface
@@ -348,31 +352,33 @@ export function MiniPlayer({ blurTarget }: MiniPlayerProps) {
               <MiniProgress />
 
               <View style={styles.content}>
-                <ArtworkTile
-                  seed={`${currentTrack.id}-${currentTrack.album}`}
-                  artworkUrl={currentTrack.artworkUrl}
-                  size={44}
-                  borderRadius={9}
-                  source={currentTrack.source}
-                  isActive
-                  isPlaying={isPlaying}
-                />
+                <ContentTransition contentKey={currentTrack.id} style={styles.track}>
+                  <ArtworkTile
+                    seed={`${currentTrack.id}-${currentTrack.album}`}
+                    artworkUrl={currentTrack.artworkUrl}
+                    size={44}
+                    borderRadius={9}
+                    source={currentTrack.source}
+                    isActive
+                    isPlaying={isPlaying}
+                  />
 
-                <View style={styles.meta}>
-                  <Text numberOfLines={1} style={styles.title}>
-                    {currentTrack.title}
-                  </Text>
-                  <View style={styles.subtitleRow}>
-                    <Ionicons
-                      name={currentTrack.source === 'device' ? 'phone-portrait-outline' : 'wifi-outline'}
-                      size={11}
-                      color={currentTrack.source === 'device' ? Palette.sky : Palette.emerald}
-                    />
-                    <Text numberOfLines={1} style={styles.artist}>
-                      {playbackError ? 'Playback failed · Tap play to retry' : currentTrack.artist}
+                  <View style={styles.meta}>
+                    <Text numberOfLines={1} style={styles.title}>
+                      {currentTrack.title}
                     </Text>
+                    <View style={styles.subtitleRow}>
+                      <Ionicons
+                        name={currentTrack.source === 'device' ? 'phone-portrait-outline' : 'wifi-outline'}
+                        size={11}
+                        color={currentTrack.source === 'device' ? Palette.sky : Palette.emerald}
+                      />
+                      <Text numberOfLines={1} style={styles.artist}>
+                        {playbackError ? 'Playback failed · Tap play to retry' : currentTrack.artist}
+                      </Text>
+                    </View>
                   </View>
-                </View>
+                </ContentTransition>
 
                 <View style={styles.controls}>
                   <Pressable
@@ -476,6 +482,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 10,
     paddingVertical: 9,
+    gap: 11,
+  },
+  track: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 11,
   },
   meta: {

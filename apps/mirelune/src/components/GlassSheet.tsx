@@ -38,6 +38,8 @@ import {
 } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
+  type LayoutAnimationFunction,
+  LinearTransition,
   type SharedValue,
   useAnimatedStyle,
   useReducedMotion,
@@ -55,6 +57,24 @@ const SNAP_BACK_DURATION_MS = 210;
 const OPEN_EASING = Easing.out(Easing.cubic);
 const CLOSE_EASING = Easing.in(Easing.cubic);
 const SHEET_FAIL_OFFSET_X: [number, number] = [-24, 24];
+
+// Lay out the new panel at its natural size once. Move its top edge from
+// the previous position without stretching the artwork, text or controls.
+const slideSheet: LayoutAnimationFunction = ({ currentOriginY, targetOriginY }) => {
+  'worklet';
+  return {
+    initialValues: { transform: [{ translateY: currentOriginY - targetOriginY }] },
+    animations: {
+      transform: [{ translateY: withTiming(0, {
+        duration: OPEN_DURATION_MS,
+        easing: Easing.bezier(0.32, 0.72, 0, 1),
+      }) }],
+    },
+  };
+};
+const sheetLayout = Platform.OS === 'web'
+  ? LinearTransition.duration(OPEN_DURATION_MS).easing(Easing.bezier(0.32, 0.72, 0, 1))
+  : slideSheet;
 
 interface GlassSheetScrollContextValue {
   activeScrollCount: SharedValue<number>;
@@ -187,6 +207,7 @@ interface GlassSheetProps {
   closeDisabled?: boolean;
   height?: DimensionValue;
   maxHeight?: DimensionValue;
+  animateContentChanges?: boolean;
   keyboardAvoiding?: boolean;
   sheetStyle?: StyleProp<ViewStyle>;
   children: ReactNode;
@@ -207,6 +228,7 @@ function GlassSheetContent({
   closeDisabled = false,
   height,
   maxHeight = '92%',
+  animateContentChanges = false,
   keyboardAvoiding = false,
   sheetStyle,
   children,
@@ -506,27 +528,46 @@ function GlassSheetContent({
     transform: [{ translateY: translateY.get() }],
   }));
 
-  const sheetBody = (
+  const size = height !== undefined ? { height } : { maxHeight };
+  const resize = animateContentChanges && !reduceMotion && height === undefined;
+  const extendGlass = resize && Platform.OS !== 'web';
+  const surface = <BlurSurface blurTarget={blurTarget} intensity={24} borderTopRadius={24} />;
+  const draggableSheet = (
     <GestureDetector gesture={panGesture}>
       <Animated.View
         onLayout={handleSheetLayout}
         style={[
           styles.sheet,
-          height !== undefined ? { height } : { maxHeight },
+          resize ? styles.resizingSheet : size,
           animatedSheetStyle,
           sheetStyle,
         ]}
       >
-        <BlurSurface blurTarget={blurTarget} intensity={24} borderTopRadius={24} />
+        {extendGlass ? (
+          // Keep the glass behind the departing rows when the new panel is shorter.
+          <View pointerEvents="none" style={[styles.surface, { height: windowHeight }]}>
+            {surface}
+          </View>
+        ) : surface}
         <GlassSheetPanContext.Provider value={panGesture}>
           <GlassSheetScrollContext.Provider value={scrollContextValue}>
             {children}
           </GlassSheetScrollContext.Provider>
         </GlassSheetPanContext.Provider>
-        <View pointerEvents="none" style={styles.sheetBorderOverlay} />
+        <View
+          pointerEvents="none"
+          style={[styles.sheetBorderOverlay, extendGlass && { height: windowHeight }]}
+        />
       </Animated.View>
     </GestureDetector>
   );
+
+  // Keep the drag transform independent of the panel transition.
+  const sheetBody = resize ? (
+    <Animated.View layout={sheetLayout} style={size}>
+      {draggableSheet}
+    </Animated.View>
+  ) : draggableSheet;
 
   return (
     <View
@@ -565,6 +606,7 @@ function ModalFallbackSheet({
   closeDisabled,
   height,
   maxHeight,
+  animateContentChanges,
   keyboardAvoiding,
   sheetStyle,
   children,
@@ -600,6 +642,7 @@ function ModalFallbackSheet({
         closeDisabled={closeDisabled}
         height={height}
         maxHeight={maxHeight}
+        animateContentChanges={animateContentChanges}
         keyboardAvoiding={keyboardAvoiding}
         sheetStyle={sheetStyle}
       >
@@ -647,6 +690,7 @@ export function GlassSheet(props: GlassSheetProps) {
         closeDisabled={props.closeDisabled}
         height={props.height}
         maxHeight={props.maxHeight}
+        animateContentChanges={props.animateContentChanges}
         keyboardAvoiding={props.keyboardAvoiding}
         sheetStyle={props.sheetStyle}
       >
@@ -685,6 +729,19 @@ const styles = StyleSheet.create({
   sheet: {
     overflow: 'hidden',
     backgroundColor: 'transparent',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+  },
+  resizingSheet: {
+    flexShrink: 1,
+    overflow: Platform.OS === 'web' ? 'hidden' : 'visible',
+  },
+  surface: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    overflow: 'hidden',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
   },

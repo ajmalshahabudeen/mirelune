@@ -16,6 +16,8 @@ const panGestures = [];
 const animatedViews = [];
 const navigation = [];
 let nextHandlerTag = 100;
+let reduced = false;
+let blurPlayer;
 
 function makeSharedValue(initial) {
   return {
@@ -83,6 +85,7 @@ mock.module('react-native-reanimated', () => ({
   Easing: {
     cubic: (t) => t,
     quad: (t) => t,
+    bezier: () => (t) => t,
     out: (fn) => fn,
     in: (fn) => fn,
   },
@@ -92,7 +95,8 @@ mock.module('react-native-reanimated', () => ({
     return ref.current;
   },
   useAnimatedStyle: (updater) => updater,
-  useReducedMotion: () => false,
+  ReduceMotion: { Never: 'never' },
+  useReducedMotion: () => reduced,
   cancelAnimation: () => {},
   withSpring: (toValue, _config, callback) => {
     callback?.(true);
@@ -105,6 +109,7 @@ mock.module('react-native-reanimated', () => ({
 }));
 
 mock.module('expo-router', () => ({
+  useFocusEffect: (effect) => { blurPlayer = effect(); },
   useNavigation: () => ({ isFocused: () => true }),
   useRouter: () => ({ canGoBack: () => true, back: () => navigation.push('back') }),
 }));
@@ -157,7 +162,7 @@ mock.module('react-native-gesture-handler', () => ({
 const { GlassSheet, SheetFlatList, SheetScrollView } = await import(
   '../src/components/GlassSheet.tsx'
 );
-const { usePlayerDismiss } = await import('../src/hooks/use-player-dismiss.ts');
+const { PlayerExpansionContext, usePlayerDismiss } = await import('../src/hooks/use-player-dismiss.ts');
 
 beforeEach(() => {
   ghScrollViews.length = 0;
@@ -165,6 +170,52 @@ beforeEach(() => {
   animatedViews.length = 0;
   navigation.length = 0;
   nextHandlerTag = 100;
+  reduced = false;
+});
+
+test('sheet keeps the previous top edge during panel changes without scaling content', () => {
+  const renderSheet = (animateContentChanges) => {
+    animatedViews.length = 0;
+    renderToStaticMarkup(React.createElement(GlassSheet, {
+      visible: true,
+      animateContentChanges,
+      onClose: () => {},
+    }, 'Options'));
+    return animatedViews.find((view) => view.layout)?.layout;
+  };
+  expect(renderSheet(false)).toBeUndefined();
+  const layout = renderSheet(true);
+  for (const [from, to] of [[180, 530], [530, 180], [180, 180]]) {
+    const { initialValues, animations } = layout({ currentOriginY: from, targetOriginY: to });
+    expect(initialValues.transform).toEqual([{ translateY: from - to }]);
+    expect(animations.transform).toEqual([{ translateY: 0 }]);
+  }
+  reduced = true;
+  expect(renderSheet(true)).toBeUndefined();
+});
+
+test('player reveals the mini player on drag and on Back, and restores it after a cancelled swipe', () => {
+  const expansion = makeSharedValue(0);
+  let handler;
+  function Player() {
+    handler = usePlayerDismiss(true);
+    return null;
+  }
+  for (reduced of [false, true]) {
+    renderToStaticMarkup(React.createElement(
+      PlayerExpansionContext, { value: expansion }, React.createElement(Player),
+    ));
+    expect(expansion.get()).toBe(1);
+    const pan = handler.gesture.config;
+    pan.onActivate();
+    pan.onUpdate({ translationY: 422 });
+    expect(expansion.get()).toBe(0.5);
+    expect(handler.style().transform[0].translateY).toBe(reduced ? 0 : 422);
+    pan.onDeactivate({ velocityY: 0, canceled: true });
+    expect(expansion.get()).toBe(1);
+    blurPlayer();
+    expect(expansion.get()).toBe(0);
+  }
 });
 
 test('player rejects accidental pulls, reversed and cancelled swipes, and closes only once', () => {

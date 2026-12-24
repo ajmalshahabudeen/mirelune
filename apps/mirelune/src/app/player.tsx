@@ -11,11 +11,12 @@ import {
   View,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, withSpring } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { BlurOverlayProvider } from '@/components/BlurOverlayHost';
+import { ContentTransition } from '@/components/Motion';
 import { QueueSheet } from '@/components/QueueSheet';
 import { TrackOptionsSheet } from '@/components/TrackOptionsSheet';
 import { Palette, formatDuration, getArtworkGradient } from '@/constants/theme';
@@ -80,8 +81,9 @@ export default function PlayerScreen() {
   const [queueVisible, setQueueVisible] = useState(false);
   const [options, setOptions] = useState<{ track: Track; playlistOnly: boolean } | null>(null);
   const { close, gesture, style: dragStyle } = usePlayerDismiss(!queueVisible && !options);
+  const reduceMotion = useReducedMotion();
   const artworkStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: withSpring(isPlaying ? 1 : 0.92, { damping: 16, stiffness: 150 }) }],
+    transform: [{ scale: reduceMotion ? 1 : withSpring(isPlaying ? 1 : 0.92, { damping: 16, stiffness: 150 }) }],
   }));
 
   if (!currentTrack) {
@@ -119,11 +121,13 @@ export default function PlayerScreen() {
   return (
     <Animated.View style={[styles.container, dragStyle]}>
       <BlurOverlayProvider>
-        <LinearGradient
-          colors={[gradient[0], gradient[1], Palette.bg, Palette.bg]}
-          locations={[0, 0.34, 0.72, 1]}
-          style={StyleSheet.absoluteFill}
-        />
+        <ContentTransition contentKey={currentTrack.id} variant="fade" style={StyleSheet.absoluteFill}>
+          <LinearGradient
+            colors={[gradient[0], gradient[1], Palette.bg, Palette.bg]}
+            locations={[0, 0.34, 0.72, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+        </ContentTransition>
         <View style={styles.darkScrim} />
 
         <SafeAreaView style={styles.safeArea}>
@@ -142,14 +146,14 @@ export default function PlayerScreen() {
                   <Ionicons name="chevron-down" size={24} color={Palette.text} />
                 </Pressable>
 
-                <View style={styles.sourceCol}>
+                <ContentTransition contentKey={currentTrack.id} style={styles.sourceCol}>
                   <Text numberOfLines={1} style={styles.sourceLabel}>
                     {sourceBanner}
                   </Text>
                   <Text numberOfLines={1} style={styles.albumTop}>
                     {currentTrack.album}
                   </Text>
-                </View>
+                </ContentTransition>
 
                 <Pressable
                   accessibilityLabel="Track options"
@@ -165,19 +169,21 @@ export default function PlayerScreen() {
                 onLayout={({ nativeEvent }) => setArtHeight(Math.floor(nativeEvent.layout.height))}
               >
                 <Animated.View style={[styles.artShadow, artworkStyle]}>
-                  <ArtworkTile
-                    seed={`${currentTrack.id}-${currentTrack.album}`}
-                    artworkUrl={currentTrack.artworkUrl}
-                    size={artSize}
-                    borderRadius={22}
-                    source={currentTrack.source}
-                  />
+                  <ContentTransition contentKey={currentTrack.id}>
+                    <ArtworkTile
+                      seed={`${currentTrack.id}-${currentTrack.album}`}
+                      artworkUrl={currentTrack.artworkUrl}
+                      size={artSize}
+                      borderRadius={22}
+                      source={currentTrack.source}
+                    />
+                  </ContentTransition>
                 </Animated.View>
               </View>
 
               <View style={styles.metaSection}>
                 <View style={styles.titleRow}>
-                  <View style={styles.titleWrap}>
+                  <ContentTransition contentKey={currentTrack.id} style={styles.titleWrap}>
                     <Text numberOfLines={1} style={styles.trackTitle}>
                       {currentTrack.title}
                     </Text>
@@ -187,7 +193,7 @@ export default function PlayerScreen() {
                     >
                       {playbackError ?? currentTrack.artist}
                     </Text>
-                  </View>
+                  </ContentTransition>
 
                   <Pressable
                     accessibilityLabel="Add to playlist"

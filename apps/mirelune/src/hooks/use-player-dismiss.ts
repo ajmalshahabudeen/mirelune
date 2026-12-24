@@ -1,23 +1,41 @@
-import { useNavigation, useRouter } from 'expo-router';
-import { useCallback, useRef } from 'react';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
+import { createContext, useCallback, useContext, useRef } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { usePanGesture } from 'react-native-gesture-handler';
 import {
   cancelAnimation,
+  Easing,
+  ReduceMotion,
+  type SharedValue,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { triggerHaptic } from '@/services/haptics';
+
+// The mini player stays mounted under the transparent player route.
+export const PlayerExpansionContext = createContext<SharedValue<number> | null>(null);
+const expansionTiming = {
+  duration: 220,
+  easing: Easing.bezier(0.23, 1, 0.32, 1),
+  reduceMotion: ReduceMotion.Never, // Only opacity is driven by this value in reduced motion.
+};
 
 export function usePlayerDismiss(enabled: boolean) {
   const router = useRouter();
   const navigation = useNavigation();
   const { height } = useWindowDimensions();
   const reduced = useReducedMotion();
+  const expansion = useContext(PlayerExpansionContext);
+  useFocusEffect(useCallback(() => {
+    expansion?.set(withTiming(1, expansionTiming));
+    return () => expansion?.set(withTiming(0, expansionTiming));
+  }, [expansion]));
+
   const offset = useSharedValue(0);
   const origin = useSharedValue(0);
   const dismissing = useSharedValue(false);
@@ -47,6 +65,7 @@ export function usePlayerDismiss(enabled: boolean) {
       if (dismissing.get()) return;
       const y = origin.get() + translationY;
       offset.set(y < 0 ? (y * height * 0.55) / (height - 0.55 * y) : y);
+      expansion?.set(1 - Math.min(1, Math.max(0, y / height)));
     },
     onDeactivate: ({ canceled, velocityY }) => {
       'worklet';
@@ -55,6 +74,7 @@ export function usePlayerDismiss(enabled: boolean) {
       const flick = y >= 24 && velocityY > 850;
       const pull = y >= height * 0.24 && velocityY > -250;
       if (canceled || !(pull || flick)) {
+        expansion?.set(withTiming(1, expansionTiming));
         offset.set(
           withSpring(0, {
             duration: 400,
@@ -67,6 +87,7 @@ export function usePlayerDismiss(enabled: boolean) {
       }
 
       dismissing.set(true);
+      expansion?.set(withTiming(0, expansionTiming));
       scheduleOnRN(triggerHaptic, 'light');
       if (reduced) {
         scheduleOnRN(close);
@@ -89,9 +110,12 @@ export function usePlayerDismiss(enabled: boolean) {
     },
   });
 
-  const style = useAnimatedStyle(() => ({
-    transform: [{ translateY: reduced ? 0 : offset.get() }],
-    opacity: reduced ? 1 - Math.min(0.35, Math.max(0, offset.get() / height)) : 1,
-  }));
+  const style = useAnimatedStyle(() => {
+    const progress = Math.min(1, Math.max(0, offset.get() / height));
+    return {
+      transform: [{ translateY: reduced ? 0 : offset.get() }],
+      opacity: 1 - (reduced ? Math.min(0.35, progress) : progress * 0.2),
+    };
+  });
   return { close, gesture, style };
 }

@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArtworkTile } from '@/components/ArtworkTile';
 import { GlassSheet, SheetScrollView } from '@/components/GlassSheet';
+import { ContentTransition } from '@/components/Motion';
 import { SleepOptions, SleepStatus, SoundOptions } from '@/components/playback-options';
 import { DeleteSongsForm } from '@/components/SongSelection';
 import { PlaylistForm, PlaylistStatus } from '@/components/playlist-form';
@@ -23,6 +24,8 @@ import { usePlaylistStore } from '@/store/playlist-store';
 import { useIsFavorite, useLibraryStore, useVisiblePlaylists } from '@/store/useLibraryStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import type { Track } from '@/types/music';
+
+type MenuPage = 'Options' | 'Sleep timer' | 'Sound modes' | 'Share song' | 'Playlist';
 
 interface TrackOptionsSheetProps {
   track: Track | null;
@@ -41,17 +44,18 @@ export function TrackOptionsSheet({
   contextTracks,
   onSelect,
   playerOptions = false,
-  playlistOnly = false,
+  playlistOnly: directPlaylist = false,
 }: TrackOptionsSheetProps) {
   const insets = useSafeAreaInsets();
   const playlists = useVisiblePlaylists();
   const { status, saving, addTrackToPlaylist, removeTrackFromPlaylist } = usePlaylistStore();
 
-  const [retainedTrack, setRetainedTrack] = useState<Track | null>(track);
-  if (visible && track && track !== retainedTrack) {
-    setRetainedTrack(track);
+  const [retained, setRetained] = useState<{ track: Track; directPlaylist: boolean } | null>(null);
+  if (visible && track && (track !== retained?.track || directPlaylist !== retained.directPlaylist)) {
+    setRetained({ track, directPlaylist });
   }
-  const activeTrack = visible && track ? track : retainedTrack;
+  const activeTrack = retained?.track;
+  const playlistOnly = retained?.directPlaylist;
 
   const hidden = useLibraryStore((s) => activeTrack && !isTrackVisible(activeTrack, s));
   const offlineCopies = useLibraryStore((s) => s.offlineCopies);
@@ -60,8 +64,7 @@ export function TrackOptionsSheet({
   const isFav = useIsFavorite(activeTrack);
   const toggleFavorite = useLibraryStore((s) => s.toggleFavorite);
 
-  const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
-  const [panel, setPanel] = useState<'Sleep timer' | 'Sound modes' | 'Share song' | null>(null);
+  const [panel, setPanel] = useState<MenuPage>('Options');
   const soundMode = usePlayerStore((s) => s.soundMode);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<{ id: string; message: string } | null>(null);
@@ -76,16 +79,16 @@ export function TrackOptionsSheet({
   }, [onClose]);
 
   const handleClosed = useCallback(() => {
-    setPanel(null);
-    setShowPlaylistPicker(false);
+    setPanel('Options');
     setConfirmId(null);
     setSaveError(null);
-    setRetainedTrack(null);
+    setRetained(null);
   }, []);
 
   if (!activeTrack || (hidden && visible)) return null;
 
   const sheetVisible = visible && Boolean(track) && !hidden;
+  const page = playlistOnly ? 'Playlist' : confirmId === activeTrack.id ? 'Delete' : panel;
 
   return (
     <GlassSheet
@@ -94,6 +97,7 @@ export function TrackOptionsSheet({
       onClosed={handleClosed}
       closeDisabled={saving}
       maxHeight="94%"
+      animateContentChanges
       keyboardAvoiding
     >
       <View style={[styles.sheetInner, { paddingBottom: Math.max(insets.bottom + 14, 28) }]}>
@@ -126,203 +130,209 @@ export function TrackOptionsSheet({
           </View>
         </View>
 
-        {!playlistOnly && panel ? (
-          <View style={styles.playlistPicker}>
-            <View style={styles.pickerHeader}>
-              <Pressable accessibilityLabel="Back to song options" hitSlop={10} onPress={() => setPanel(null)}>
-                <Ionicons name="arrow-back" size={20} color={Palette.text} />
-              </Pressable>
-              <Text style={styles.pickerTitle}>{panel}</Text>
-              <Pressable onPress={closeAll} hitSlop={10}>
-                <Text style={[styles.pickerTitle, { color: Palette.primary }]}>Done</Text>
-              </Pressable>
-            </View>
-            <SheetScrollView>
-              {panel === 'Sleep timer' && <SleepOptions back={() => setPanel(null)} />}
-              {panel === 'Sound modes' && <SoundOptions />}
-              {panel === 'Share song' && <ShareOptions track={activeTrack} visible={sheetVisible} />}
+        <ContentTransition
+          contentKey={page}
+          variant={page === 'Options' ? 'menu' : 'submenu'}
+          style={styles.body}
+        >
+          {page === 'Delete' ? (
+            <SheetScrollView keyboardShouldPersistTaps="handled">
+              <DeleteSongsForm songs={[activeTrack]} cancel={() => setConfirmId(null)} done={closeAll} />
             </SheetScrollView>
-          </View>
-        ) : !playlistOnly && confirmId === activeTrack.id ? (
-          <SheetScrollView keyboardShouldPersistTaps="handled">
-            <DeleteSongsForm songs={[activeTrack]} cancel={() => setConfirmId(null)} done={closeAll} />
-          </SheetScrollView>
-        ) : !playlistOnly && !showPlaylistPicker ? (
-          <SheetScrollView contentContainerStyle={styles.actionList}>
-            {playerOptions && (
-              <>
-                <ActionItem
-                  icon="moon-outline"
-                  label="Sleep timer"
-                  detail={<SleepStatus />}
-                  onPress={() => setPanel('Sleep timer')}
-                />
-                <ActionItem
-                  icon="options-outline"
-                  label="Sound modes"
-                  detail={<Text style={styles.trackSubtitle}>{soundMode}</Text>}
-                  onPress={() => setPanel('Sound modes')}
-                />
-              </>
-            )}
-            <ActionItem
-              icon="share-social-outline"
-              label="Share song"
-              onPress={() => setPanel('Share song')}
-            />
-            <ActionItem
-              icon="play"
-              label="Play Now"
-              onPress={() => {
-                void audioEngine.playTrack(activeTrack, contextTracks);
-                closeAll();
-              }}
-            />
-            <ActionItem
-              icon="play-skip-forward-outline"
-              label="Play Next"
-              onPress={() => {
-                audioEngine.addNext(activeTrack);
-                closeAll();
-              }}
-            />
-            <ActionItem
-              icon="list-outline"
-              label="Add to Queue"
-              onPress={() => {
-                audioEngine.appendToQueue(activeTrack);
-                closeAll();
-              }}
-            />
-            {canSaveOffline && activeTrack.source === 'server' ? (
-              <>
-                <ActionItem
-                  icon="download-outline"
-                  label={downloading ? 'Saving offline…' : 'Offline save'}
-                  disabled={downloading}
-                  onPress={() => {
-                    triggerHaptic('light');
-                    setSaveError(null);
-                    void saveOffline(activeTrack).catch((error: Error) =>
-                      setSaveError({ id: activeTrack.id, message: error.message }),
-                    );
-                  }}
-                />
-                {saveError?.id === activeTrack.id ? (
-                  <Text accessibilityRole="alert" style={styles.errorText}>
-                    {saveError.message}
-                  </Text>
-                ) : null}
-              </>
-            ) : null}
-            <ActionItem
-              icon={isFav ? 'heart' : 'heart-outline'}
-              iconColor={isFav ? Palette.primary : Palette.text}
-              label={isFav ? 'Remove from Liked Songs' : 'Add to Liked Songs'}
-              onPress={() => {
-                triggerHaptic('light');
-                toggleFavorite(activeTrack);
-                closeAll();
-              }}
-            />
-            <ActionItem
-              icon="add-circle-outline"
-              label="Add to Playlist"
-              onPress={() => {
-                triggerHaptic('light');
-                setShowPlaylistPicker(true);
-              }}
-            />
-            {onSelect && contextTracks?.some((item) => item.id === activeTrack.id) ? (
-              <ActionItem
-                icon="checkmark-done-outline"
-                label="Select songs"
-                onPress={() => {
-                  triggerHaptic('light');
-                  closeAll();
-                  onSelect(activeTrack);
-                }}
-              />
-            ) : null}
-            <ActionItem
-              icon="trash-outline"
-              iconColor={Palette.danger}
-              label="Delete"
-              disabled={downloading}
-              onPress={() => {
-                triggerHaptic('light');
-                setConfirmId(activeTrack.id);
-              }}
-            />
-          </SheetScrollView>
-        ) : (
-          <View style={styles.playlistPicker}>
-            <View style={styles.pickerHeader}>
-              {!playlistOnly ? (
-                <Pressable
-                  accessibilityLabel="Back to song options"
-                  hitSlop={10}
-                  onPress={() => setShowPlaylistPicker(false)}
-                >
+          ) : page === 'Sleep timer' || page === 'Sound modes' || page === 'Share song' ? (
+            <View style={styles.playlistPicker}>
+              <View style={styles.pickerHeader}>
+                <Pressable accessibilityLabel="Back to song options" hitSlop={10} onPress={() => setPanel('Options')}>
                   <Ionicons name="arrow-back" size={20} color={Palette.text} />
                 </Pressable>
-              ) : null}
-              <Text style={styles.pickerTitle}>Add to Playlist</Text>
-              <Pressable onPress={closeAll} hitSlop={10} disabled={saving}>
-                <Text style={[styles.pickerTitle, { color: Palette.primary }]}>Done</Text>
-              </Pressable>
+                <Text style={styles.pickerTitle}>{page}</Text>
+                <Pressable onPress={closeAll} hitSlop={10}>
+                  <Text style={[styles.pickerTitle, { color: Palette.primary }]}>Done</Text>
+                </Pressable>
+              </View>
+              <SheetScrollView>
+                {page === 'Sleep timer' && <SleepOptions back={() => setPanel('Options')} />}
+                {page === 'Sound modes' && <SoundOptions />}
+                {page === 'Share song' && <ShareOptions track={activeTrack} visible={sheetVisible} />}
+              </SheetScrollView>
             </View>
-            <PlaylistStatus />
-            {status === 'ready' ? (
-              <>
-                <PlaylistForm track={activeTrack} onClose={closeAll} />
-                <SheetScrollView style={styles.playlistScroll} keyboardShouldPersistTaps="handled">
-                  {playlists.length === 0 ? (
-                    <Text style={styles.emptyText}>
-                      Create your first playlist with this song.
-                    </Text>
-                  ) : (
-                    playlists.map((pl) => {
-                      const included = pl.trackIds.includes(activeTrack.id);
-                      return (
-                        <Pressable
-                          key={pl.id}
-                          accessibilityRole="checkbox"
-                          aria-checked={included}
-                          disabled={saving}
-                          onPress={() => {
-                            triggerHaptic('light');
-                            void (included
-                              ? removeTrackFromPlaylist(pl.id, activeTrack.id, offlineCopies)
-                              : addTrackToPlaylist(pl.id, activeTrack));
-                          }}
-                          style={({ pressed }) => [
-                            styles.playlistItem,
-                            pressed && styles.itemPressed,
-                          ]}
-                        >
-                          <Ionicons
-                            name={included ? 'checkmark-circle' : 'ellipse-outline'}
-                            size={22}
-                            color={included ? Palette.emerald : Palette.textSecondary}
-                          />
-                          <View style={styles.playlistMeta}>
-                            <Text numberOfLines={1} style={styles.playlistName}>
-                              {pl.name}
-                            </Text>
-                            <Text style={styles.playlistCount}>
-                              {pl.trackIds.length} {pl.trackIds.length === 1 ? 'song' : 'songs'}
-                            </Text>
-                          </View>
-                        </Pressable>
+          ) : page === 'Options' ? (
+            <SheetScrollView contentContainerStyle={styles.actionList}>
+              {playerOptions && (
+                <>
+                  <ActionItem
+                    icon="moon-outline"
+                    label="Sleep timer"
+                    detail={<SleepStatus />}
+                    onPress={() => setPanel('Sleep timer')}
+                  />
+                  <ActionItem
+                    icon="options-outline"
+                    label="Sound modes"
+                    detail={<Text style={styles.trackSubtitle}>{soundMode}</Text>}
+                    onPress={() => setPanel('Sound modes')}
+                  />
+                </>
+              )}
+              <ActionItem
+                icon="share-social-outline"
+                label="Share song"
+                onPress={() => setPanel('Share song')}
+              />
+              <ActionItem
+                icon="play"
+                label="Play Now"
+                onPress={() => {
+                  void audioEngine.playTrack(activeTrack, contextTracks);
+                  closeAll();
+                }}
+              />
+              <ActionItem
+                icon="play-skip-forward-outline"
+                label="Play Next"
+                onPress={() => {
+                  audioEngine.addNext(activeTrack);
+                  closeAll();
+                }}
+              />
+              <ActionItem
+                icon="list-outline"
+                label="Add to Queue"
+                onPress={() => {
+                  audioEngine.appendToQueue(activeTrack);
+                  closeAll();
+                }}
+              />
+              {canSaveOffline && activeTrack.source === 'server' ? (
+                <>
+                  <ActionItem
+                    icon="download-outline"
+                    label={downloading ? 'Saving offline…' : 'Offline save'}
+                    disabled={downloading}
+                    onPress={() => {
+                      triggerHaptic('light');
+                      setSaveError(null);
+                      void saveOffline(activeTrack).catch((error: Error) =>
+                        setSaveError({ id: activeTrack.id, message: error.message }),
                       );
-                    })
-                  )}
-                </SheetScrollView>
-              </>
-            ) : null}
-          </View>
-        )}
+                    }}
+                  />
+                  {saveError?.id === activeTrack.id ? (
+                    <Text accessibilityRole="alert" style={styles.errorText}>
+                      {saveError.message}
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
+              <ActionItem
+                icon={isFav ? 'heart' : 'heart-outline'}
+                iconColor={isFav ? Palette.primary : Palette.text}
+                label={isFav ? 'Remove from Liked Songs' : 'Add to Liked Songs'}
+                onPress={() => {
+                  triggerHaptic('light');
+                  toggleFavorite(activeTrack);
+                  closeAll();
+                }}
+              />
+              <ActionItem
+                icon="add-circle-outline"
+                label="Add to Playlist"
+                onPress={() => {
+                  triggerHaptic('light');
+                  setPanel('Playlist');
+                }}
+              />
+              {onSelect && contextTracks?.some((item) => item.id === activeTrack.id) ? (
+                <ActionItem
+                  icon="checkmark-done-outline"
+                  label="Select songs"
+                  onPress={() => {
+                    triggerHaptic('light');
+                    closeAll();
+                    onSelect(activeTrack);
+                  }}
+                />
+              ) : null}
+              <ActionItem
+                icon="trash-outline"
+                iconColor={Palette.danger}
+                label="Delete"
+                disabled={downloading}
+                onPress={() => {
+                  triggerHaptic('light');
+                  setConfirmId(activeTrack.id);
+                }}
+              />
+            </SheetScrollView>
+          ) : (
+            <View style={styles.playlistPicker}>
+              <View style={styles.pickerHeader}>
+                {!playlistOnly ? (
+                  <Pressable
+                    accessibilityLabel="Back to song options"
+                    hitSlop={10}
+                    onPress={() => setPanel('Options')}
+                  >
+                    <Ionicons name="arrow-back" size={20} color={Palette.text} />
+                  </Pressable>
+                ) : null}
+                <Text style={styles.pickerTitle}>Add to Playlist</Text>
+                <Pressable onPress={closeAll} hitSlop={10} disabled={saving}>
+                  <Text style={[styles.pickerTitle, { color: Palette.primary }]}>Done</Text>
+                </Pressable>
+              </View>
+              <PlaylistStatus />
+              {status === 'ready' ? (
+                <>
+                  <PlaylistForm track={activeTrack} onClose={closeAll} />
+                  <SheetScrollView style={styles.playlistScroll} keyboardShouldPersistTaps="handled">
+                    {playlists.length === 0 ? (
+                      <Text style={styles.emptyText}>
+                        Create your first playlist with this song.
+                      </Text>
+                    ) : (
+                      playlists.map((pl) => {
+                        const included = pl.trackIds.includes(activeTrack.id);
+                        return (
+                          <Pressable
+                            key={pl.id}
+                            accessibilityRole="checkbox"
+                            aria-checked={included}
+                            disabled={saving}
+                            onPress={() => {
+                              triggerHaptic('light');
+                              void (included
+                                ? removeTrackFromPlaylist(pl.id, activeTrack.id, offlineCopies)
+                                : addTrackToPlaylist(pl.id, activeTrack));
+                            }}
+                            style={({ pressed }) => [
+                              styles.playlistItem,
+                              pressed && styles.itemPressed,
+                            ]}
+                          >
+                            <Ionicons
+                              name={included ? 'checkmark-circle' : 'ellipse-outline'}
+                              size={22}
+                              color={included ? Palette.emerald : Palette.textSecondary}
+                            />
+                            <View style={styles.playlistMeta}>
+                              <Text numberOfLines={1} style={styles.playlistName}>
+                                {pl.name}
+                              </Text>
+                              <Text style={styles.playlistCount}>
+                                {pl.trackIds.length} {pl.trackIds.length === 1 ? 'song' : 'songs'}
+                              </Text>
+                            </View>
+                          </Pressable>
+                        );
+                      })
+                    )}
+                  </SheetScrollView>
+                </>
+              ) : null}
+            </View>
+          )}
+        </ContentTransition>
       </View>
     </GlassSheet>
   );
@@ -419,6 +429,9 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     paddingHorizontal: 18,
     paddingTop: 10,
+  },
+  body: {
+    flexShrink: 1,
   },
   handle: {
     alignSelf: 'center',

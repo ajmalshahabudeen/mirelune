@@ -1,4 +1,4 @@
-import { useReducedMotion } from 'react-native-reanimated';
+import { useReducedMotion, useSharedValue } from 'react-native-reanimated';
 
 import NetInfo from '@react-native-community/netinfo';
 import { NavigationBar } from 'expo-navigation-bar';
@@ -13,6 +13,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BlurOverlayProvider } from '@/components/BlurOverlayHost';
 import { UpdateModal } from '@/components/UpdateModal';
 import { Palette } from '@/constants/theme';
+import { PlayerExpansionContext } from '@/hooks/use-player-dismiss';
 import { audioEngine } from '@/services/audioEngine';
 import {
   refreshBatteryDiagnostics,
@@ -52,6 +53,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 
 export default function RootLayout() {
   const reduceMotion = useReducedMotion();
+  const playerExpansion = useSharedValue(0);
   const hasHydrated = useSettingsStore((s) => s.hasHydrated);
   const autoScanLanOnOpen = useSettingsStore((s) => s.autoScanLanOnOpen);
   const backgroundSyncEnabled = useSettingsStore((s) => s.backgroundSyncEnabled);
@@ -264,38 +266,41 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <StatusBar style="light" />
         <BlurOverlayProvider>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: Palette.bg },
-            }}
-          >
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="upload" options={{ headerShown: false }} />
-            <Stack.Screen name="download" options={{ headerShown: false }} />
-            <Stack.Screen
-              name="auth/index"
-              options={{ headerShown: false, animation: 'slide_from_bottom' }}
-            />
-            <Stack.Screen
-              name="auth/login"
-              options={{ headerShown: false, animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="auth/register"
-              options={{ headerShown: false, animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="player"
-              options={{
+          <PlayerExpansionContext value={playerExpansion}>
+            <Stack
+              screenOptions={{
                 headerShown: false,
-                presentation: 'transparentModal',
-                contentStyle: { backgroundColor: 'transparent' },
-                gestureEnabled: false,
-                animation: reduceMotion ? 'fade' : 'slide_from_bottom',
+                contentStyle: { backgroundColor: Palette.bg },
               }}
-            />
-          </Stack>
+            >
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="upload" options={{ headerShown: false }} />
+              <Stack.Screen name="download" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="auth/index"
+                options={{ headerShown: false, animation: 'slide_from_bottom' }}
+              />
+              <Stack.Screen
+                name="auth/login"
+                options={{ headerShown: false, animation: 'slide_from_right' }}
+              />
+              <Stack.Screen
+                name="auth/register"
+                options={{ headerShown: false, animation: 'slide_from_right' }}
+              />
+              <Stack.Screen
+                name="player"
+                options={{
+                  headerShown: false,
+                  presentation: 'transparentModal',
+                  contentStyle: { backgroundColor: 'transparent' },
+                  gestureEnabled: false,
+                  animation: reduceMotion ? 'fade' : 'fade_from_bottom',
+                  animationDuration: reduceMotion ? 150 : 260,
+                }}
+              />
+            </Stack>
+          </PlayerExpansionContext>
           <UpdateModal />
         </BlurOverlayProvider>
       </SafeAreaProvider>
